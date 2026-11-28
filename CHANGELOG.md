@@ -1,3 +1,14 @@
+# Diamond Builder Changelog
+
+## 2026-11-28 — BYOR Strip Customizer, Sidekick Sync & Liquid-to-JS Separation
+- Added **Customize** navigation link directly below **Dashboard** (`app/routes/app.customize.jsx`) using Built-for-Shopify Polaris Web Components and App Bridge `<SaveBar>` so merchants can preview and choose between 5 BYOR top strip styles (`1` Architectural 3-Column, `2` Compact Pill Stepper, `3` Live Slot Mini-Cart, `4` Editorial Progress-Line, `5` Switchable Flow).
+- Persisted `StoreSetting.stripStyle` in MongoDB (`prisma/schema.prisma`, `app/data/store-setting.js` with unregenerated-Prisma fallback) and synced it into `diamond_builder.store_setting` Shop Metafield.
+- Enabled Shopify Sidekick AI (`shopify.app.toml`, `extensions/sidekick-actions`, `extensions/sidekick-tools`, `app/routes/api.sidekick.js`, `app/routes/app._index.jsx`, `app/routes/app.customize.jsx`) to inspect available BYOR strip styles (`byorStripStyle`), switch strip designs by ID or style name, or navigate straight to `/app/customize`.
+- Simplified `extensions/theme-extension/blocks/dr-builder.liquid` to inject minimal server-side Shopify context JSON while delegating storefront routing, diamond PDP shield redirection, and all 5 `wsc-` strip layouts to external JS/CSS (`byor-strip.js`, `dr-builder.css`).
+- Documented **Storefront Liquid & JavaScript Separation** and **Feature Documentation Sync** rules in `AGENTS.md`.
+
+---
+
 # @shopify/shopify-app-template-react-router
 
 ## 2026.02.09

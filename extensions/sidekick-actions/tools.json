@@ -1,7 +1,7 @@
 [
   {
     "name": "get_builder_ui_state",
-    "description": "Reads current Ring Collection selection, builder status, visible diamond categories, and available collections.",
+    "description": "Reads current Ring Collection selection, builder status, visible diamond categories, active BYOR strip style (1-5), and available collections/styles.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -9,7 +9,7 @@
   },
   {
     "name": "configure_builder_settings",
-    "description": "Checks/unchecks visible diamond categories (natural, lab, gemstones, colored), toggles builderEnabled, or selects a Ring Collection.",
+    "description": "Checks/unchecks visible diamond categories (natural, lab, gemstones, colored), toggles builderEnabled, selects a Ring Collection, or changes BYOR stripStyle (1-5).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -19,6 +19,8 @@
         "colored": { "type": "boolean", "description": "Show/hide Colored" },
         "builderEnabled": { "type": "boolean", "description": "Enable/pause builder" },
         "ringCollectionTitle": { "type": "string", "description": "Collection name" },
+        "stripStyle": { "type": "string", "description": "BYOR strip style ID (1-5) or name: Architectural, Pill, Slot, Editorial, Switchable" },
+        "openCustomize": { "type": "boolean", "description": "Navigate to Customize BYOR Strip page" },
         "saveNow": { "type": "boolean", "description": "Save now (default true)" }
       }
     }

@@ -23,3 +23,12 @@ For BYOR product work, follow the merchant and customer journey in [BYOR-REQUIRE
 - Never display internal Shopify Page IDs or Collection IDs (`ID #...`) in visible merchant or customer UI; keep ID-based matching strictly in backend storage/metafields and show live clickable storefront URLs (`https://<storeDomain>/pages/...`) instead.
 - Keep Shopify Sidekick AI extensions (`[sidekick]` in `shopify.app.toml`, `admin.app.tools.data`, `admin.app.intent.link`) concise (`extensions_summary` <= 256 tokens), non-promotional, bounded in returned rows, and CORS-compatible with `https://extensions.shopifycdn.com`.
 
+## Storefront Liquid & JavaScript Separation
+
+- Keep Theme App Extension `.liquid` files strictly limited to reading server-side Shopify objects (`shop`, `template.name`, `collection.id`, `page.id`, `product`, `metafields`), resolving Shopify `asset_url` links, and outputting a minimal JSON config payload.
+- Never put logic in Liquid that JavaScript can manage cleanly: avoid looping over global `collections` or `pages`, avoid multi-branch `if/elsif` page routing, avoid URL query parsing/concatenation, and keep UI state, redirects, and rendering inside external deferred asset scripts (`extensions/theme-extension/assets/*.js`).
+
+## Feature Documentation Sync
+
+- Whenever a new feature implementation passes verification (`npm test`, ESLint, and production build), update `CHANGELOG.md` (and any relevant project `.md` rules/architecture docs) to document the verified changes cleanly.
+

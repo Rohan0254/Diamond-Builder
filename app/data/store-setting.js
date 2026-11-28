@@ -1,6 +1,7 @@
 import process from "node:process";
 import prisma from "../db.server.js";
 import { normalizeEnabledCategories } from "../lib/storefront-categories.js";
+import { normalizeStripStyle } from "../lib/byor-strips.js";
 
 const GET_COLLECTIONS_QUERY = `#graphql
   query GetStoreCollections($first: Int!, $after: String) {
@@ -109,6 +110,7 @@ export function serializeStoreSetting(record, shop = "") {
   return {
     shop: record?.shop ?? normalizeShop(shop),
     builderEnabled: record?.builderEnabled ?? true,
+    stripStyle: normalizeStripStyle(record?.stripStyle),
     ringCollectionId,
     ringCollectionNumericId:
       record?.ringCollectionNumericId ?? toNumericId(ringCollectionId),
@@ -125,6 +127,41 @@ export function serializeStoreSetting(record, shop = "") {
   };
 }
 
+function hasPrismaStripStyleField() {
+  try {
+    return Boolean(
+      prisma?._runtimeDataModel?.models?.StoreSetting?.fields?.some?.(
+        (f) => f.name === "stripStyle",
+      ),
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function readRawStripStyle(domain) {
+  try {
+    const res = await prisma.$runCommandRaw({
+      find: "StoreSetting",
+      filter: { shop: domain },
+      projection: { stripStyle: 1 },
+      limit: 1,
+    });
+    return normalizeStripStyle(res?.cursor?.firstBatch?.[0]?.stripStyle);
+  } catch {
+    return "1";
+  }
+}
+
+async function hydrateAndSerializeSetting(record, domain) {
+  if (!record) return serializeStoreSetting(null, domain);
+  if (record.stripStyle == null && !hasPrismaStripStyleField()) {
+    const rawStyle = await readRawStripStyle(domain);
+    return serializeStoreSetting({ ...record, stripStyle: rawStyle }, domain);
+  }
+  return serializeStoreSetting(record, domain);
+}
+
 /** Reads StoreSetting for one shop, returning safe defaults if not yet saved. */
 export async function getStoreSetting(shop) {
   const domain = normalizeShop(shop);
@@ -133,7 +170,7 @@ export async function getStoreSetting(shop) {
     const record = await prisma.storeSetting.findUnique({
       where: { shop: domain },
     });
-    return serializeStoreSetting(record, domain);
+    return await hydrateAndSerializeSetting(record, domain);
   } catch (error) {
     console.error("[store-setting] Failed to read StoreSetting:", error);
     return serializeStoreSetting(null, domain);
@@ -155,19 +192,20 @@ export async function ensureStoreSetting(shop) {
         pages: {},
       },
     });
-    return serializeStoreSetting(record, domain);
+    return await hydrateAndSerializeSetting(record, domain);
   } catch (error) {
     console.error("[store-setting] Failed to ensure StoreSetting:", error);
     return null;
   }
 }
 
-/** Saves the primary Ring Collection (by ID), builderEnabled toggle, and visible categories. */
+/** Saves the primary Ring Collection (by ID), builderEnabled toggle, visible categories, and optional stripStyle. */
 export async function upsertStoreSetting({
   shop,
   ringCollection,
   builderEnabled = true,
   enabledCategories,
+  stripStyle,
 }) {
   const domain = normalizeShop(shop);
   if (!domain) throw new Error("Missing shop domain.");
@@ -183,6 +221,11 @@ export async function upsertStoreSetting({
   if (enabledCategories && typeof enabledCategories === "object") {
     data.enabledCategories = normalizeEnabledCategories(enabledCategories);
   }
+  const hasExplicitStrip = stripStyle !== undefined && stripStyle !== null && String(stripStyle).trim() !== "";
+  const normalizedStrip = hasExplicitStrip ? normalizeStripStyle(stripStyle) : null;
+  if (normalizedStrip && hasPrismaStripStyleField()) {
+    data.stripStyle = normalizedStrip;
+  }
 
   const record = await prisma.storeSetting.upsert({
     where: { shop: domain },
@@ -196,7 +239,64 @@ export async function upsertStoreSetting({
     },
   });
 
-  return serializeStoreSetting(record, domain);
+  if (normalizedStrip && !hasPrismaStripStyleField()) {
+    await prisma.$runCommandRaw({
+      update: "StoreSetting",
+      updates: [{ q: { shop: domain }, u: { $set: { stripStyle: normalizedStrip } } }],
+    });
+    return serializeStoreSetting({ ...record, stripStyle: normalizedStrip }, domain);
+  }
+
+  return hydrateAndSerializeSetting(record, domain);
+}
+
+/** Updates only the active BYOR strip design style (`"1"`..`"5"`) for a shop. */
+export async function updateStoreStripStyle({ shop, stripStyle }) {
+  const domain = normalizeShop(shop);
+  if (!domain) throw new Error("Missing shop domain.");
+
+  const nextStyle = normalizeStripStyle(stripStyle);
+  if (hasPrismaStripStyleField()) {
+    try {
+      const record = await prisma.storeSetting.upsert({
+        where: { shop: domain },
+        update: { stripStyle: nextStyle },
+        create: {
+          shop: domain,
+          builderEnabled: true,
+          stripStyle: nextStyle,
+          autoCreatePages: true,
+          pages: {},
+        },
+      });
+      return hydrateAndSerializeSetting(record, domain);
+    } catch (error) {
+      if (!String(error?.message || "").includes("stripStyle")) throw error;
+    }
+  }
+
+  // Fallback when running on Windows with an unregenerated Prisma client locked by dev server.
+  const baseRecord = await prisma.storeSetting.upsert({
+    where: { shop: domain },
+    update: {},
+    create: {
+      shop: domain,
+      builderEnabled: true,
+      autoCreatePages: true,
+      pages: {},
+    },
+  });
+  await prisma.$runCommandRaw({
+    update: "StoreSetting",
+    updates: [
+      {
+        q: { shop: domain },
+        u: { $set: { stripStyle: nextStyle } },
+      },
+    ],
+  });
+
+  return serializeStoreSetting({ ...baseRecord, stripStyle: nextStyle }, domain);
 }
 
 /** Persists ID-mapped storefront pages (`{ natural: { id, numericId, title, url }, ... }`). */
@@ -216,7 +316,7 @@ export async function saveProvisionedPages(shop, pagesMap) {
         pagesProvisionedAt: now,
       },
     });
-    return serializeStoreSetting(record, domain);
+    return hydrateAndSerializeSetting(record, domain);
   } catch (error) {
     console.error("[store-setting] Failed to save provisioned pages:", error);
     return null;
@@ -285,7 +385,7 @@ export async function refreshStoreSettingFromShopify(admin, shop) {
         where: { shop: normalizeShop(shop) },
         data: updateData,
       });
-      const serialized = serializeStoreSetting(updated, shop);
+      const serialized = await hydrateAndSerializeSetting(updated, shop);
       await syncStoreSettingMetafield(admin, serialized);
       return serialized;
     }
@@ -366,6 +466,7 @@ export async function syncStoreSettingMetafield(admin, setting) {
     const value = JSON.stringify({
       appUrl: getAppBaseUrl(),
       builderEnabled: Boolean(setting.builderEnabled),
+      stripStyle: normalizeStripStyle(setting.stripStyle),
       ringCollectionId: setting.ringCollectionId || "",
       ringCollectionNumericId:
         setting.ringCollectionNumericId ||

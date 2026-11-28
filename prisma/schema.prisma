@@ -179,6 +179,7 @@ model StoreSetting {
   id                      String    @id @default(auto()) @map("_id") @db.ObjectId
   shop                    String    @unique
   builderEnabled          Boolean   @default(true)
+  stripStyle              String    @default("1")
   ringCollectionId        String?
   ringCollectionNumericId String?
   ringCollectionHandle    String?

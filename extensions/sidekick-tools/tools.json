@@ -1,7 +1,7 @@
 [
   {
     "name": "get_diamond_builder_status",
-    "description": "Gets Diamond Ring Builder setup status, theme embed status, ring collection, visible diamond categories, inventory counts, and live storefront URLs.",
+    "description": "Gets Diamond Ring Builder setup status, theme embed status, ring collection, visible diamond categories, active BYOR strip style (1-5), inventory counts, and live storefront URLs.",
     "inputSchema": {
       "type": "object",
       "properties": {}

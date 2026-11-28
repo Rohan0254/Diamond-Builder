@@ -1,6 +1,6 @@
 [[extensions]]
 name = "Configure Ring Builder Settings"
-description = "Open Diamond Ring Builder Dashboard and update ring collection, builder toggle, or visible diamond categories"
+description = "Open Diamond Ring Builder Dashboard or Customize settings to update ring collection, builder toggle, visible diamond categories, or BYOR strip layout"
 handle = "diamond-builder-open-settings"
 uid = "af4a1595-721d-8fc0-2cde-6974df2157efcc23f54c"
 type = "admin_link"

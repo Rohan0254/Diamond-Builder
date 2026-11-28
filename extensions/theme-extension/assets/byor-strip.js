@@ -1,11 +1,97 @@
 (function () {
-  var cfg = window.__WSC_DR_CONFIG__;
-  if (!cfg) return;
+  var rawCfg = window.__WSC_DR_CONFIG__;
+  if (!rawCfg) return;
+
+  function bootstrapConfig(c) {
+    var s = (c.setting && typeof c.setting === "object") ? c.setting : {};
+    var cats = (s.enabledCategories && typeof s.enabledCategories === "object") ? s.enabledCategories : {};
+    var pm = (s.pages && typeof s.pages === "object") ? s.pages : {};
+    var tpl = String(c.template || "");
+
+    c.appUrl = c.appUrlOverride || s.appUrl || "";
+    c.stripStyle = String(s.stripStyle || c.stripStyle || "1");
+    c.ringCollectionId = String(s.ringCollectionNumericId || "");
+    c.ringCollectionUrl = s.ringCollectionUrl || (s.ringCollectionHandle ? "/collections/" + s.ringCollectionHandle : "");
+    c.ringCollectionTitle = s.ringCollectionTitle || "Ring Settings";
+    c.enabledCategories = {
+      natural: cats.natural !== false,
+      lab: cats.lab !== false,
+      gemstones: cats.gemstones !== false,
+      colored: cats.colored !== false,
+    };
+    c.pages = {
+      natural: (pm.natural && pm.natural.url) || "",
+      lab: (pm.lab && pm.lab.url) || "",
+      gemstones: (pm.gemstones && pm.gemstones.url) || "",
+      colored: (pm.colored && pm.colored.url) || "",
+      detail: (pm.detail && pm.detail.url) || "",
+    };
+    c.pageType = "";
+    if (tpl === "page" && c.pageId) {
+      var curPid = String(c.pageId);
+      ["natural", "lab", "gemstones", "colored", "detail"].some(function (k) {
+        if (pm[k] && String(pm[k].numericId || "") === curPid) {
+          c.pageType = k;
+          return true;
+        }
+        return false;
+      });
+    }
+    c.isCart = tpl === "cart";
+    c.isDiamondProduct = Boolean(
+      tpl === "product" &&
+      c.product &&
+      (c.product.vendor === "Diamond Builder By WS" || c.product.diamondId)
+    );
+    c.isRingCollection = Boolean(
+      tpl === "collection" && c.ringCollectionId && String(c.collectionId || "") === c.ringCollectionId
+    );
+    c.isRingProduct = Boolean(
+      tpl === "product" &&
+      !c.isDiamondProduct &&
+      c.ringCollectionId &&
+      c.product &&
+      Array.isArray(c.product.collectionIds) &&
+      c.product.collectionIds.some(function (id) {
+        return String(id) === c.ringCollectionId;
+      })
+    );
+    return c;
+  }
+
+  var cfg = bootstrapConfig(rawCfg);
+
+  if (cfg.isDiamondProduct && cfg.product) {
+    var diaId = String(cfg.product.diamondId || "").trim();
+    var target = String(cfg.product.diamondDetailUrl || "").trim();
+    if (!target && cfg.pages.detail && diaId) {
+      target =
+        cfg.pages.detail +
+        (cfg.pages.detail.indexOf("?") === -1 ? "?" : "&") +
+        "pid=" +
+        encodeURIComponent(diaId);
+    }
+    if (!target) {
+      target =
+        ["natural", "lab", "gemstones", "colored"]
+          .map(function (k) {
+            return cfg.enabledCategories[k] !== false ? cfg.pages[k] : "";
+          })
+          .find(Boolean) ||
+        cfg.ringCollectionUrl ||
+        "/";
+    }
+    if (target && window.location.href !== target) {
+      window.location.replace(target);
+    }
+    return;
+  }
 
   var nativeFetch = window.fetch.bind(window);
   var DIAMOND_KEY = "wsc_byor_diamond";
   var PREVIEW_KEY = "wsc_byor_diamond_preview";
   var SETTING_KEY = "wsc_byor_setting";
+  var START_WITH_KEY = "wsc_byor_start_with";
 
   function readJson(key) {
     try {
@@ -222,6 +308,156 @@
     });
   }
 
+  var STRIP_ICONS = {
+    diamond:
+      '<svg class="wsc-strip-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h12l4 6-10 12L2 9l4-6z"/><path d="M2 9h20"/></svg>',
+    ring:
+      '<svg class="wsc-strip-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="14" r="7"/><path d="M9.5 7.5L12 3l2.5 4.5"/></svg>',
+    complete:
+      '<svg class="wsc-strip-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="14.5" r="6.5"/><path d="M9 5.5L12 2l3 3.5L12 8.5 9 5.5z"/></svg>',
+    check:
+      '<svg class="wsc-strip-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>',
+    chevron:
+      '<svg class="wsc-strip-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><polyline points="9 18 15 12 9 6"/></svg>',
+  };
+
+  function getStartWithFlow() {
+    try {
+      return window.localStorage.getItem(START_WITH_KEY) === "setting" ? "setting" : "diamond";
+    } catch {
+      return "diamond";
+    }
+  }
+
+  function buildStripMarkup(st) {
+    var d = st.diamond;
+    var s = st.setting;
+    var style = String(cfg.stripStyle || "1");
+    var dHref = (d && d.detailUrl) || st.diamondHref;
+    var sHref = (s && s.url) || st.ringHref;
+    var totalStr = formatMoney(st.total);
+    var dSub = d ? d.title + " · " + formatMoney(d.price) : "Select certified stone";
+    var sSub = s ? s.title + " · " + formatMoney(s.price) : "Pair with a band";
+
+    if (style === "2") {
+      return (
+        '<div class="wsc-strip-s2">' +
+        '<div class="wsc-pill-track">' +
+        '<a href="' + esc(dHref) + '" class="wsc-pill-item ' + (st.activeStep === 1 ? "is-active" : d ? "is-done" : "") + '">' +
+        '<span class="wsc-pill-num">' + (d ? STRIP_ICONS.check : "1") + "</span>" +
+        "<span>" + (d ? esc((d.carats ? d.carats + "ct " : "") + (d.shape || "Diamond")) : "1. Diamond") + "</span></a>" +
+        '<a href="' + esc(sHref) + '" class="wsc-pill-item ' + (st.activeStep === 2 ? "is-active" : s ? "is-done" : "") + '">' +
+        '<span class="wsc-pill-num">' + (s ? STRIP_ICONS.check : "2") + "</span>" +
+        "<span>" + (s ? esc(s.title) : "2. Setting") + "</span></a>" +
+        '<a href="' + esc(st.bothReady ? st.reviewHref : "#") + '" class="wsc-pill-item ' + (st.bothReady ? "is-active" : "") + '"' + (st.bothReady ? "" : ' onclick="return false;"') + ">" +
+        '<span class="wsc-pill-num">3</span><span>Complete Ring</span></a>' +
+        "</div>" +
+        '<div class="wsc-strip-right">' +
+        '<span class="wsc-total-chip">Est. Total: <strong>' + esc(totalStr) + "</strong></span>" +
+        (d || s ? '<button type="button" class="wsc-link-action" data-wsc-clear="all">Start Over</button>' : "") +
+        "</div></div>"
+      );
+    }
+
+    if (style === "3") {
+      return (
+        '<div class="wsc-strip-s3">' +
+        '<div class="wsc-slot-card ' + (d ? "is-filled" : st.activeStep === 1 ? "is-active" : "") + '">' +
+        '<a href="' + esc(dHref) + '" class="wsc-step-main">' +
+        (d && d.image ? '<img class="wsc-step-thumb" src="' + esc(d.image) + '" alt="">' : '<span class="wsc-slot-icon">' + STRIP_ICONS.diamond + "</span>") +
+        '<div class="wsc-step-text"><div class="wsc-step-title">1. ' + (d ? esc(d.title) : "Select Diamond") + '</div><div class="wsc-step-sub">' + esc(d ? formatMoney(d.price) : "Choose a stone") + "</div></div></a>" +
+        (d ? '<button type="button" class="wsc-link-action" data-wsc-clear="diamond">Change</button>' : "") +
+        "</div>" +
+        '<div class="wsc-slot-card ' + (s ? "is-filled" : st.activeStep === 2 ? "is-active" : "") + '">' +
+        '<a href="' + esc(sHref) + '" class="wsc-step-main">' +
+        (s && s.image ? '<img class="wsc-step-thumb" src="' + esc(s.image) + '" alt="">' : '<span class="wsc-slot-icon">' + STRIP_ICONS.ring + "</span>") +
+        '<div class="wsc-step-text"><div class="wsc-step-title">2. ' + (s ? esc(s.title) : "Select Setting") + '</div><div class="wsc-step-sub">' + esc(s ? formatMoney(s.price) : "Choose a ring setting") + "</div></div></a>" +
+        (s ? '<button type="button" class="wsc-link-action" data-wsc-clear="setting">Change</button>' : "") +
+        "</div>" +
+        '<div class="wsc-slot-card wsc-slot-card--summary">' +
+        '<div class="wsc-step-main"><span class="wsc-slot-icon ' + (st.bothReady ? "is-done" : "") + '">' + STRIP_ICONS.complete + "</span>" +
+        '<div class="wsc-step-text"><div class="wsc-step-sub">3. Review Ring</div><div class="wsc-step-title">' + esc(totalStr) + "</div></div></div>" +
+        '<a href="' + esc(st.bothReady ? st.reviewHref : "#") + '" class="wsc-mini-cta' + (st.bothReady ? "" : " is-disabled") + '"' + (st.bothReady ? "" : ' onclick="return false;"') + ">Review Ring</a>" +
+        "</div></div>"
+      );
+    }
+
+    if (style === "4") {
+      return (
+        '<div class="wsc-strip-s4">' +
+        '<div class="wsc-ed-col ' + (st.activeStep === 1 ? "is-active" : d ? "is-done" : "") + '">' +
+        '<div class="wsc-ed-head"><a href="' + esc(dHref) + '" class="wsc-ed-title"><span>01 /</span> Diamond</a>' +
+        (d ? '<button type="button" class="wsc-link-action" data-wsc-clear="diamond">Edit</button>' : "") + "</div>" +
+        '<div class="wsc-step-sub">' + esc(dSub) + "</div></div>" +
+        '<div class="wsc-ed-col ' + (st.activeStep === 2 ? "is-active" : s ? "is-done" : "") + '">' +
+        '<div class="wsc-ed-head"><a href="' + esc(sHref) + '" class="wsc-ed-title"><span>02 /</span> Setting</a>' +
+        (s ? '<button type="button" class="wsc-link-action" data-wsc-clear="setting">Edit</button>' : "") + "</div>" +
+        '<div class="wsc-step-sub">' + esc(sSub) + "</div></div>" +
+        '<div class="wsc-ed-col ' + (st.bothReady ? "is-active" : "") + '">' +
+        '<div class="wsc-ed-head"><span class="wsc-ed-title"><span>03 /</span> Complete</span><strong>' + esc(totalStr) + "</strong></div>" +
+        '<div class="wsc-step-sub">' +
+        (st.bothReady ? '<a href="' + esc(st.reviewHref) + '" class="wsc-link-action">Review your ring &rarr;</a>' : "Final ring summary") +
+        "</div></div></div>"
+      );
+    }
+
+    if (style === "5") {
+      var dStep = { key: "diamond", label: "Diamond", item: d, href: dHref };
+      var sStep = { key: "setting", label: "Setting", item: s, href: sHref };
+      var first = st.startWith === "setting" ? sStep : dStep;
+      var second = st.startWith === "setting" ? dStep : sStep;
+      var stepTag = function (idx, itemObj, isCur) {
+        return (
+          '<a href="' + esc(itemObj.href) + '" class="wsc-flow-step ' + (isCur || itemObj.item ? "is-on" : "") + '">' +
+          '<span class="wsc-flow-num ' + (itemObj.item ? "is-done" : isCur ? "is-cur" : "") + '">' + (itemObj.item ? STRIP_ICONS.check : idx) + "</span>" +
+          "<span>" + idx + ". " + esc(itemObj.label) + (itemObj.item ? " (" + esc(formatMoney(itemObj.item.price)) + ")" : "") + "</span></a>"
+        );
+      };
+      return (
+        '<div class="wsc-strip-s5">' +
+        '<div class="wsc-flow-steps">' +
+        stepTag(1, first, st.activeStep === 1) +
+        STRIP_ICONS.chevron +
+        stepTag(2, second, st.activeStep === 2) +
+        STRIP_ICONS.chevron +
+        '<a href="' + esc(st.bothReady ? st.reviewHref : "#") + '" class="wsc-flow-step ' + (st.bothReady ? "is-on" : "") + '"' + (st.bothReady ? "" : ' onclick="return false;"') + ">" +
+        '<span class="wsc-flow-num ' + (st.bothReady ? "is-cur" : "") + '">3</span><span>3. Complete Ring</span></a>' +
+        '<span class="wsc-total-chip"><strong>' + esc(totalStr) + "</strong></span></div>" +
+        '<div class="wsc-flow-toggle">' +
+        '<button type="button" class="' + (st.startWith === "diamond" ? "is-active" : "") + '" data-wsc-start-with="diamond">Start with Diamond</button>' +
+        '<button type="button" class="' + (st.startWith === "setting" ? "is-active" : "") + '" data-wsc-start-with="setting">Start with Setting</button>' +
+        "</div></div>"
+      );
+    }
+
+    // Default Style 1: Architectural 3-Column
+    return (
+      '<div class="wsc-strip-s1">' +
+      '<div class="wsc-arch-cell ' + (st.activeStep === 1 ? "is-active" : "") + '">' +
+      '<a href="' + esc(dHref) + '" class="wsc-step-main">' +
+      '<span class="wsc-arch-icon ' + (d ? "is-done" : st.activeStep === 1 ? "is-cur" : "") + '">' + (d ? STRIP_ICONS.check : STRIP_ICONS.diamond) + "</span>" +
+      '<div class="wsc-step-text"><div class="wsc-step-title"><span class="wsc-arch-num">01</span> Choose a Diamond</div>' +
+      '<div class="wsc-step-sub">' + esc(dSub) + "</div></div></a>" +
+      (d ? '<button type="button" class="wsc-link-action" data-wsc-clear="diamond">Change</button>' : STRIP_ICONS.chevron) +
+      "</div>" +
+      '<div class="wsc-arch-cell ' + (st.activeStep === 2 ? "is-active" : "") + '">' +
+      '<a href="' + esc(sHref) + '" class="wsc-step-main">' +
+      '<span class="wsc-arch-icon ' + (s ? "is-done" : st.activeStep === 2 ? "is-cur" : "") + '">' + (s ? STRIP_ICONS.check : STRIP_ICONS.ring) + "</span>" +
+      '<div class="wsc-step-text"><div class="wsc-step-title"><span class="wsc-arch-num">02</span> Choose a Setting</div>' +
+      '<div class="wsc-step-sub">' + esc(sSub) + "</div></div></a>" +
+      (s ? '<button type="button" class="wsc-link-action" data-wsc-clear="setting">Change</button>' : STRIP_ICONS.chevron) +
+      "</div>" +
+      '<div class="wsc-arch-cell ' + (st.bothReady ? "is-active" : "") + '">' +
+      '<a href="' + esc(st.bothReady ? st.reviewHref : "#") + '" class="wsc-step-main"' + (st.bothReady ? "" : ' onclick="return false;"') + ">" +
+      '<span class="wsc-arch-icon ' + (st.bothReady ? "is-done" : "") + '">' + STRIP_ICONS.complete + "</span>" +
+      '<div class="wsc-step-text"><div class="wsc-step-title"><span class="wsc-arch-num">03</span> Complete Ring</div>' +
+      '<div class="wsc-step-sub">' + (st.bothReady ? "Ready for review" : "Review &amp; add to bag") + "</div></div></a>" +
+      '<div class="wsc-strip-right"><span class="wsc-arch-total"><strong>' + esc(totalStr) + "</strong></span>" +
+      (st.bothReady ? '<a href="' + esc(st.reviewHref) + '" class="wsc-mini-cta">Review</a>' : "") +
+      "</div></div></div>"
+    );
+  }
+
   function renderStrip() {
     if (cfg.isCart || (!cfg.isRingCollection && !cfg.isRingProduct && !cfg.pageType)) {
       var existingStrip = document.querySelector(".wsc-strip");
@@ -230,8 +466,8 @@
     }
     var diamond = readJson(DIAMOND_KEY);
     var setting = readJson(SETTING_KEY);
-    var review = isReviewMode();
     var bothReady = Boolean(diamond && setting);
+    var startWith = getStartWithFlow();
 
     var mountTarget =
       document.querySelector("main") ||
@@ -247,83 +483,50 @@
       mountTarget.insertBefore(strip, mountTarget.firstChild);
     }
 
-    var ringHref = cfg.ringCollectionUrl || "#";
-    var diamondHref = getFirstEnabledDiamondUrl();
-    var reviewHref = setting && setting.url ? appendReviewParam(setting.url) : "#";
+    var activeStep = bothReady
+      ? 3
+      : cfg.stripStyle === "5" && startWith === "setting"
+        ? setting ? 2 : 1
+        : diamond ? 2 : 1;
 
-    var step1Class =
-      "wsc-step " +
-      (setting ? "wsc-step--done" : cfg.isRingCollection || cfg.isRingProduct ? "wsc-step--active" : "");
-    var step2Class =
-      "wsc-step " +
-      (diamond ? "wsc-step--done" : cfg.pageType ? "wsc-step--active" : "");
-    var step3Class =
-      "wsc-step " +
-      (review && bothReady ? "wsc-step--active" : bothReady ? "wsc-step--done" : "");
-
-    strip.innerHTML =
-      '<div class="wsc-strip-bar">' +
-      '<div class="' + step1Class + '">' +
-      '<a href="' + esc(setting ? setting.url : ringHref) + '" class="wsc-step-main">' +
-      (setting && setting.image
-        ? '<img class="wsc-step-thumb" src="' + esc(setting.image) + '" alt="">'
-        : '<span class="wsc-step-num">' + (setting ? "✓" : "1") + "</span>") +
-      '<div class="wsc-step-text">' +
-      '<div class="wsc-step-title">1. Choose Setting</div>' +
-      '<div class="wsc-step-sub">' +
-      (setting
-        ? esc(setting.title + " · " + formatMoney(setting.price))
-        : esc(cfg.ringCollectionTitle || "Select ring mount")) +
-      "</div></div></a>" +
-      (setting
-        ? '<div class="wsc-step-actions"><button type="button" class="wsc-step-clear" data-wsc-clear="setting" title="Remove setting">&times;</button></div>'
-        : "") +
-      "</div>" +
-
-      '<div class="' + step2Class + '">' +
-      '<a href="' + esc(diamond && diamond.detailUrl ? diamond.detailUrl : diamondHref) + '" class="wsc-step-main">' +
-      (diamond && diamond.image
-        ? '<img class="wsc-step-thumb" src="' + esc(diamond.image) + '" alt="">'
-        : '<span class="wsc-step-num">' + (diamond ? "✓" : "2") + "</span>") +
-      '<div class="wsc-step-text">' +
-      '<div class="wsc-step-title">2. Choose Diamond</div>' +
-      '<div class="wsc-step-sub">' +
-      (diamond
-        ? esc((diamond.title || "Diamond") + " · " + formatMoney(diamond.price))
-        : "Natural, Lab, Gemstone, Color") +
-      "</div></div></a>" +
-      (diamond
-        ? '<div class="wsc-step-actions"><button type="button" class="wsc-step-clear" data-wsc-clear="diamond" title="Remove diamond">&times;</button></div>'
-        : "") +
-      "</div>" +
-
-      '<a href="' + esc(bothReady ? reviewHref : "#") + '" class="' + step3Class + '"' +
-      (bothReady ? "" : ' onclick="return false;"') +
-      ">" +
-      '<div class="wsc-step-main' + (bothReady ? "" : " wsc-step-main--disabled") + '">' +
-      '<span class="wsc-step-num">3</span>' +
-      '<div class="wsc-step-text">' +
-      '<div class="wsc-step-title">3. Complete Ring</div>' +
-      '<div class="wsc-step-sub">' +
-      (bothReady
-        ? "Total " + esc(formatMoney(Number(setting.price || 0) + Number(diamond.price || 0))) + " · Review"
-        : "Select setting &amp; diamond") +
-      "</div></div></div></a>" +
-      "</div>";
+    strip.className = "wsc-strip wsc-strip--s" + String(cfg.stripStyle || "1");
+    strip.innerHTML = buildStripMarkup({
+      diamond: diamond,
+      setting: setting,
+      bothReady: bothReady,
+      startWith: startWith,
+      activeStep: activeStep,
+      total: Number(setting ? setting.price || 0 : 0) + Number(diamond ? diamond.price || 0 : 0),
+      ringHref: cfg.ringCollectionUrl || "#",
+      diamondHref: getFirstEnabledDiamondUrl(),
+      reviewHref: setting && setting.url ? appendReviewParam(setting.url) : "#",
+    });
 
     strip.querySelectorAll("[data-wsc-clear]").forEach(function (btn) {
       btn.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
         var which = btn.getAttribute("data-wsc-clear");
-        if (which === "setting") writeJson(SETTING_KEY, null);
-        if (which === "diamond") writeJson(DIAMOND_KEY, null);
+        if (which === "setting" || which === "all") writeJson(SETTING_KEY, null);
+        if (which === "diamond" || which === "all") writeJson(DIAMOND_KEY, null);
         if (isReviewMode()) {
           window.location.href = cfg.product ? cfg.product.url : window.location.pathname;
           return;
         }
         renderStrip();
         window.dispatchEvent(new CustomEvent("wsc:byor-state-changed"));
+      });
+    });
+
+    strip.querySelectorAll("[data-wsc-start-with]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var nextFlow = btn.getAttribute("data-wsc-start-with") === "setting" ? "setting" : "diamond";
+        try {
+          window.localStorage.setItem(START_WITH_KEY, nextFlow);
+        } catch {
+          /* ignore storage errors */
+        }
+        renderStrip();
       });
     });
   }

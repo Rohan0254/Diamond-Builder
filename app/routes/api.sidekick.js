@@ -1,6 +1,7 @@
 import { authenticateAdminOrDiagnose } from "../shopify.server.js";
 import { getDiamondSummaryCounts, queryDiamonds } from "../data/diamonds.js";
 import { BUILDER_PAGE_DEFS } from "../data/shopify-pages.js";
+import { BYOR_STRIP_STYLES } from "../lib/byor-strips.js";
 import {
   checkThemeEmbedStatus,
   getStoreSetting,
@@ -128,6 +129,7 @@ export async function loader({ request }) {
       setting.ringCollectionUrl && baseUrl
         ? `${baseUrl}${setting.ringCollectionUrl}`
         : null;
+    const activeStrip = BYOR_STRIP_STYLES.find((s) => s.id === setting.stripStyle);
 
     return respondJson(
       request,
@@ -146,6 +148,15 @@ export async function loader({ request }) {
           builderEnabled: Boolean(setting.builderEnabled),
           visibleCategories: setting.enabledCategories,
           liveUrl: ringCollectionLiveUrl,
+        },
+        byorStripStyle: {
+          activeStyleId: setting.stripStyle || "1",
+          activeStyleName: activeStrip?.name || "Architectural 3-Column",
+          availableStyles: BYOR_STRIP_STYLES.map((s) => ({
+            id: s.id,
+            name: s.name,
+            badge: s.badge,
+          })),
         },
         inventoryCounts: counts,
         liveStorefrontPages: buildLivePages(setting, baseUrl),

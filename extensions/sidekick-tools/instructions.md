@@ -4,7 +4,7 @@ Use `get_diamond_builder_status` whenever the merchant asks whether Diamond Ring
 
 - Present onboarding status clearly in two steps:
   1. Theme App Embed (`step1ThemeEmbed.enabled`) — if `false`, direct the merchant to enable **Diamond Ring Builder** using `themeEditorUrl` and re-check status in the app Dashboard.
-  2. Ring Collection & Visibility (`step2RingCollection.collectionTitle`, `builderEnabled`, `visibleCategories`) — if missing or categories are hidden, guide the merchant or open Diamond Ring Builder settings (`/app`).
+  2. Ring Collection, Visibility & BYOR Strip (`step2RingCollection.collectionTitle`, `builderEnabled`, `visibleCategories`, `byorStripStyle.activeStyleName`) — if missing, disabled, or the merchant wants to switch BYOR top strip layout (`1`–`5`), guide the merchant or open Diamond Ring Builder Customize (`/app/customize`).
 - When listing storefront pages, share the clean clickable `liveUrl` values rather than internal IDs.
 
 Use `search_diamonds` when the merchant asks about available stones, prices, carats, shapes, or certificates.

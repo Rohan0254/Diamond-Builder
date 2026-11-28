@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useFetcher, useLoaderData, useLocation } from "react-router";
+import { useFetcher, useLoaderData, useLocation, useNavigate } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
@@ -16,6 +16,11 @@ import {
   STOREFRONT_CATEGORY_OPTIONS,
   normalizeEnabledCategories,
 } from "../lib/storefront-categories.js";
+import {
+  BYOR_STRIP_STYLES,
+  normalizeStripStyle,
+  resolveStripStyleInput,
+} from "../lib/byor-strips.js";
 import { getDiamondSummaryCounts } from "../data/diamonds.js";
 import { BUILDER_PAGE_DEFS, ensureBuilderPages } from "../data/shopify-pages.js";
 
@@ -136,6 +141,8 @@ export const action = async ({ request }) => {
   const selectedId = String(form.get("ringCollectionId") || "").trim();
   const builderEnabled = form.get("builderEnabled") === "true";
   const enabledCategories = parseEnabledCategoriesForm(form.get("enabledCategories"));
+  const stripStyleRaw = form.get("stripStyle");
+  const stripStyle = stripStyleRaw ? normalizeStripStyle(stripStyleRaw) : undefined;
 
   const collections = await fetchAllShopifyCollections(admin);
   const chosen = selectedId
@@ -154,6 +161,7 @@ export const action = async ({ request }) => {
     ringCollection: chosen,
     builderEnabled,
     enabledCategories,
+    stripStyle,
   });
 
   const metafieldSync = await syncStoreSettingMetafield(admin, saved);
@@ -182,6 +190,7 @@ export default function Dashboard() {
   const loaderData = useLoaderData();
   const fetcher = useFetcher();
   const location = useLocation();
+  const navigate = useNavigate();
   const shopify = useAppBridge();
 
   const step1Ref = useRef(null);
@@ -199,6 +208,9 @@ export default function Dashboard() {
   const [enabledCategories, setEnabledCategories] = useState(() =>
     normalizeEnabledCategories(setting?.enabledCategories),
   );
+  const [stripStyle, setStripStyle] = useState(() =>
+    normalizeStripStyle(setting?.stripStyle),
+  );
   const [sidekickNotice, setSidekickNotice] = useState("");
 
   useEffect(() => {
@@ -206,6 +218,7 @@ export default function Dashboard() {
       setSelectedId(setting.ringCollectionId || "");
       setBuilderEnabled(Boolean(setting.builderEnabled));
       setEnabledCategories(normalizeEnabledCategories(setting.enabledCategories));
+      setStripStyle(normalizeStripStyle(setting.stripStyle));
     }
   }, [setting]);
 
@@ -223,26 +236,32 @@ export default function Dashboard() {
     selectedId,
     builderEnabled,
     enabledCategories,
+    stripStyle,
     collections,
     fetcher,
+    navigate,
   });
   latestRef.current = {
     selectedId,
     builderEnabled,
     enabledCategories,
+    stripStyle,
     collections,
     fetcher,
+    navigate,
   };
 
-  // Support direct navigation from Sidekick intents (?step=embed or ?step=collection)
+  // Support direct navigation from Sidekick intents (?step=embed or ?step=collection or ?step=customize)
   useEffect(() => {
     const step = new URLSearchParams(location.search).get("step");
     if (step === "embed" && step1Ref.current) {
       step1Ref.current.scrollIntoView({ behavior: "smooth", block: "start" });
     } else if (step === "collection" && step2Ref.current) {
       step2Ref.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (step === "customize") {
+      navigate("/app/customize");
     }
-  }, [location.search]);
+  }, [location.search, navigate]);
 
   // Listen for Shopify App Bridge Intents & register interactive Sidekick tools immediately
   useEffect(() => {
@@ -252,7 +271,9 @@ export default function Dashboard() {
       cleanups.push(
         shopify.intents.register((intent) => {
           const step = String(intent?.value?.step || intent?.action || "").toLowerCase();
-          if (step.includes("embed")) {
+          if (step.includes("custom") || step.includes("strip")) {
+            latestRef.current.navigate("/app/customize");
+          } else if (step.includes("embed")) {
             step1Ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
           } else {
             step2Ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -266,11 +287,19 @@ export default function Dashboard() {
         shopify.tools.register("get_builder_ui_state", () => {
           const cur = latestRef.current;
           const activeCol = cur.collections.find((c) => c.id === cur.selectedId);
+          const activeStrip = BYOR_STRIP_STYLES.find((s) => s.id === cur.stripStyle);
           return {
             ok: true,
             ringCollectionTitle: activeCol?.title || null,
             builderEnabled: cur.builderEnabled,
             visibleCategories: cur.enabledCategories,
+            activeStripStyleId: cur.stripStyle,
+            activeStripStyleName: activeStrip?.name || "Architectural 3-Column",
+            availableStripStyles: BYOR_STRIP_STYLES.map((s) => ({
+              id: s.id,
+              name: s.name,
+              badge: s.badge,
+            })),
             availableCollections: cur.collections.map((c) => ({
               title: c.title,
               productsCount: c.productsCount,
@@ -282,8 +311,14 @@ export default function Dashboard() {
       cleanups.push(
         shopify.tools.register("configure_builder_settings", (input = {}) => {
           const cur = latestRef.current;
+          if (input.openCustomize === true) {
+            cur.navigate("/app/customize");
+            return { ok: true, navigatedTo: "/app/customize" };
+          }
+
           let nextId = cur.selectedId;
           let nextBuilderEnabled = cur.builderEnabled;
+          let nextStripStyle = cur.stripStyle;
           const catInput =
             input.categories && typeof input.categories === "object"
               ? input.categories
@@ -323,9 +358,23 @@ export default function Dashboard() {
             changedLabels.push(`Ring Collection: ${matched.title}`);
           }
 
+          if (input.stripStyle !== undefined && input.stripStyle !== null && String(input.stripStyle).trim()) {
+            const resolved = resolveStripStyleInput(input.stripStyle);
+            if (!resolved) {
+              return {
+                ok: false,
+                error: `Strip style "${input.stripStyle}" not recognized. Available: ${BYOR_STRIP_STYLES.map((s) => `${s.id} (${s.name})`).join(", ")}.`,
+              };
+            }
+            nextStripStyle = resolved;
+            const styleInfo = BYOR_STRIP_STYLES.find((s) => s.id === resolved);
+            changedLabels.push(`BYOR Strip: ${styleInfo?.name || resolved}`);
+          }
+
           setSelectedId(nextId);
           setBuilderEnabled(nextBuilderEnabled);
           setEnabledCategories(nextCategories);
+          setStripStyle(nextStripStyle);
           step2Ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
           const shouldSave = input.saveNow !== false;
@@ -336,6 +385,7 @@ export default function Dashboard() {
                 ringCollectionId: nextId,
                 builderEnabled: String(nextBuilderEnabled),
                 enabledCategories: JSON.stringify(nextCategories),
+                stripStyle: nextStripStyle,
               },
               { method: "post" },
             );
@@ -353,12 +403,15 @@ export default function Dashboard() {
           }
 
           const selectedCollection = cur.collections.find((c) => c.id === nextId);
+          const selectedStyleObj = BYOR_STRIP_STYLES.find((s) => s.id === nextStripStyle);
           return {
             ok: true,
             saved: shouldSave,
             ringCollectionTitle: selectedCollection?.title || null,
             builderEnabled: nextBuilderEnabled,
             visibleCategories: nextCategories,
+            activeStripStyleId: nextStripStyle,
+            activeStripStyleName: selectedStyleObj?.name || nextStripStyle,
             summary: changedLabels.join(", "),
           };
         }),
@@ -393,11 +446,13 @@ export default function Dashboard() {
   const savedRingId = setting?.ringCollectionId || "";
   const savedBuilderEnabled = Boolean(setting?.builderEnabled ?? true);
   const savedCategories = normalizeEnabledCategories(setting?.enabledCategories);
+  const savedStripStyle = normalizeStripStyle(setting?.stripStyle);
 
   const isDirty = Boolean(
     setting &&
       (selectedId !== savedRingId ||
         Boolean(builderEnabled) !== savedBuilderEnabled ||
+        stripStyle !== savedStripStyle ||
         enabledCategories.natural !== savedCategories.natural ||
         enabledCategories.lab !== savedCategories.lab ||
         enabledCategories.gemstones !== savedCategories.gemstones ||
@@ -416,6 +471,7 @@ export default function Dashboard() {
         ringCollectionId: selectedId,
         builderEnabled: String(builderEnabled),
         enabledCategories: JSON.stringify(enabledCategories),
+        stripStyle,
       },
       { method: "post" },
     );
@@ -425,6 +481,7 @@ export default function Dashboard() {
     setSelectedId(savedRingId);
     setBuilderEnabled(savedBuilderEnabled);
     setEnabledCategories(savedCategories);
+    setStripStyle(savedStripStyle);
     setSidekickNotice("");
   };
 
