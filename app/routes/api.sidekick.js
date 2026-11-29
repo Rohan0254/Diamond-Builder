@@ -65,13 +65,16 @@ export async function loader({ request }) {
   try {
     if (action === "search_diamonds") {
       const limit = Math.min(10, Math.max(1, Number(params.get("limit")) || 6));
+      const rawType = (params.get("category") || params.get("type") || "natural").trim();
+      const pageType =
+        rawType.toLowerCase() === "naturalcolored"
+          ? "naturalColored"
+          : rawType.toLowerCase();
       const [setting, baseUrl, result] = await Promise.all([
         getStoreSetting(session.shop),
         getStorefrontBaseUrl(session.shop),
         queryDiamonds({
-          pageType: (params.get("category") || params.get("type") || "natural")
-            .trim()
-            .toLowerCase(),
+          pageType,
           shape: (params.get("shape") || "").trim(),
           cut: (params.get("cut") || "").trim(),
           color: (params.get("color") || "").trim(),
@@ -158,6 +161,7 @@ export async function loader({ request }) {
             badge: s.badge,
           })),
         },
+        customization: setting.customization,
         inventoryCounts: counts,
         liveStorefrontPages: buildLivePages(setting, baseUrl),
       },

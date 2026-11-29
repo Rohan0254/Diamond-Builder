@@ -1,7 +1,7 @@
 [
   {
     "name": "get_builder_ui_state",
-    "description": "Reads current Ring Collection selection, builder status, visible diamond categories, active BYOR strip style (1-5), and available collections/styles.",
+    "description": "Reads Ring Collection, builder status, visible categories, and storefront theme/strip customization.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -9,19 +9,41 @@
   },
   {
     "name": "configure_builder_settings",
-    "description": "Checks/unchecks visible diamond categories (natural, lab, gemstones, colored), toggles builderEnabled, selects a Ring Collection, or changes BYOR stripStyle (1-5).",
+    "description": "Toggles diamond categories (natural, lab, gemstones, colored, naturalColored), builderEnabled, or sets Ring Collection.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "natural": { "type": "boolean", "description": "Show/hide Natural Diamonds" },
-        "lab": { "type": "boolean", "description": "Show/hide Lab Grown" },
-        "gemstones": { "type": "boolean", "description": "Show/hide Gemstones" },
-        "colored": { "type": "boolean", "description": "Show/hide Colored" },
-        "builderEnabled": { "type": "boolean", "description": "Enable/pause builder" },
-        "ringCollectionTitle": { "type": "string", "description": "Collection name" },
-        "stripStyle": { "type": "string", "description": "BYOR strip style ID (1-5) or name: Architectural, Pill, Slot, Editorial, Switchable" },
-        "openCustomize": { "type": "boolean", "description": "Navigate to Customize BYOR Strip page" },
-        "saveNow": { "type": "boolean", "description": "Save now (default true)" }
+        "natural": { "type": "boolean" },
+        "lab": { "type": "boolean" },
+        "gemstones": { "type": "boolean" },
+        "colored": { "type": "boolean" },
+        "naturalColored": { "type": "boolean" },
+        "builderEnabled": { "type": "boolean" },
+        "ringCollectionTitle": { "type": "string" },
+        "openCustomize": { "type": "boolean" },
+        "saveNow": { "type": "boolean" }
+      }
+    }
+  },
+  {
+    "name": "customize_storefront_ui",
+    "description": "Customizes storefront colors (primaryColor, secondaryColor, accentColor), radiusPx (4,10,16), stripStyle (1-5), filterLayout, and page toggles.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "primaryColor": { "type": "string" },
+        "secondaryColor": { "type": "string" },
+        "accentColor": { "type": "string" },
+        "radiusPx": { "type": "integer", "enum": [4, 10, 16] },
+        "stripStyle": { "type": "string" },
+        "stickyBar": { "type": "boolean" },
+        "showLiveTotal": { "type": "boolean" },
+        "filterLayout": { "type": "string", "enum": ["upper", "side"] },
+        "showCompareOnCards": { "type": "boolean" },
+        "enable3DViewer": { "type": "boolean" },
+        "enableEngraving": { "type": "boolean" },
+        "showVerifiedReviews": { "type": "boolean" },
+        "saveNow": { "type": "boolean" }
       }
     }
   }

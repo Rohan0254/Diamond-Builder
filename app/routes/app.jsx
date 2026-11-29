@@ -75,9 +75,14 @@ export const loader = async ({ request }) => {
     await ensureShopProfile({ shop: session.shop, admin });
     await ensureStoreSetting(session.shop);
     const storeSetting = await getStoreSetting(session.shop);
-    const hasAllPages = ["natural", "lab", "gemstones", "colored", "detail"].every(
-      (key) => Boolean(storeSetting.pages?.[key]?.numericId),
-    );
+    const hasAllPages = [
+      "natural",
+      "lab",
+      "gemstones",
+      "colored",
+      "naturalColored",
+      "detail",
+    ].every((key) => Boolean(storeSetting.pages?.[key]?.numericId));
     if (!storeSetting.pagesProvisionedAt || !hasAllPages) {
       await ensureBuilderPages({ admin, shop: session.shop });
     }

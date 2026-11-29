@@ -12,6 +12,23 @@ function json(payload, status = 200) {
   return new Response(JSON.stringify(payload), { status, headers: HEADERS });
 }
 
+const VALID_PAGE_TYPES = new Set([
+  "natural",
+  "lab",
+  "gemstones",
+  "colored",
+  "naturalColored",
+]);
+
+function normalizePageType(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  const lower = trimmed.toLowerCase();
+  if (lower === "naturalcolored") return "naturalColored";
+  if (lower === "gemstone") return "gemstones";
+  return lower;
+}
+
 export async function loader({ request }) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: HEADERS });
@@ -28,12 +45,32 @@ export async function loader({ request }) {
     }
 
     const shop = (params.get("shop") || "").trim();
-    const pageType = (params.get("type") || "").trim().toLowerCase();
+    const pageType = normalizePageType(params.get("type"));
+    const includeFacets = params.get("includeFacets") === "1" || params.get("facets") === "1";
 
-    if (shop && pageType && ["natural", "lab", "gemstones", "colored"].includes(pageType)) {
-      const storeSetting = await getStoreSetting(shop);
+    let storeSetting = null;
+    if (shop) {
+      storeSetting = await getStoreSetting(shop);
+    }
+
+    const storefrontMeta = storeSetting
+      ? {
+          enabledCategories: storeSetting.enabledCategories,
+          pages: Object.fromEntries(
+            Object.entries(storeSetting.pages || {}).map(([k, v]) => [k, v?.url || ""]),
+          ),
+        }
+      : undefined;
+
+    if (storeSetting && pageType && VALID_PAGE_TYPES.has(pageType)) {
       if (storeSetting?.enabledCategories?.[pageType] === false) {
-        return json({ ok: true, diamonds: [], totalCount: 0, disabled: true });
+        return json({
+          ok: true,
+          diamonds: [],
+          totalCount: 0,
+          disabled: true,
+          ...(includeFacets && storefrontMeta ? { storefrontMeta } : {}),
+        });
       }
     }
 
@@ -42,6 +79,9 @@ export async function loader({ request }) {
       category: (params.get("category") || "").trim(),
       shape: (params.get("shape") || "").trim(),
       cut: (params.get("cut") || "").trim(),
+      polish: (params.get("polish") || "").trim(),
+      symmetry: (params.get("symmetry") || "").trim(),
+      fluorescence: (params.get("fluorescence") || "").trim(),
       color: (params.get("color") || "").trim(),
       clarity: (params.get("clarity") || "").trim(),
       certificate: (params.get("certificate") || "").trim(),
@@ -49,12 +89,23 @@ export async function loader({ request }) {
       maxPrice: Number(params.get("maxPrice")) || 0,
       minCarat: Number(params.get("minCarat")) || 0,
       maxCarat: Number(params.get("maxCarat")) || 0,
+      minTable: Number(params.get("minTable")) || 0,
+      maxTable: Number(params.get("maxTable")) || 0,
+      minDepth: Number(params.get("minDepth")) || 0,
+      maxDepth: Number(params.get("maxDepth")) || 0,
+      minLwRatio: Number(params.get("minLwRatio")) || 0,
+      maxLwRatio: Number(params.get("maxLwRatio")) || 0,
       sort: (params.get("sort") || "price_asc").trim(),
       page: Number(params.get("page")) || 1,
       pageSize: Number(params.get("limit")) || 12,
+      includeFacets,
     });
 
-    return json({ ok: true, ...result });
+    return json({
+      ok: true,
+      ...result,
+      ...(includeFacets && storefrontMeta ? { storefrontMeta } : {}),
+    });
   } catch (error) {
     console.error("[api.diamonds] Failed to load diamonds:", error);
     return json({ ok: false, error: "Unable to load diamonds", diamonds: [], totalCount: 0 }, 500);

@@ -1,7 +1,7 @@
 [
   {
     "name": "get_diamond_builder_status",
-    "description": "Gets Diamond Ring Builder setup status, theme embed status, ring collection, visible diamond categories, active BYOR strip style (1-5), inventory counts, and live storefront URLs.",
+    "description": "Gets Diamond Ring Builder setup status, theme embed status, ring collection, visible diamond categories, BYOR strip style, theme appearance colors/radius, listing filter layout, detail toggles, inventory counts, and live storefront URLs.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -13,7 +13,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "category": { "type": "string", "enum": ["natural", "lab", "gemstones", "colored"] },
+        "category": { "type": "string", "enum": ["natural", "lab", "gemstones", "colored", "naturalColored"] },
         "shape": { "type": "string", "description": "Round, Oval, Emerald, etc." },
         "cut": { "type": "string" },
         "color": { "type": "string" },

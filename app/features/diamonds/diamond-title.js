@@ -13,5 +13,6 @@ export function diamondTitle(diamond) {
     const color = diamond.colore?.trim().toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
     descriptor = `${color || "Gemstone"} Diamond`;
   } else if (category === "Colored Diamonds") descriptor = "fancy Colored Diamond";
+  else if (category === "Natural Colored Diamonds") descriptor = "Natural Colored Diamond";
   return [carats, shape, descriptor].filter(Boolean).join(" ");
 }

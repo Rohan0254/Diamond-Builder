@@ -21,6 +21,12 @@ import {
   normalizeStripStyle,
   resolveStripStyleInput,
 } from "../lib/byor-strips.js";
+import {
+  normalizeCustomization,
+  normalizeFilterLayout,
+  normalizeHexColor,
+  normalizeRadiusPx,
+} from "../lib/storefront-customization.js";
 import { getDiamondSummaryCounts } from "../data/diamonds.js";
 import { BUILDER_PAGE_DEFS, ensureBuilderPages } from "../data/shopify-pages.js";
 
@@ -65,7 +71,14 @@ export const loader = async ({ request }) => {
       setting: null,
       collections: [],
       embedStatus: { checked: false, enabled: false, themeName: "" },
-      counts: { natural: 0, lab: 0, gemstones: 0, colored: 0, all: 0 },
+      counts: {
+        natural: 0,
+        lab: 0,
+        gemstones: 0,
+        colored: 0,
+        naturalColored: 0,
+        all: 0,
+      },
       pages: buildLivePageLinks(null, ""),
     });
   }
@@ -143,6 +156,13 @@ export const action = async ({ request }) => {
   const enabledCategories = parseEnabledCategoriesForm(form.get("enabledCategories"));
   const stripStyleRaw = form.get("stripStyle");
   const stripStyle = stripStyleRaw ? normalizeStripStyle(stripStyleRaw) : undefined;
+  let customization;
+  try {
+    const rawCustom = form.get("customization");
+    if (rawCustom) customization = JSON.parse(String(rawCustom));
+  } catch {
+    customization = undefined;
+  }
 
   const collections = await fetchAllShopifyCollections(admin);
   const chosen = selectedId
@@ -162,6 +182,7 @@ export const action = async ({ request }) => {
     builderEnabled,
     enabledCategories,
     stripStyle,
+    customization,
   });
 
   const metafieldSync = await syncStoreSettingMetafield(admin, saved);
@@ -211,6 +232,9 @@ export default function Dashboard() {
   const [stripStyle, setStripStyle] = useState(() =>
     normalizeStripStyle(setting?.stripStyle),
   );
+  const [customization, setCustomization] = useState(() =>
+    normalizeCustomization(setting?.customization, setting?.stripStyle),
+  );
   const [sidekickNotice, setSidekickNotice] = useState("");
 
   useEffect(() => {
@@ -219,6 +243,7 @@ export default function Dashboard() {
       setBuilderEnabled(Boolean(setting.builderEnabled));
       setEnabledCategories(normalizeEnabledCategories(setting.enabledCategories));
       setStripStyle(normalizeStripStyle(setting.stripStyle));
+      setCustomization(normalizeCustomization(setting.customization, setting.stripStyle));
     }
   }, [setting]);
 
@@ -237,6 +262,7 @@ export default function Dashboard() {
     builderEnabled,
     enabledCategories,
     stripStyle,
+    customization,
     collections,
     fetcher,
     navigate,
@@ -246,6 +272,7 @@ export default function Dashboard() {
     builderEnabled,
     enabledCategories,
     stripStyle,
+    customization,
     collections,
     fetcher,
     navigate,
@@ -295,6 +322,7 @@ export default function Dashboard() {
             visibleCategories: cur.enabledCategories,
             activeStripStyleId: cur.stripStyle,
             activeStripStyleName: activeStrip?.name || "Architectural 3-Column",
+            customization: cur.customization,
             availableStripStyles: BYOR_STRIP_STYLES.map((s) => ({
               id: s.id,
               name: s.name,
@@ -308,8 +336,7 @@ export default function Dashboard() {
         }),
       );
 
-      cleanups.push(
-        shopify.tools.register("configure_builder_settings", (input = {}) => {
+      const handleSidekickConfigure = (input = {}) => {
           const cur = latestRef.current;
           if (input.openCustomize === true) {
             cur.navigate("/app/customize");
@@ -319,6 +346,7 @@ export default function Dashboard() {
           let nextId = cur.selectedId;
           let nextBuilderEnabled = cur.builderEnabled;
           let nextStripStyle = cur.stripStyle;
+          const customPatch = {};
           const catInput =
             input.categories && typeof input.categories === "object"
               ? input.categories
@@ -367,14 +395,55 @@ export default function Dashboard() {
               };
             }
             nextStripStyle = resolved;
+            customPatch.stripStyle = resolved;
             const styleInfo = BYOR_STRIP_STYLES.find((s) => s.id === resolved);
             changedLabels.push(`BYOR Strip: ${styleInfo?.name || resolved}`);
           }
 
+          if (input.primaryColor) {
+            customPatch.primaryColor = normalizeHexColor(input.primaryColor, cur.customization.primaryColor);
+            changedLabels.push(`Primary Color: ${customPatch.primaryColor}`);
+          }
+          if (input.secondaryColor) {
+            customPatch.secondaryColor = normalizeHexColor(input.secondaryColor, cur.customization.secondaryColor);
+            changedLabels.push(`Secondary Color: ${customPatch.secondaryColor}`);
+          }
+          if (input.accentColor) {
+            customPatch.accentColor = normalizeHexColor(input.accentColor, cur.customization.accentColor);
+            changedLabels.push(`Accent Color: ${customPatch.accentColor}`);
+          }
+          if (input.radiusPx !== undefined) {
+            customPatch.radiusPx = normalizeRadiusPx(input.radiusPx);
+            changedLabels.push(`Radius: ${customPatch.radiusPx}px`);
+          }
+          if (input.filterLayout !== undefined) {
+            customPatch.filterLayout = normalizeFilterLayout(input.filterLayout);
+            changedLabels.push(`Filter Layout: ${customPatch.filterLayout}`);
+          }
+          for (const boolKey of [
+            "stickyBar",
+            "showLiveTotal",
+            "showCompareOnCards",
+            "enable3DViewer",
+            "enableEngraving",
+            "showVerifiedReviews",
+          ]) {
+            if (typeof input[boolKey] === "boolean") {
+              customPatch[boolKey] = input[boolKey];
+              changedLabels.push(`${boolKey}: ${input[boolKey] ? "On" : "Off"}`);
+            }
+          }
+
+          const nextCustom = normalizeCustomization(
+            { ...cur.customization, ...customPatch },
+            nextStripStyle,
+          );
+
           setSelectedId(nextId);
           setBuilderEnabled(nextBuilderEnabled);
           setEnabledCategories(nextCategories);
-          setStripStyle(nextStripStyle);
+          setStripStyle(nextCustom.stripStyle);
+          setCustomization(nextCustom);
           step2Ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
           const shouldSave = input.saveNow !== false;
@@ -385,7 +454,8 @@ export default function Dashboard() {
                 ringCollectionId: nextId,
                 builderEnabled: String(nextBuilderEnabled),
                 enabledCategories: JSON.stringify(nextCategories),
-                stripStyle: nextStripStyle,
+                stripStyle: nextCustom.stripStyle,
+                customization: JSON.stringify(nextCustom),
               },
               { method: "post" },
             );
@@ -403,18 +473,23 @@ export default function Dashboard() {
           }
 
           const selectedCollection = cur.collections.find((c) => c.id === nextId);
-          const selectedStyleObj = BYOR_STRIP_STYLES.find((s) => s.id === nextStripStyle);
+          const selectedStyleObj = BYOR_STRIP_STYLES.find((s) => s.id === nextCustom.stripStyle);
           return {
             ok: true,
             saved: shouldSave,
             ringCollectionTitle: selectedCollection?.title || null,
             builderEnabled: nextBuilderEnabled,
             visibleCategories: nextCategories,
-            activeStripStyleId: nextStripStyle,
-            activeStripStyleName: selectedStyleObj?.name || nextStripStyle,
+            activeStripStyleId: nextCustom.stripStyle,
+            activeStripStyleName: selectedStyleObj?.name || nextCustom.stripStyle,
+            customization: nextCustom,
             summary: changedLabels.join(", "),
           };
-        }),
+      };
+
+      cleanups.push(
+        shopify.tools.register("configure_builder_settings", handleSidekickConfigure),
+        shopify.tools.register("customize_storefront_ui", handleSidekickConfigure),
       );
     }
 
@@ -456,7 +531,8 @@ export default function Dashboard() {
         enabledCategories.natural !== savedCategories.natural ||
         enabledCategories.lab !== savedCategories.lab ||
         enabledCategories.gemstones !== savedCategories.gemstones ||
-        enabledCategories.colored !== savedCategories.colored),
+        enabledCategories.colored !== savedCategories.colored ||
+        enabledCategories.naturalColored !== savedCategories.naturalColored),
   );
 
   const checkEmbed = () => {
@@ -495,6 +571,7 @@ export default function Dashboard() {
     { label: "Lab Grown", value: counts.lab },
     { label: "Gemstones", value: counts.gemstones },
     { label: "Colored", value: counts.colored },
+    { label: "Natural Colored", value: counts.naturalColored || 0 },
   ];
 
   return (

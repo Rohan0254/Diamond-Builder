@@ -392,6 +392,7 @@ export const ADMIN_CSS = `
   .sa-vendor-category__dot.is-natural { background: #16a34a; }
   .sa-vendor-category__dot.is-gemstones { background: #dc2626; }
   .sa-vendor-category__dot.is-colored-diamonds { background: #8b5cf6; }
+  .sa-vendor-category__dot.is-natural-colored { background: #ec4899; }
   .sa-vendor-category__dot.is-lab-grown-colored { background: #eab308; }
   .sa-vendor-category__dot.is-lab-grown-natural { background: #f97316; }
   .sa-table .sa-primary { font-weight: 600; }

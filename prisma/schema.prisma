@@ -180,6 +180,7 @@ model StoreSetting {
   shop                    String    @unique
   builderEnabled          Boolean   @default(true)
   stripStyle              String    @default("1")
+  customization           Json?
   ringCollectionId        String?
   ringCollectionNumericId String?
   ringCollectionHandle    String?

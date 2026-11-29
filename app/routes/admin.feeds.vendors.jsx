@@ -9,12 +9,20 @@ import AdminIcon from "../components/admin/AdminIcon.jsx";
 
 /* eslint-disable react/prop-types -- route data is defined by the server loader */
 
-const categories = ["Natural", "Lab Grown Natural", "Lab Grown Colored", "Gemstones", "Colored Diamonds"];
+const categories = [
+  "Natural",
+  "Lab Grown Natural",
+  "Lab Grown Colored",
+  "Gemstones",
+  "Colored Diamonds",
+  "Natural Colored Diamonds",
+];
 const feedTypes = ["Global", "User"];
 const categoryClasses = {
   Natural: "is-natural",
   Gemstones: "is-gemstones",
   "Colored Diamonds": "is-colored-diamonds",
+  "Natural Colored Diamonds": "is-natural-colored",
   "Lab Grown Colored": "is-lab-grown-colored",
   "Lab Grown Natural": "is-lab-grown-natural",
 };

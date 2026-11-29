@@ -84,6 +84,13 @@ export const BUILDER_PAGE_DEFS = [
     body: `<div id="diamond-builder-root" class="wsc-builder-mount" data-wsc-page="colored" data-wsc-category="Colored Diamonds"></div>`,
   },
   {
+    key: "naturalColored",
+    initialTitle: "Natural Colored Diamonds",
+    initialHandle: "natural-colored-diamonds",
+    legacyHandles: ["natural-colored", "natural-color-diamonds"],
+    body: `<div id="diamond-builder-root" class="wsc-builder-mount" data-wsc-page="naturalColored" data-wsc-category="Natural Colored Diamonds"></div>`,
+  },
+  {
     key: "detail",
     initialTitle: "Diamond Details",
     initialHandle: "diamond-details",
@@ -93,7 +100,7 @@ export const BUILDER_PAGE_DEFS = [
 ];
 
 /**
- * Ensures the 5 Diamond Builder pages exist on the merchant store and stores
+ * Ensures the 6 Diamond Builder pages exist on the merchant store and stores
  * their permanent Shopify Page IDs (`id`, `numericId`, `title`, live `url`)
  * in `StoreSetting.pages` + the `diamond_builder.store_setting` Shop Metafield.
  *

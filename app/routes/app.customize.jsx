@@ -1,4 +1,4 @@
-/* eslint-disable react/prop-types -- internal admin route helpers */
+/* eslint-disable react/prop-types -- internal admin route components */
 import { useEffect, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
@@ -6,14 +6,27 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
 import {
   getStoreSetting,
+  getStorefrontBaseUrl,
   syncStoreSettingMetafield,
-  updateStoreStripStyle,
+  updateStoreCustomization,
 } from "../data/store-setting.js";
+import { BYOR_STRIP_STYLES, resolveStripStyleInput } from "../lib/byor-strips.js";
 import {
-  BYOR_STRIP_STYLES,
-  normalizeStripStyle,
-  resolveStripStyleInput,
-} from "../lib/byor-strips.js";
+  ACCENT_COLOR_PRESETS,
+  DEFAULT_CUSTOMIZATION,
+  PAGE_FEATURE_OPTIONS,
+  PRIMARY_COLOR_PRESETS,
+  RADIUS_OPTIONS,
+  SECONDARY_COLOR_PRESETS,
+  THEME_PRESETS,
+  countCustomizationChanges,
+  getThemeContrastColors,
+  normalizeCustomization,
+  normalizeFilterLayout,
+  normalizeHexColor,
+  normalizeRadiusPx,
+} from "../lib/storefront-customization.js";
+import CustomizePreviewPane from "../components/CustomizePreviewPane.jsx";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -22,169 +35,103 @@ function json(data, status = 200) {
   });
 }
 
-const PREVIEW_CSS = `
-  .wsc-adm-bar { border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; overflow: hidden; }
-  .wsc-adm-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .wsc-adm-cell { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-right: 1px solid #e5e7eb; font-size: 12px; background: #fafafa; }
-  .wsc-adm-cell:last-child { border-right: none; }
-  .wsc-adm-cell.is-active { background: #fff; box-shadow: inset 0 -2px 0 #1a1a1a; }
-  .wsc-adm-badge { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; background: #e5e7eb; color: #374151; flex-shrink: 0; }
-  .wsc-adm-badge.is-done { background: #1a1a1a; color: #fff; }
-  .wsc-adm-pills { padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; }
-  .wsc-adm-track { display: inline-flex; background: #f5f5f5; padding: 3px; border-radius: 999px; border: 1px solid #e5e7eb; gap: 4px; }
-  .wsc-adm-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 500; color: #6b7280; }
-  .wsc-adm-pill.is-active { background: #1a1a1a; color: #fff; font-weight: 600; }
-  .wsc-adm-pill.is-done { color: #1a1a1a; font-weight: 600; }
-  .wsc-adm-slots { padding: 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .wsc-adm-slot { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
-  .wsc-adm-slot.is-active { border-color: #1a1a1a; }
-  .wsc-adm-ed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 0 12px; }
-  .wsc-adm-ed-col { padding: 10px 0; border-bottom: 2px solid transparent; font-size: 12px; }
-  .wsc-adm-ed-col.is-active { border-bottom-color: #1a1a1a; }
-  .wsc-adm-ed-col.is-done { border-bottom-color: rgba(26,26,26,0.3); }
-  @media (max-width: 720px) { .wsc-adm-grid3, .wsc-adm-slots, .wsc-adm-ed { grid-template-columns: 1fr; } .wsc-adm-cell { border-right: none; border-bottom: 1px solid #e5e7eb; } }
+const GUIDE_STEPS = [
+  {
+    id: "theme",
+    num: "1",
+    short: "Colors & Style",
+    title: "Step 1: Theme & Brand Colors",
+    intro:
+      "Start with a ready-made luxury palette or fine-tune Primary, Secondary, and Accent colors. Text color contrast adapts automatically to stay legible on any background.",
+    previewSurface: "catalog",
+    nextId: "byor",
+    nextLabel: "Next: Progress Strip →",
+  },
+  {
+    id: "byor",
+    num: "2",
+    short: "Progress Strip",
+    title: "Step 2: BYOR Top Progress Strip",
+    intro:
+      "Choose how shoppers track their Diamond, Ring Setting, and Complete Ring steps at the top of your storefront builder.",
+    previewSurface: "catalog",
+    prevId: "theme",
+    nextId: "listing",
+    nextLabel: "Next: Filters & Cards →",
+  },
+  {
+    id: "listing",
+    num: "3",
+    short: "Filters & Cards",
+    title: "Step 3: Catalog Filters & Cards",
+    intro:
+      "Pick a desktop filter placement and optional card compare controls. Mobile screens automatically use the unified Filter Box.",
+    previewSurface: "catalog",
+    prevId: "byor",
+    nextId: "pages",
+    nextLabel: "Next: Detail & Review →",
+  },
+  {
+    id: "pages",
+    num: "4",
+    short: "Detail & Review",
+    title: "Step 4: Detail & Review Experience",
+    intro:
+      "Turn on rich diamond detail enhancements and complimentary ring engraving right before checkout.",
+    previewSurface: "detail",
+    prevId: "listing",
+  },
+];
+
+const EDITOR_CSS = `
+  .wsc-ed-layout { display: grid; grid-template-columns: minmax(320px, 410px) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .wsc-ed-stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .wsc-ed-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .wsc-ed-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .wsc-ed-swatch-inner { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-align: center; }
+  .wsc-ed-swatch-dot { width: 20px; height: 20px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.16); display: inline-block; }
+  .wsc-ed-wf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .wsc-ed-wf-box { height: 46px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; padding: 4px; display: flex; gap: 4px; margin-bottom: 6px; }
+  .wsc-ed-wf-box.is-upper { flex-direction: column; }
+  .wsc-ed-sticky { position: sticky; top: 16px; }
+  .wsc-ed-preview-card { background: #fff; border: 1px solid #e3e3e3; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  .wsc-ed-preview-toolbar { padding: 10px 14px; border-bottom: 1px solid #e5e7eb; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #fff; }
+  .wsc-ed-seg { display: inline-flex; padding: 2px; border-radius: 8px; border: 1px solid #e3e3e3; background: #f6f6f7; gap: 2px; }
+  .wsc-ed-seg-btn { border: none; background: transparent; padding: 5px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 500; color: #616161; cursor: pointer; }
+  .wsc-ed-seg-btn.is-active { background: #fff; color: #1f2937; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .wsc-ed-preview-mat { background: #f3f4f6; padding: 16px; display: flex; justify-content: center; }
+  .wsc-ed-browser { width: 100%; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.05); transition: width 0.25s ease; }
+  .wsc-ed-browser.is-mobile { width: 375px; max-width: 100%; }
+  .wsc-ed-browser-bar { height: 30px; padding: 0 10px; background: #fafafa; border-bottom: 1px solid #eaeaea; display: flex; align-items: center; gap: 10px; }
+  .wsc-ed-dots { display: inline-flex; gap: 4px; }
+  .wsc-ed-dots i { width: 7px; height: 7px; border-radius: 50%; background: #d4d4d8; display: block; }
+  .wsc-ed-url { flex: 1; text-align: center; font-size: 10.5px; color: #6b7280; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wsc-ed-canvas { max-height: 550px; overflow-y: auto; }
+  @media (max-width: 980px) { .wsc-ed-layout, .wsc-ed-stepper { grid-template-columns: 1fr; } .wsc-ed-sticky { position: static; } }
 `;
-
-function StripMiniPreview({ styleId, previewState, startWith }) {
-  const hasD = previewState !== "empty";
-  const hasS = previewState === "complete";
-  const total = (hasD ? 6850 : 0) + (hasS ? 1250 : 0);
-  const totalLabel = `$${total.toLocaleString("en-US")}`;
-  const dText = hasD ? "0.52ct Round · $6,850" : "Select stone";
-  const sText = hasS ? "18K Solitaire · $1,250" : "Select band";
-  const activeStep = hasD && hasS ? 3 : hasD || (styleId === "5" && startWith === "setting" && !hasS) ? (styleId === "5" && startWith === "setting" && !hasD ? 1 : 2) : 1;
-
-  if (styleId === "2") {
-    return (
-      <div className="wsc-adm-bar">
-        <div className="wsc-adm-pills">
-          <div className="wsc-adm-track">
-            <span className={`wsc-adm-pill ${activeStep === 1 ? "is-active" : hasD ? "is-done" : ""}`}>
-              {hasD ? "✓ 0.52ct Round" : "1. Diamond"}
-            </span>
-            <span className={`wsc-adm-pill ${activeStep === 2 ? "is-active" : hasS ? "is-done" : ""}`}>
-              {hasS ? "✓ 18K White Gold" : "2. Setting"}
-            </span>
-            <span className={`wsc-adm-pill ${hasD && hasS ? "is-active" : ""}`}>
-              3. Complete Ring
-            </span>
-          </div>
-          <span style={{ fontSize: "11px", fontWeight: 700, color: "#1a1a1a" }}>
-            Est. Total: {totalLabel}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  if (styleId === "3") {
-    return (
-      <div className="wsc-adm-bar">
-        <div className="wsc-adm-slots">
-          <div className={`wsc-adm-slot ${!hasD && activeStep === 1 ? "is-active" : ""}`}>
-            <div>
-              <strong>1. Diamond</strong>
-              <div style={{ color: "#6b7280" }}>{dText}</div>
-            </div>
-          </div>
-          <div className={`wsc-adm-slot ${hasD && !hasS ? "is-active" : ""}`}>
-            <div>
-              <strong>2. Setting</strong>
-              <div style={{ color: "#6b7280" }}>{sText}</div>
-            </div>
-          </div>
-          <div className="wsc-adm-slot" style={{ background: "#fafafa" }}>
-            <div>
-              <div style={{ color: "#6b7280" }}>3. Review Ring</div>
-              <strong>{totalLabel}</strong>
-            </div>
-            <span style={{ padding: "4px 8px", borderRadius: "6px", background: hasD && hasS ? "#1a1a1a" : "#e5e7eb", color: hasD && hasS ? "#fff" : "#9ca3af", fontWeight: 600 }}>
-              Review
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (styleId === "4") {
-    return (
-      <div className="wsc-adm-bar">
-        <div className="wsc-adm-ed">
-          <div className={`wsc-adm-ed-col ${activeStep === 1 ? "is-active" : hasD ? "is-done" : ""}`}>
-            <strong>01 / Diamond</strong>
-            <div style={{ color: "#6b7280", fontSize: "11px" }}>{dText}</div>
-          </div>
-          <div className={`wsc-adm-ed-col ${activeStep === 2 ? "is-active" : hasS ? "is-done" : ""}`}>
-            <strong>02 / Setting</strong>
-            <div style={{ color: "#6b7280", fontSize: "11px" }}>{sText}</div>
-          </div>
-          <div className={`wsc-adm-ed-col ${hasD && hasS ? "is-active" : ""}`}>
-            <strong>03 / Complete · {totalLabel}</strong>
-            <div style={{ color: "#6b7280", fontSize: "11px" }}>{hasD && hasS ? "Ready to review" : "Final summary"}</div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (styleId === "5") {
-    const first = startWith === "setting" ? { label: "1. Setting", done: hasS } : { label: "1. Diamond", done: hasD };
-    const second = startWith === "setting" ? { label: "2. Diamond", done: hasD } : { label: "2. Setting", done: hasS };
-    return (
-      <div className="wsc-adm-bar">
-        <div className="wsc-adm-pills">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "11px" }}>
-            <span style={{ fontWeight: 600 }}>{first.done ? `✓ ${first.label}` : first.label}</span>
-            <span style={{ color: "#9ca3af" }}>›</span>
-            <span style={{ fontWeight: 600 }}>{second.done ? `✓ ${second.label}` : second.label}</span>
-            <span style={{ color: "#9ca3af" }}>›</span>
-            <span style={{ fontWeight: 700 }}>3. Complete · {totalLabel}</span>
-          </div>
-          <div className="wsc-adm-track">
-            <span className={`wsc-adm-pill ${startWith === "diamond" ? "is-active" : ""}`}>Start w/ Diamond</span>
-            <span className={`wsc-adm-pill ${startWith === "setting" ? "is-active" : ""}`}>Start w/ Setting</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="wsc-adm-bar">
-      <div className="wsc-adm-grid3">
-        <div className={`wsc-adm-cell ${!hasD ? "is-active" : ""}`}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span className={`wsc-adm-badge ${hasD ? "is-done" : ""}`}>{hasD ? "✓" : "01"}</span>
-            <div><strong>Choose a Diamond</strong><div style={{ color: "#6b7280", fontSize: "11px" }}>{dText}</div></div>
-          </div>
-        </div>
-        <div className={`wsc-adm-cell ${hasD && !hasS ? "is-active" : ""}`}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span className={`wsc-adm-badge ${hasS ? "is-done" : ""}`}>{hasS ? "✓" : "02"}</span>
-            <div><strong>Choose a Setting</strong><div style={{ color: "#6b7280", fontSize: "11px" }}>{sText}</div></div>
-          </div>
-        </div>
-        <div className={`wsc-adm-cell ${hasD && hasS ? "is-active" : ""}`}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span className={`wsc-adm-badge ${hasD && hasS ? "is-done" : ""}`}>03</span>
-            <div><strong>Complete Ring</strong><div style={{ color: "#6b7280", fontSize: "11px" }}>Total {totalLabel}</div></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export const loader = async ({ request }) => {
   const auth = await authenticateAdminOrDiagnose(request, "customize.loader");
   if (!auth.ok) {
-    return json({ authError: auth.error, stripStyle: "1" });
+    return json({
+      authError: auth.error,
+      customization: DEFAULT_CUSTOMIZATION,
+      storefrontHost: "",
+    });
   }
-  const setting = await getStoreSetting(auth.context.session.shop);
+  const shop = auth.context.session.shop;
+  const [setting, baseUrl] = await Promise.all([
+    getStoreSetting(shop),
+    getStorefrontBaseUrl(shop),
+  ]);
+  const storefrontHost = (baseUrl || `https://${shop}`)
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+
   return json({
     authError: null,
-    stripStyle: normalizeStripStyle(setting?.stripStyle),
+    customization: normalizeCustomization(setting?.customization, setting?.stripStyle),
+    storefrontHost,
   });
 };
 
@@ -196,46 +143,96 @@ export const action = async ({ request }) => {
 
   const { admin, session } = auth.context;
   const form = await request.formData();
-  const nextStyle = normalizeStripStyle(form.get("stripStyle"));
+  let parsed;
+  try {
+    const rawJson = form.get("customization");
+    parsed = rawJson
+      ? JSON.parse(String(rawJson))
+      : { stripStyle: form.get("stripStyle") };
+  } catch {
+    return json({ ok: false, error: "Invalid customization payload." }, 400);
+  }
 
-  const saved = await updateStoreStripStyle({
+  const saved = await updateStoreCustomization({
     shop: session.shop,
-    stripStyle: nextStyle,
+    customization: parsed,
   });
 
   const metafieldSync = await syncStoreSettingMetafield(admin, saved);
-  const chosen = BYOR_STRIP_STYLES.find((s) => s.id === nextStyle);
-
   if (!metafieldSync.ok) {
     return json({
       ok: true,
-      stripStyle: saved.stripStyle,
-      warning: `Saved style locally, but storefront sync returned: ${metafieldSync.error}`,
+      customization: saved.customization,
+      warning: `Saved settings locally, but storefront sync returned: ${metafieldSync.error}`,
     });
   }
 
   return json({
     ok: true,
-    stripStyle: saved.stripStyle,
-    message: `Saved "${chosen?.name || `Style ${nextStyle}`}" to your storefront.`,
+    customization: saved.customization,
+    message: "Storefront customization saved.",
   });
 };
+
+function ColorControl({ title, hint, customLabel, presets, value, onChange }) {
+  return (
+    <s-stack direction="block" gap="small-100">
+      <div>
+        <s-text fontWeight="semibold" fontSize="small">{title}</s-text>
+        <s-text color="subdued" fontSize="small-100"> — {hint}</s-text>
+      </div>
+      <div className="wsc-ed-swatches">
+        {presets.map((preset) => {
+          const active = value === preset.hex;
+          return (
+            <s-clickable
+              key={preset.id}
+              border="base"
+              borderWidth={active ? "base" : "small"}
+              borderColor={active ? "strong" : "base"}
+              borderRadius="base"
+              background={active ? "base" : "subdued"}
+              padding="small-200"
+              onClick={() => onChange(preset.hex)}
+            >
+              <div className="wsc-ed-swatch-inner">
+                <span className="wsc-ed-swatch-dot" style={{ background: preset.hex }} />
+                <span>{preset.name}</span>
+              </div>
+            </s-clickable>
+          );
+        })}
+      </div>
+      <s-color-field
+        label={customLabel}
+        value={value}
+        onChange={(e) => {
+          const next = e.currentTarget?.value ?? e.target?.value;
+          if (next) onChange(normalizeHexColor(next, value));
+        }}
+      />
+    </s-stack>
+  );
+}
 
 export default function Customize() {
   const loaderData = useLoaderData();
   const fetcher = useFetcher();
   const shopify = useAppBridge();
 
-  const savedStyle = normalizeStripStyle(
-    fetcher.data?.stripStyle ?? loaderData.stripStyle,
+  const saved = normalizeCustomization(
+    fetcher.data?.customization ?? loaderData.customization,
   );
-  const [selectedStyle, setSelectedStyle] = useState(savedStyle);
+  const [draft, setDraft] = useState(saved);
+  const [activeStepId, setActiveStepId] = useState("theme");
   const [previewState, setPreviewState] = useState("diamond");
-  const [startWith, setStartWith] = useState("diamond");
+  const [previewSurface, setPreviewSurface] = useState("catalog");
+  const [viewport, setViewport] = useState("desktop");
 
   useEffect(() => {
-    setSelectedStyle(savedStyle);
-  }, [savedStyle]);
+    setDraft(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(saved)]);
 
   useEffect(() => {
     if (!fetcher.data) return;
@@ -246,25 +243,118 @@ export default function Customize() {
     }
   }, [fetcher.data, shopify]);
 
-  const isSaving = fetcher.state !== "idle";
-  const isDirty = selectedStyle !== savedStyle;
+  const updateField = (key, value) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  };
 
-  const latestRef = useRef({ selectedStyle, savedStyle, fetcher });
-  latestRef.current = { selectedStyle, savedStyle, fetcher };
+  const applyPreset = (preset) => {
+    setDraft((prev) =>
+      normalizeCustomization({
+        ...prev,
+        primaryColor: preset.primaryColor,
+        secondaryColor: preset.secondaryColor,
+        accentColor: preset.accentColor,
+        radiusPx: preset.radiusPx,
+      }),
+    );
+  };
+
+  const goToStep = (stepId) => {
+    setActiveStepId(stepId);
+    const meta = GUIDE_STEPS.find((s) => s.id === stepId);
+    if (meta?.previewSurface) setPreviewSurface(meta.previewSurface);
+  };
+
+  const changedCount = countCustomizationChanges(draft, saved);
+  const isSaving = fetcher.state !== "idle";
+  const contrast = getThemeContrastColors(draft);
+  const activeMeta = GUIDE_STEPS.find((s) => s.id === activeStepId) || GUIDE_STEPS[0];
+
+  const saveChanges = () => {
+    fetcher.submit(
+      { customization: JSON.stringify(draft) },
+      { method: "post" },
+    );
+  };
+
+  const discardChanges = () => {
+    setDraft(saved);
+  };
+
+  const resetToDefaults = () => {
+    setDraft(DEFAULT_CUSTOMIZATION);
+    shopify?.toast?.show?.("Defaults loaded — click Save to apply");
+  };
+
+  // Register interactive Sidekick AI tools directly on /app/customize
+  const latestRef = useRef({ draft, saved, fetcher });
+  latestRef.current = { draft, saved, fetcher };
 
   useEffect(() => {
     if (typeof shopify?.tools?.register !== "function") return undefined;
 
+    const applySidekickConfig = (input = {}) => {
+      const cur = latestRef.current;
+      const patch = {};
+
+      if (input.stripStyle !== undefined) {
+        const resolved = resolveStripStyleInput(input.stripStyle);
+        if (!resolved) {
+          return {
+            ok: false,
+            error: `Strip style "${input.stripStyle}" not recognized. Available: ${BYOR_STRIP_STYLES.map((s) => `${s.id} (${s.name})`).join(", ")}.`,
+          };
+        }
+        patch.stripStyle = resolved;
+      }
+      if (input.primaryColor) {
+        patch.primaryColor = normalizeHexColor(input.primaryColor, cur.draft.primaryColor);
+      }
+      if (input.secondaryColor) {
+        patch.secondaryColor = normalizeHexColor(input.secondaryColor, cur.draft.secondaryColor);
+      }
+      if (input.accentColor) {
+        patch.accentColor = normalizeHexColor(input.accentColor, cur.draft.accentColor);
+      }
+      if (input.radiusPx !== undefined) patch.radiusPx = normalizeRadiusPx(input.radiusPx);
+      if (input.filterLayout !== undefined) {
+        patch.filterLayout = normalizeFilterLayout(input.filterLayout);
+      }
+      for (const boolKey of [
+        "stickyBar",
+        "showLiveTotal",
+        "showCompareOnCards",
+        "enable3DViewer",
+        "enableEngraving",
+        "showVerifiedReviews",
+      ]) {
+        if (typeof input[boolKey] === "boolean") patch[boolKey] = input[boolKey];
+      }
+
+      const nextDraft = normalizeCustomization({ ...cur.draft, ...patch }, cur.draft.stripStyle);
+      setDraft(nextDraft);
+
+      const shouldSave = input.saveNow !== false;
+      if (shouldSave) {
+        cur.fetcher.submit(
+          { customization: JSON.stringify(nextDraft) },
+          { method: "post" },
+        );
+      }
+
+      return { ok: true, saved: shouldSave, customization: nextDraft };
+    };
+
     const cleanups = [
       shopify.tools.register("get_builder_ui_state", () => {
         const cur = latestRef.current;
-        const active = BYOR_STRIP_STYLES.find((s) => s.id === cur.selectedStyle);
+        const activeStrip = BYOR_STRIP_STYLES.find((s) => s.id === cur.draft.stripStyle);
         return {
           ok: true,
           route: "/app/customize",
-          activeStripStyleId: cur.selectedStyle,
-          savedStripStyleId: cur.savedStyle,
-          activeStripStyleName: active?.name || "Architectural 3-Column",
+          customization: cur.draft,
+          savedCustomization: cur.saved,
+          activeStripStyleName: activeStrip?.name || "Architectural 3-Column",
           availableStripStyles: BYOR_STRIP_STYLES.map((s) => ({
             id: s.id,
             name: s.name,
@@ -272,27 +362,8 @@ export default function Customize() {
           })),
         };
       }),
-      shopify.tools.register("configure_builder_settings", (input = {}) => {
-        const resolved = resolveStripStyleInput(input.stripStyle);
-        if (!resolved) {
-          return {
-            ok: false,
-            error: `Specify stripStyle (1-5 or style name). Available: ${BYOR_STRIP_STYLES.map((s) => `${s.id} (${s.name})`).join(", ")}.`,
-          };
-        }
-        setSelectedStyle(resolved);
-        const shouldSave = input.saveNow !== false;
-        if (shouldSave) {
-          latestRef.current.fetcher.submit({ stripStyle: resolved }, { method: "post" });
-        }
-        const styleObj = BYOR_STRIP_STYLES.find((s) => s.id === resolved);
-        return {
-          ok: true,
-          saved: shouldSave,
-          activeStripStyleId: resolved,
-          activeStripStyleName: styleObj?.name || resolved,
-        };
-      }),
+      shopify.tools.register("configure_builder_settings", applySidekickConfig),
+      shopify.tools.register("customize_storefront_ui", applySidekickConfig),
     ];
 
     return () => {
@@ -302,135 +373,331 @@ export default function Customize() {
     };
   }, [shopify]);
 
-  const saveStyle = () => {
-    fetcher.submit({ stripStyle: selectedStyle }, { method: "post" });
-  };
-
-  const discardStyle = () => {
-    setSelectedStyle(savedStyle);
-  };
-
   return (
     <>
-      <SaveBar id="wsc-customize-save-bar" open={isDirty} discardConfirmation>
+      <SaveBar id="wsc-customize-save-bar" open={changedCount > 0} discardConfirmation>
         <button
           variant="primary"
           loading={isSaving ? "" : undefined}
           disabled={isSaving}
-          onClick={saveStyle}
+          onClick={saveChanges}
         />
-        <button disabled={isSaving} onClick={discardStyle} />
+        <button disabled={isSaving} onClick={discardChanges} />
       </SaveBar>
-      <style>{PREVIEW_CSS}</style>
+      <style>{EDITOR_CSS}</style>
 
-      <s-page heading="Customize BYOR Strip" inlinesize="base">
+      <s-page heading="Customize Storefront" inlinesize="large">
+        <s-button slot="secondary-actions" variant="tertiary" onClick={resetToDefaults}>
+          Reset to defaults
+        </s-button>
+
         <s-stack direction="block" gap="base">
           {loaderData.authError && (
             <s-banner tone="critical" heading="Authentication issue">
               {loaderData.authError}
             </s-banner>
           )}
-
           {fetcher.data?.warning && (
             <s-banner tone="warning" heading="Partial sync">
               {fetcher.data.warning}
             </s-banner>
           )}
 
-          <s-section heading="BYOR Strip Layout">
-            <s-stack direction="block" gap="base">
-              <s-text color="subdued">
-                Choose one of the 5 Build Your Own Ring top strip layouts below. Once saved, your
-                storefront immediately switches to the selected strip design.
-              </s-text>
+          {/* Smooth Onboarding Guided Step Navigation */}
+          <div className="wsc-ed-stepper">
+            {GUIDE_STEPS.map((st) => {
+              const isCurrent = st.id === activeStepId;
+              return (
+                <s-clickable
+                  key={st.id}
+                  border="base"
+                  borderWidth={isCurrent ? "base" : "small"}
+                  borderColor={isCurrent ? "strong" : "base"}
+                  borderRadius="base"
+                  background={isCurrent ? "base" : "subdued"}
+                  padding="small"
+                  onClick={() => goToStep(st.id)}
+                >
+                  <s-stack direction="inline" gap="small-100" alignItems="center" justifyContent="space-between">
+                    <s-stack direction="inline" gap="small-100" alignItems="center">
+                      <s-badge tone={isCurrent ? "info" : "neutral"}>{st.num}</s-badge>
+                      <s-text fontWeight={isCurrent ? "bold" : "medium"} fontSize="small">
+                        {st.short}
+                      </s-text>
+                    </s-stack>
+                    {isCurrent && <s-text color="subdued" fontSize="small-100">Active</s-text>}
+                  </s-stack>
+                </s-clickable>
+              );
+            })}
+          </div>
 
-              <s-stack direction="inline" gap="small" alignItems="center">
-                <s-text fontWeight="semibold" fontSize="small">
-                  Preview State:
-                </s-text>
-                {[
-                  { key: "empty", label: "Empty" },
-                  { key: "diamond", label: "Diamond Picked" },
-                  { key: "complete", label: "Ring Complete" },
-                ].map((opt) => (
-                  <s-button
-                    key={opt.key}
-                    variant={previewState === opt.key ? "primary" : "secondary"}
-                    onClick={() => setPreviewState(opt.key)}
-                  >
-                    {opt.label}
-                  </s-button>
-                ))}
-                {selectedStyle === "5" && (
-                  <s-button
-                    variant="tertiary"
-                    onClick={() =>
-                      setStartWith((prev) => (prev === "diamond" ? "setting" : "diamond"))
-                    }
-                  >
-                    Preview Flow: {startWith === "diamond" ? "Diamond First" : "Setting First"}
-                  </s-button>
-                )}
-              </s-stack>
+          <div className="wsc-ed-layout">
+            <aside>
+              <s-section heading={activeMeta.title}>
+                <s-stack direction="block" gap="base">
+                  <s-text color="subdued" fontSize="small">
+                    {activeMeta.intro}
+                  </s-text>
 
-              <s-stack direction="block" gap="small">
-                {BYOR_STRIP_STYLES.map((item) => {
-                  const isSelected = selectedStyle === item.id;
-                  const isLiveSaved = savedStyle === item.id;
+                  <s-divider />
 
-                  return (
-                    <s-box
-                      key={item.id}
-                      background={isSelected ? "base" : "subdued"}
-                      border="base"
-                      borderRadius="base"
-                      padding="base"
-                    >
-                      <s-stack direction="block" gap="small">
-                        <s-stack
-                          direction="inline"
-                          gap="small"
-                          alignItems="center"
-                          justifyContent="space-between"
-                        >
-                          <s-stack direction="inline" gap="small" alignItems="center">
-                            <s-text fontWeight="bold">
-                              {item.id}. {item.name}
-                            </s-text>
-                            <s-badge tone="neutral">{item.badge}</s-badge>
-                            <s-text color="subdued" fontSize="small">
-                              {item.heightLabel}
-                            </s-text>
-                            {isLiveSaved && <s-badge tone="success">Live</s-badge>}
-                            {isSelected && !isLiveSaved && (
-                              <s-badge tone="info">Unsaved choice</s-badge>
-                            )}
-                          </s-stack>
-
-                          <s-button
-                            variant={isSelected ? "primary" : "secondary"}
-                            onClick={() => setSelectedStyle(item.id)}
-                          >
-                            {isSelected ? "Selected" : "Use This Strip"}
-                          </s-button>
-                        </s-stack>
-
-                        <s-text color="subdued" fontSize="small">
-                          {item.description}
+                  {activeStepId === "theme" && (
+                    <s-stack direction="block" gap="base">
+                      <s-stack direction="block" gap="small-100">
+                        <s-text fontWeight="semibold" fontSize="small">
+                          1-Click Theme Palettes
                         </s-text>
+                        <div className="wsc-ed-preset-grid">
+                          {THEME_PRESETS.map((preset) => {
+                            const selected =
+                              draft.primaryColor === preset.primaryColor &&
+                              draft.secondaryColor === preset.secondaryColor &&
+                              draft.accentColor === preset.accentColor;
+                            return (
+                              <s-clickable
+                                key={preset.id}
+                                border="base"
+                                borderWidth={selected ? "base" : "small"}
+                                borderColor={selected ? "strong" : "base"}
+                                borderRadius="base"
+                                background={selected ? "base" : "subdued"}
+                                padding="small-200"
+                                onClick={() => applyPreset(preset)}
+                              >
+                                <s-stack direction="block" gap="small-100">
+                                  <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                                    <span className="wsc-ed-swatch-dot" style={{ width: "14px", height: "14px", background: preset.primaryColor }} />
+                                    <span className="wsc-ed-swatch-dot" style={{ width: "14px", height: "14px", background: preset.secondaryColor }} />
+                                    <span className="wsc-ed-swatch-dot" style={{ width: "14px", height: "14px", background: preset.accentColor }} />
+                                    <s-text fontWeight="semibold" fontSize="small-100">{preset.name}</s-text>
+                                  </div>
+                                  <s-text color="subdued" fontSize="small-200">{preset.tagline}</s-text>
+                                </s-stack>
+                              </s-clickable>
+                            );
+                          })}
+                        </div>
+                      </s-stack>
 
-                        <StripMiniPreview
-                          styleId={item.id}
-                          previewState={previewState}
-                          startWith={startWith}
+                      <s-divider />
+
+                      <ColorControl
+                        title="Primary Color"
+                        hint="Main buttons, active step pills & CTAs"
+                        customLabel="Custom primary color"
+                        presets={PRIMARY_COLOR_PRESETS}
+                        value={draft.primaryColor}
+                        onChange={(hex) => updateField("primaryColor", hex)}
+                      />
+
+                      <ColorControl
+                        title="Secondary Color"
+                        hint="Filter boxes, step tracks & soft surfaces"
+                        customLabel="Custom secondary color"
+                        presets={SECONDARY_COLOR_PRESETS}
+                        value={draft.secondaryColor}
+                        onChange={(hex) => updateField("secondaryColor", hex)}
+                      />
+
+                      <ColorControl
+                        title="Accent Color"
+                        hint="Cert badges, selected highlights & progress lines"
+                        customLabel="Custom accent color"
+                        presets={ACCENT_COLOR_PRESETS}
+                        value={draft.accentColor}
+                        onChange={(hex) => updateField("accentColor", hex)}
+                      />
+
+                      <s-box background="subdued" border="base" borderRadius="base" padding="small">
+                        <s-stack direction="inline" gap="small-100" alignItems="center" justifyContent="space-between">
+                          <s-badge tone="success">Auto Contrast Active</s-badge>
+                          <s-text color="subdued" fontSize="small-100">
+                            {contrast.primaryTextColor === "#FFFFFF" ? "White" : "Dark"} on Primary ({contrast.primaryContrastRatio}:1) ·{" "}
+                            {contrast.secondaryTextColor === "#FFFFFF" ? "White" : "Dark"} on Secondary ({contrast.secondaryContrastRatio}:1)
+                          </s-text>
+                        </s-stack>
+                      </s-box>
+
+                      <s-stack direction="block" gap="small-100">
+                        <s-text fontWeight="semibold" fontSize="small">Corner Roundness</s-text>
+                        <s-stack direction="inline" gap="small-100">
+                          {RADIUS_OPTIONS.map((opt) => (
+                            <s-button
+                              key={opt.id}
+                              variant={draft.radiusPx === opt.px ? "primary" : "secondary"}
+                              onClick={() => updateField("radiusPx", opt.px)}
+                            >
+                              {opt.label} ({opt.px}px)
+                            </s-button>
+                          ))}
+                        </s-stack>
+                      </s-stack>
+                    </s-stack>
+                  )}
+
+                  {activeStepId === "byor" && (
+                    <s-stack direction="block" gap="base">
+                      <s-choice-list
+                        label="Strip layout style"
+                        name="stripStyle"
+                        values={[draft.stripStyle]}
+                        onChange={(e) => {
+                          const vals = e.currentTarget?.values;
+                          if (Array.isArray(vals) && vals[0]) {
+                            updateField("stripStyle", String(vals[0]));
+                          }
+                        }}
+                      >
+                        {BYOR_STRIP_STYLES.map((st) => (
+                          <s-choice key={st.id} value={st.id} selected={draft.stripStyle === st.id}>
+                            {st.id}. {st.name}
+                            <s-text slot="details">{st.description}</s-text>
+                            {st.id === "2" && <s-badge slot="secondary-content" tone="info">Recommended</s-badge>}
+                          </s-choice>
+                        ))}
+                      </s-choice-list>
+
+                      <s-divider />
+
+                      <s-stack direction="block" gap="small-100">
+                        <s-checkbox
+                          label="Stick bar to top on scroll"
+                          checked={draft.stickyBar}
+                          onChange={(e) =>
+                            updateField("stickyBar", Boolean(e.currentTarget?.checked ?? e.target?.checked))
+                          }
+                        />
+                        <s-checkbox
+                          label="Show live estimated total"
+                          checked={draft.showLiveTotal}
+                          onChange={(e) =>
+                            updateField("showLiveTotal", Boolean(e.currentTarget?.checked ?? e.target?.checked))
+                          }
                         />
                       </s-stack>
-                    </s-box>
-                  );
-                })}
-              </s-stack>
-            </s-stack>
-          </s-section>
+                    </s-stack>
+                  )}
+
+                  {activeStepId === "listing" && (
+                    <s-stack direction="block" gap="base">
+                      <div className="wsc-ed-wf-grid">
+                        <s-clickable
+                          border="base"
+                          borderWidth={draft.filterLayout === "side" ? "base" : "small"}
+                          borderColor={draft.filterLayout === "side" ? "strong" : "base"}
+                          borderRadius="base"
+                          background={draft.filterLayout === "side" ? "base" : "subdued"}
+                          padding="small"
+                          onClick={() => updateField("filterLayout", "side")}
+                        >
+                          <div className="wsc-ed-wf-box">
+                            <div style={{ width: "16px", background: "#303030", borderRadius: "2px" }} />
+                            <div style={{ flex: 1, display: "grid", gridTemplateColumns: "1fr 1fr", gap: "3px" }}>
+                              <div style={{ background: "#e5e7eb", borderRadius: "2px" }} />
+                              <div style={{ background: "#e5e7eb", borderRadius: "2px" }} />
+                              <div style={{ background: "#e5e7eb", borderRadius: "2px" }} />
+                              <div style={{ background: "#e5e7eb", borderRadius: "2px" }} />
+                            </div>
+                          </div>
+                          <s-text fontWeight="semibold" fontSize="small">Side View Filters</s-text>
+                        </s-clickable>
+
+                        <s-clickable
+                          border="base"
+                          borderWidth={draft.filterLayout === "upper" ? "base" : "small"}
+                          borderColor={draft.filterLayout === "upper" ? "strong" : "base"}
+                          borderRadius="base"
+                          background={draft.filterLayout === "upper" ? "base" : "subdued"}
+                          padding="small"
+                          onClick={() => updateField("filterLayout", "upper")}
+                        >
+                          <div className="wsc-ed-wf-box is-upper">
+                            <div style={{ height: "11px", background: "#303030", borderRadius: "2px" }} />
+                            <div style={{ flex: 1, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "3px" }}>
+                              <div style={{ background: "#e5e7eb", borderRadius: "2px" }} />
+                              <div style={{ background: "#e5e7eb", borderRadius: "2px" }} />
+                              <div style={{ background: "#e5e7eb", borderRadius: "2px" }} />
+                            </div>
+                          </div>
+                          <s-text fontWeight="semibold" fontSize="small">Upper View Filters</s-text>
+                        </s-clickable>
+                      </div>
+
+                      <s-text color="subdued" fontSize="small">
+                        Mobile storefronts automatically collapse filters into the unified Filter Box.
+                      </s-text>
+
+                      <s-divider />
+
+                      <s-checkbox
+                        label="Show Compare button on cards"
+                        checked={draft.showCompareOnCards}
+                        onChange={(e) =>
+                          updateField("showCompareOnCards", Boolean(e.currentTarget?.checked ?? e.target?.checked))
+                        }
+                      />
+                    </s-stack>
+                  )}
+
+                  {activeStepId === "pages" && (
+                    <s-stack direction="block" gap="small">
+                      {PAGE_FEATURE_OPTIONS.map((opt) => (
+                        <s-switch
+                          key={opt.key}
+                          label={opt.label}
+                          details={opt.description}
+                          checked={draft[opt.key]}
+                          onChange={(e) =>
+                            updateField(opt.key, Boolean(e.currentTarget?.checked ?? e.target?.checked))
+                          }
+                        />
+                      ))}
+                    </s-stack>
+                  )}
+
+                  <s-divider />
+
+                  {/* Smooth Step Footer Navigation */}
+                  <s-stack direction="inline" gap="small" alignItems="center" justifyContent="space-between">
+                    {activeMeta.prevId ? (
+                      <s-button variant="secondary" onClick={() => goToStep(activeMeta.prevId)}>
+                        ← Back
+                      </s-button>
+                    ) : (
+                      <span />
+                    )}
+                    {activeMeta.nextId ? (
+                      <s-button variant="primary" onClick={() => goToStep(activeMeta.nextId)}>
+                        {activeMeta.nextLabel}
+                      </s-button>
+                    ) : (
+                      <s-button
+                        variant="primary"
+                        disabled={changedCount === 0 || isSaving}
+                        onClick={saveChanges}
+                      >
+                        {changedCount > 0 ? "Save All Changes" : "All Changes Saved ✓"}
+                      </s-button>
+                    )}
+                  </s-stack>
+                </s-stack>
+              </s-section>
+            </aside>
+
+            <section className="wsc-ed-sticky">
+              <CustomizePreviewPane
+                draft={draft}
+                storefrontHost={loaderData.storefrontHost}
+                previewState={previewState}
+                onPreviewStateChange={setPreviewState}
+                previewSurface={previewSurface}
+                onPreviewSurfaceChange={setPreviewSurface}
+                viewport={viewport}
+                onViewportChange={setViewport}
+              />
+            </section>
+          </div>
         </s-stack>
       </s-page>
     </>

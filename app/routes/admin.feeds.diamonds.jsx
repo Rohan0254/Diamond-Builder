@@ -17,10 +17,18 @@ const CATEGORY_CLASSES = {
   Natural: "is-natural",
   Gemstones: "is-gemstones",
   "Colored Diamonds": "is-colored-diamonds",
+  "Natural Colored Diamonds": "is-natural-colored",
   "Lab Grown Colored": "is-lab-grown-colored",
   "Lab Grown Natural": "is-lab-grown-natural",
 };
-const VENDOR_CATEGORIES = ["Natural", "Lab Grown Natural", "Lab Grown Colored", "Gemstones", "Colored Diamonds"];
+const VENDOR_CATEGORIES = [
+  "Natural",
+  "Lab Grown Natural",
+  "Lab Grown Colored",
+  "Gemstones",
+  "Colored Diamonds",
+  "Natural Colored Diamonds",
+];
 
 function pageUrl(filters, { cursors = [], page = 1, pageSize = 25, sort = "updatedAt", direction = "desc" } = {}) {
   const params = new URLSearchParams();
@@ -91,9 +99,15 @@ export async function loader({ request }) {
     const titleShape = shapeValues.find((shape) => normalizedQuery.includes(shape));
     const titleCategories = normalizedQuery.includes("lab grown")
       ? ["Lab Grown Natural", "Lab Grown Colored"]
-      : normalizedQuery.includes("natural") ? ["Natural"]
-        : normalizedQuery.includes("fancy") || normalizedQuery.includes("colored") ? ["Colored Diamonds"]
-          : normalizedQuery.includes("gemstone") ? ["Gemstones"] : [];
+      : normalizedQuery.includes("natural colored")
+        ? ["Natural Colored Diamonds"]
+        : normalizedQuery.includes("natural")
+          ? ["Natural"]
+          : normalizedQuery.includes("fancy") || normalizedQuery.includes("colored")
+            ? ["Colored Diamonds"]
+            : normalizedQuery.includes("gemstone")
+              ? ["Gemstones"]
+              : [];
     let titleColor = normalizedQuery
       .replace(/\d+(?:\.\d+)?\s*ct\b/g, " ")
       .replace(/\b(lab grown|natural|fancy|colored|gemstone|diamond)\b/g, " ");
