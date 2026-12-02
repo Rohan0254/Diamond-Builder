@@ -271,6 +271,9 @@ export const ADMIN_CSS = `
   /* ----------------------------------------------------------------- tables */
   .sa-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; overflow-y: auto; background: rgba(15, 23, 42, .48); }
   .sa-modal { width: min(560px, 100%); max-height: min(85vh, 760px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b8c0c8 transparent; background: white; border-radius: 14px; box-shadow: 0 24px 80px rgba(0,0,0,.25); }
+  .sa-modal--wide { width: min(840px, 100%); max-height: min(90vh, 840px); }
+  .sa-keypair-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
+  .sa-preview-scroll { max-height: 240px; overflow: auto; border: 1px solid var(--sa-border); border-radius: 10px; }
   .sa-modal::-webkit-scrollbar { width: 6px; }
   .sa-modal::-webkit-scrollbar-thumb { background: #b8c0c8; border-radius: 6px; }
   .sa-modal::-webkit-scrollbar-track { background: transparent; }
@@ -368,6 +371,7 @@ export const ADMIN_CSS = `
   .sa-diamond-page-size .sa-select { min-height: 30px; padding: 4px 24px 4px 7px; font-size: 12px; }
   .sa-diamond-page-controls { display: flex; gap: 6px; }
   .sa-diamond-page-controls .sa-button { min-height: 32px; padding: 5px 10px; font-size: 12px; }
+  .sa-table-wrap { overflow-x: auto; }
   .sa-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .sa-table-sort { color: inherit; text-decoration: none; }
   .sa-table-sort:hover { color: var(--sa-green-dark); text-decoration: underline; }
@@ -395,6 +399,7 @@ export const ADMIN_CSS = `
   .sa-vendor-category__dot.is-natural-colored { background: #ec4899; }
   .sa-vendor-category__dot.is-lab-grown-colored { background: #eab308; }
   .sa-vendor-category__dot.is-lab-grown-natural { background: #f97316; }
+  .sa-vendor-category__dot.is-lab-grown { background: #22c55e; }
   .sa-table .sa-primary { font-weight: 600; }
   .sa-table__empty { padding: 26px 12px; text-align: center; color: var(--sa-subdued); }
   .sa-details summary { cursor: pointer; color: var(--sa-green-dark); font-weight: 600; }

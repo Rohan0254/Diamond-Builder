@@ -225,77 +225,133 @@ model Plan {
 }
 
 /// Staff-managed source of diamonds. The list paginates on MongoDB's indexed _id.
+/// DB-driven configuration for every stone category (zero-hardcoding key-pairs, aliases, filters).
+model StoneTypeConfig {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  stoneKey          String   @unique
+  storefrontKey     String   @unique
+  shortCode         String
+  displayName       String
+  shortLabel        String
+  subtitle          String?
+  position          Int      @default(0)
+  active            Boolean  @default(true)
+  vendorCategories  String[]
+  shopifyPageHandle String
+  settingsKey       String
+  detailMode        String   @default("diamond")
+  colorMode         String   @default("white")
+  titleTemplate     String
+  badgeClass        String   @default("is-natural")
+  primaryFilters    Json
+  moreFilters       Json
+  clearOnImport     String[]
+  requiredOnImport  String[]
+  fieldAliases      Json?
+  valueMaps         Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([active, position])
+}
+
 model Vendor {
-  id           String  @id @default(auto()) @map("_id") @db.ObjectId
-  name         String
-  vendorCode   String? @unique
-  category     String
-  diamondCount Int     @default(0)
-  feedUrl      String
-  feedType     String
-  enabled      Boolean @default(true)
-  lastImportAt DateTime?
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  name               String
+  vendorCode         String?   @unique
+  stoneKey           String?
+  category           String
+  diamondCount       Int       @default(0)
+  feedUrl            String
+  feedType           String
+  columnMap          Json?
+  enabled            Boolean   @default(true)
+  lastImportAt       DateTime?
   currentImportJobId String?
-  sample       Boolean @default(false)
+  sample             Boolean   @default(false)
 
   @@index([lastImportAt, id])
   @@index([category, id])
+  @@index([stoneKey, id])
 }
 
 /// Background CSV imports started by staff from the vendor list.
 model DiamondImport {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  vendorId    String   @db.ObjectId
-  status      String   @default("PENDING")
-  imported    Int      @default(0)
-  error       String?
-  startedAt   DateTime @default(now())
-  completedAt DateTime?
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  vendorId      String    @db.ObjectId
+  status        String    @default("PENDING")
+  mode          String    @default("full_sync")
+  stoneKey      String?
+  source        String    @default("url")
+  fileName      String?
+  totalRows     Int       @default(0)
+  imported      Int       @default(0)
+  insertedCount Int       @default(0)
+  updatedCount  Int       @default(0)
+  skippedCount  Int       @default(0)
+  archivedCount Int       @default(0)
+  columnMapUsed Json?
+  warnings      Json?
+  error         String?
+  startedAt     DateTime  @default(now())
+  completedAt   DateTime?
 
   @@index([vendorId, status])
+  @@index([vendorId, startedAt])
 }
 
-/// A versioned vendor diamond. Only the vendor's active import is served.
+/// A versioned vendor diamond or gemstone. Only active records (`status: 1`) are served.
 model Diamond {
-  id               String  @id @default(auto()) @map("_id") @db.ObjectId
-  vendorId         String  @db.ObjectId
-  stockId          String
-  sample           Boolean @default(false)
-  status           Float   @default(1.0)
-  ReportNo         String?
-  shape            String?
-  carats           Float?
-  colore           String?
-  clarity          String?
-  cut              String?
-  pol              String?
-  symm             String?
-  flo              String?
-  length           Float?
-  width            Float?
-  height           Float?
-  measurement      String?
-  lwRatio          Float?
-  depth            Float?
-  table            Float?
-  culet            String?
-  certificate      String?
-  girdle           String?
-  eyeClean         String?
-  price             Float?
-  video             String?
-  image             String?
-  pdf               String?
-  mineOfOrigin      String?
-  maxDeliveryDays   Float?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  vendorId        String   @db.ObjectId
+  stoneKey        String?
+  stockId         String
+  sample          Boolean  @default(false)
+  status          Float    @default(1.0)
+  reportNo        String?
+  shape           String?
+  carats          Float?
+  color           String?
+  intensity       String?
+  colorShade      String?
+  gemType         String?
+  treatment       String?
+  clarity         String?
+  cut             String?
+  polish          String?
+  symmetry        String?
+  fluorescence    String?
+  length          Float?
+  width           Float?
+  height          Float?
+  measurement     String?
+  lwRatio         Float?
+  depth           Float?
+  table           Float?
+  culet           String?
+  certificate     String?
+  girdle          String?
+  eyeClean        String?
+  price           Float?
+  pricePerCarat   Float?
+  compareAtPrice  Float?
+  video           String?
+  image           String?
+  pdf             String?
+  mineOfOrigin    String?
+  maxDeliveryDays Float?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  @@index([vendorId, status])
+  @@unique([vendorId, stockId])
+  @@index([vendorId, status, stoneKey])
   @@index([status, stockId])
-  @@index([status, ReportNo, id])
+  @@index([status, stoneKey, id])
+  @@index([status, reportNo, id])
   @@index([status, shape, id])
-  @@index([status, colore, id])
+  @@index([status, color, id])
+  @@index([status, intensity, id])
+  @@index([status, gemType, id])
   @@index([status, cut, id])
   @@index([status, certificate, id])
   @@index([status, vendorId, id])

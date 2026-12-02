@@ -1,27 +1,28 @@
 import prisma from "../db.server.js";
 import { diamondTitle } from "../features/diamonds/diamond-title.js";
 import { buildCategoryFacetsFromRaw } from "../lib/stone-filter-config.js";
+import {
+  DEFAULT_STONE_TYPES,
+  resolveStoneKeyFromVendor,
+  resolveStoneType,
+} from "../lib/stone-types.js";
+import { getStoneTypes } from "../stone-types.server.js";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 const FACETS_TTL_MS = 30_000;
 const facetsCache = new Map();
 
-export const PAGE_TYPE_CATEGORIES = Object.freeze({
-  natural: ["Natural"],
-  lab: ["Lab Grown Natural", "Lab Grown Colored"],
-  gemstone: ["Gemstones"],
-  gemstones: ["Gemstones"],
-  colored: ["Colored Diamonds"],
-  naturalColored: ["Natural Colored Diamonds"],
-  naturalcolored: ["Natural Colored Diamonds"],
-});
+export const PAGE_TYPE_CATEGORIES = Object.freeze(
+  Object.fromEntries(
+    DEFAULT_STONE_TYPES.flatMap((cfg) => [
+      [cfg.storefrontKey, cfg.vendorCategories],
+      ...(cfg.stoneKey !== cfg.storefrontKey ? [[cfg.stoneKey, cfg.vendorCategories]] : []),
+    ]),
+  ),
+);
 
-function resolveCategories({ pageType, category }) {
-  if (pageType && PAGE_TYPE_CATEGORIES[pageType]) {
-    return PAGE_TYPE_CATEGORIES[pageType];
-  }
-  if (category) return [category];
-  return PAGE_TYPE_CATEGORIES.natural;
+export function clearCategoryFacetsCache() {
+  facetsCache.clear();
 }
 
 function buildMultiOrExactFilter(raw) {
@@ -51,7 +52,7 @@ function buildColorFilter(raw) {
       return { contains: parts[0], mode: "insensitive" };
     }
     return {
-      OR: parts.map((part) => ({ colore: { contains: part, mode: "insensitive" } })),
+      OR: parts.map((part) => ({ color: { contains: part, mode: "insensitive" } })),
     };
   }
   return parts.length === 1 ? parts[0] : { in: parts };
@@ -94,8 +95,32 @@ function unwrapMongoVal(val) {
   return val;
 }
 
-async function getCategoryFacetsCached({ vendorIds, pageType }) {
-  const key = `${pageType || "natural"}:${vendorIds.join(",")}`;
+function sortUniqueStrings(values = []) {
+  return [...new Set((values || []).filter((v) => v && String(v).trim()))]
+    .map((v) => String(v).trim())
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function enrichFacetsWithStoneConfig(facets, raw, stoneConfig) {
+  const schemaKey = stoneConfig?.storefrontKey || facets.pageType;
+  return {
+    ...facets,
+    pageType: schemaKey,
+    stoneKey: stoneConfig?.stoneKey || facets.pageType,
+    detailMode: stoneConfig?.detailMode || "diamond",
+    displayName: stoneConfig?.displayName || null,
+    subtitle: stoneConfig?.subtitle || null,
+    gemTypes: sortUniqueStrings(raw?.gemTypes),
+    intensities: sortUniqueStrings(raw?.intensities),
+    treatments: sortUniqueStrings(raw?.treatments),
+    primaryFilters: stoneConfig?.primaryFilters || null,
+    moreFilters: stoneConfig?.moreFilters || null,
+  };
+}
+
+export async function getCategoryFacetsCached({ vendorIds, pageType, stoneConfig = null }) {
+  const resolvedPageType = stoneConfig?.storefrontKey || pageType || "natural";
+  const key = `${resolvedPageType}:${vendorIds.join(",")}`;
   const now = Date.now();
   const cached = facetsCache.get(key);
   if (cached && cached.expiresAt > now) {
@@ -105,8 +130,13 @@ async function getCategoryFacetsCached({ vendorIds, pageType }) {
   try {
     const validIds = vendorIds.filter((id) => OBJECT_ID.test(id));
     if (!validIds.length) {
-      return buildCategoryFacetsFromRaw(null, pageType);
+      return enrichFacetsWithStoneConfig(
+        buildCategoryFacetsFromRaw(null, resolvedPageType),
+        null,
+        stoneConfig,
+      );
     }
+
     const rawArr = await prisma.diamond.aggregateRaw({
       pipeline: [
         {
@@ -120,12 +150,15 @@ async function getCategoryFacetsCached({ vendorIds, pageType }) {
             _id: null,
             count: { $sum: 1 },
             shapes: { $addToSet: "$shape" },
-            colors: { $addToSet: "$colore" },
+            colors: { $addToSet: "$color" },
+            intensities: { $addToSet: "$intensity" },
+            gemTypes: { $addToSet: "$gemType" },
+            treatments: { $addToSet: "$treatment" },
             clarities: { $addToSet: "$clarity" },
             cuts: { $addToSet: "$cut" },
-            polishes: { $addToSet: "$pol" },
-            symmetries: { $addToSet: "$symm" },
-            fluorescences: { $addToSet: "$flo" },
+            polishes: { $addToSet: "$polish" },
+            symmetries: { $addToSet: "$symmetry" },
+            fluorescences: { $addToSet: "$fluorescence" },
             certificates: { $addToSet: "$certificate" },
             minPrice: { $min: "$price" },
             maxPrice: { $max: "$price" },
@@ -148,6 +181,9 @@ async function getCategoryFacetsCached({ vendorIds, pageType }) {
           count: unwrapMongoVal(first.count),
           shapes: Array.isArray(first.shapes) ? first.shapes : [],
           colors: Array.isArray(first.colors) ? first.colors : [],
+          intensities: Array.isArray(first.intensities) ? first.intensities : [],
+          gemTypes: Array.isArray(first.gemTypes) ? first.gemTypes : [],
+          treatments: Array.isArray(first.treatments) ? first.treatments : [],
           clarities: Array.isArray(first.clarities) ? first.clarities : [],
           cuts: Array.isArray(first.cuts) ? first.cuts : [],
           polishes: Array.isArray(first.polishes) ? first.polishes : [],
@@ -167,18 +203,26 @@ async function getCategoryFacetsCached({ vendorIds, pageType }) {
         }
       : null;
 
-    const facets = buildCategoryFacetsFromRaw(normalizedRaw, pageType);
-    if (facetsCache.size > 16) facetsCache.clear();
+    const facets = enrichFacetsWithStoneConfig(
+      buildCategoryFacetsFromRaw(normalizedRaw, resolvedPageType),
+      normalizedRaw,
+      stoneConfig,
+    );
+    if (facetsCache.size > 24) facetsCache.clear();
     facetsCache.set(key, { value: facets, expiresAt: now + FACETS_TTL_MS });
     return facets;
   } catch (err) {
     console.error("[diamonds] Failed to compute DB facets:", err);
-    return buildCategoryFacetsFromRaw(null, pageType);
+    return enrichFacetsWithStoneConfig(
+      buildCategoryFacetsFromRaw(null, resolvedPageType),
+      null,
+      stoneConfig,
+    );
   }
 }
 
 /**
- * Bounded, indexed diamond query shared by `/api/diamonds` and `/embed/diamonds`.
+ * Bounded, indexed diamond & gemstone query shared by `/api/diamonds`, `/api/sidekick`, and `/embed/diamonds`.
  */
 export async function queryDiamonds({
   pageType = "natural",
@@ -189,6 +233,9 @@ export async function queryDiamonds({
   symmetry = "",
   fluorescence = "",
   color = "",
+  intensity = "",
+  gemType = "",
+  treatment = "",
   clarity = "",
   certificate = "",
   minPrice = 0,
@@ -201,6 +248,7 @@ export async function queryDiamonds({
   maxDepth = 0,
   minLwRatio = 0,
   maxLwRatio = 0,
+  quickShip = false,
   sort = "price_asc",
   page = 1,
   pageSize = 12,
@@ -208,18 +256,36 @@ export async function queryDiamonds({
 } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(24, Math.max(1, Number(pageSize) || 12));
-  const categories = resolveCategories({ pageType, category });
+
+  const stoneTypes = await getStoneTypes({ includeInactive: true });
+  const stoneConfig = resolveStoneType(pageType || category || "natural", stoneTypes);
+  const vendorWhere = {
+    enabled: true,
+    OR: [
+      { stoneKey: stoneConfig.stoneKey },
+      ...(Array.isArray(stoneConfig.vendorCategories) && stoneConfig.vendorCategories.length > 0
+        ? [{ category: { in: stoneConfig.vendorCategories } }]
+        : []),
+      ...(category ? [{ category }] : []),
+    ],
+  };
 
   const vendors = await prisma.vendor.findMany({
-    where: { category: { in: categories }, enabled: true },
-    select: { id: true, name: true, category: true },
+    where: vendorWhere,
+    select: { id: true, name: true, category: true, stoneKey: true },
     take: 200,
   });
 
   const vendorIds = vendors.map((v) => v.id);
   if (!vendorIds.length) {
     const emptyRes = { diamonds: [], totalCount: 0, page: safePage, pageSize: safeLimit };
-    if (includeFacets) emptyRes.facets = buildCategoryFacetsFromRaw(null, pageType);
+    if (includeFacets) {
+      emptyRes.facets = enrichFacetsWithStoneConfig(
+        buildCategoryFacetsFromRaw(null, stoneConfig.storefrontKey),
+        null,
+        stoneConfig,
+      );
+    }
     return emptyRes;
   }
 
@@ -233,17 +299,27 @@ export async function queryDiamonds({
   const cutFilter = buildMultiOrExactFilter(cut);
   if (cutFilter) where.cut = cutFilter;
   const polishFilter = buildMultiOrExactFilter(polish);
-  if (polishFilter) where.pol = polishFilter;
+  if (polishFilter) where.polish = polishFilter;
   const symmFilter = buildMultiOrExactFilter(symmetry);
-  if (symmFilter) where.symm = symmFilter;
+  if (symmFilter) where.symmetry = symmFilter;
   const floFilter = buildMultiOrExactFilter(fluorescence);
-  if (floFilter) where.flo = floFilter;
+  if (floFilter) where.fluorescence = floFilter;
+  const gemTypeFilter = buildMultiOrExactFilter(gemType);
+  if (gemTypeFilter) where.gemType = gemTypeFilter;
+  const intensityFilter = buildMultiOrExactFilter(intensity);
+  if (intensityFilter) where.intensity = intensityFilter;
+  const treatmentFilter = buildMultiOrExactFilter(treatment);
+  if (treatmentFilter) where.treatment = treatmentFilter;
+  if (quickShip === true || quickShip === "true" || quickShip === "1") {
+    where.maxDeliveryDays = { lte: 4 };
+  }
+
   const colorFilter = buildColorFilter(color);
   if (colorFilter) {
     if (colorFilter.OR) {
       where.AND = [...(where.AND || []), { OR: colorFilter.OR }];
     } else {
-      where.colore = colorFilter;
+      where.color = colorFilter;
     }
   }
   const clarityFilter = buildMultiOrExactFilter(clarity);
@@ -279,16 +355,23 @@ export async function queryDiamonds({
         id: true,
         vendorId: true,
         stockId: true,
-        ReportNo: true,
+        stoneKey: true,
+        reportNo: true,
         shape: true,
         carats: true,
-        colore: true,
+        color: true,
+        intensity: true,
+        colorShade: true,
+        gemType: true,
+        treatment: true,
         clarity: true,
         cut: true,
-        pol: true,
-        symm: true,
-        flo: true,
+        polish: true,
+        symmetry: true,
+        fluorescence: true,
         price: true,
+        pricePerCarat: true,
+        compareAtPrice: true,
         certificate: true,
         image: true,
         video: true,
@@ -297,19 +380,26 @@ export async function queryDiamonds({
         lwRatio: true,
         depth: true,
         table: true,
+        maxDeliveryDays: true,
       },
     }),
     prisma.diamond.count({ where }),
-    includeFacets ? getCategoryFacetsCached({ vendorIds, pageType }) : Promise.resolve(undefined),
+    includeFacets
+      ? getCategoryFacetsCached({ vendorIds, pageType: stoneConfig.storefrontKey, stoneConfig })
+      : Promise.resolve(undefined),
   ]);
 
   const vendorById = new Map(vendors.map((v) => [v.id, v]));
   const diamonds = rows.map((row) => {
     const vendor = vendorById.get(row.vendorId);
+    const rowConfig = row.stoneKey
+      ? resolveStoneType(row.stoneKey, stoneTypes)
+      : stoneConfig;
     return {
       ...row,
-      category: vendor?.category ?? categories[0],
-      title: diamondTitle({ ...row, vendor }),
+      stoneKey: row.stoneKey || rowConfig.stoneKey,
+      category: vendor?.category ?? rowConfig.displayName,
+      title: diamondTitle({ ...row, vendor }, rowConfig),
     };
   });
 
@@ -318,65 +408,83 @@ export async function queryDiamonds({
   return response;
 }
 
-/** Fetches a single active diamond by Mongo ObjectId. */
+/** Fetches a single active diamond or gemstone by Mongo ObjectId. */
 export async function getDiamondById(id) {
   if (!id || !OBJECT_ID.test(id)) return null;
 
-  const row = await prisma.diamond.findFirst({
-    where: { id, status: 1 },
-    select: {
-      id: true,
-      vendorId: true,
-      stockId: true,
-      ReportNo: true,
-      shape: true,
-      carats: true,
-      colore: true,
-      clarity: true,
-      cut: true,
-      pol: true,
-      symm: true,
-      flo: true,
-      length: true,
-      width: true,
-      height: true,
-      measurement: true,
-      lwRatio: true,
-      depth: true,
-      table: true,
-      culet: true,
-      certificate: true,
-      girdle: true,
-      eyeClean: true,
-      price: true,
-      video: true,
-      image: true,
-      pdf: true,
-      mineOfOrigin: true,
-      maxDeliveryDays: true,
-    },
-  });
+  const [row, stoneTypes] = await Promise.all([
+    prisma.diamond.findFirst({
+      where: { id, status: 1 },
+      select: {
+        id: true,
+        vendorId: true,
+        stockId: true,
+        stoneKey: true,
+        reportNo: true,
+        shape: true,
+        carats: true,
+        color: true,
+        intensity: true,
+        colorShade: true,
+        gemType: true,
+        treatment: true,
+        clarity: true,
+        cut: true,
+        polish: true,
+        symmetry: true,
+        fluorescence: true,
+        length: true,
+        width: true,
+        height: true,
+        measurement: true,
+        lwRatio: true,
+        depth: true,
+        table: true,
+        culet: true,
+        certificate: true,
+        girdle: true,
+        eyeClean: true,
+        price: true,
+        pricePerCarat: true,
+        compareAtPrice: true,
+        video: true,
+        image: true,
+        pdf: true,
+        mineOfOrigin: true,
+        maxDeliveryDays: true,
+      },
+    }),
+    getStoneTypes({ includeInactive: true }),
+  ]);
 
   if (!row) return null;
   const vendor = await prisma.vendor.findUnique({
     where: { id: row.vendorId },
-    select: { id: true, name: true, category: true },
+    select: { id: true, name: true, category: true, stoneKey: true },
   });
+
+  const resolvedKey = row.stoneKey || resolveStoneKeyFromVendor(vendor, stoneTypes);
+  const stoneConfig = resolveStoneType(resolvedKey, stoneTypes);
 
   return {
     ...row,
-    category: vendor?.category ?? "Natural",
-    title: diamondTitle({ ...row, vendor }),
+    stoneKey: resolvedKey,
+    category: vendor?.category ?? stoneConfig.displayName,
+    detailMode: stoneConfig.detailMode,
+    title: diamondTitle({ ...row, vendor }, stoneConfig),
   };
 }
 
-/** Fast summary counts per variety for the Merchant Dashboard. */
+/** Fast DB-driven summary counts per stone type for Merchant Dashboard & Sidekick. */
 export async function getDiamondSummaryCounts() {
-  const vendors = await prisma.vendor.findMany({
-    where: { enabled: true },
-    select: { category: true, diamondCount: true },
-    take: 250,
-  });
+  const [vendors, stoneTypes] = await Promise.all([
+    prisma.vendor.findMany({
+      where: { enabled: true },
+      select: { category: true, stoneKey: true, diamondCount: true },
+      take: 250,
+    }),
+    getStoneTypes({ includeInactive: true }),
+  ]);
 
   const totals = {
     natural: 0,
@@ -386,14 +494,17 @@ export async function getDiamondSummaryCounts() {
     naturalColored: 0,
     all: 0,
   };
+  for (const cfg of stoneTypes) {
+    if (!(cfg.storefrontKey in totals)) totals[cfg.storefrontKey] = 0;
+  }
+
   for (const v of vendors) {
     const n = Number(v.diamondCount) || 0;
     totals.all += n;
-    if (v.category === "Natural") totals.natural += n;
-    else if (v.category === "Lab Grown Natural" || v.category === "Lab Grown Colored") totals.lab += n;
-    else if (v.category === "Gemstones") totals.gemstones += n;
-    else if (v.category === "Colored Diamonds") totals.colored += n;
-    else if (v.category === "Natural Colored Diamonds") totals.naturalColored += n;
+    const key = resolveStoneKeyFromVendor(v, stoneTypes);
+    const cfg = resolveStoneType(key, stoneTypes);
+    const outKey = cfg.storefrontKey || key;
+    totals[outKey] = (totals[outKey] || 0) + n;
   }
   return totals;
 }

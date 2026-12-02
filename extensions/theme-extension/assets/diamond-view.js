@@ -46,6 +46,9 @@
     symmetry: "",
     fluorescence: "",
     color: "",
+    gemType: "",
+    intensity: "",
+    treatment: "",
     clarity: "",
     certificate: "",
     minCarat: "",
@@ -146,12 +149,16 @@
       title: stone.title,
       shape: stone.shape,
       carats: stone.carats,
-      colore: stone.colore,
+      color: stone.color || stone.colore || "",
+      intensity: stone.intensity || "",
+      colorShade: stone.colorShade || "",
+      gemType: stone.gemType || "",
+      treatment: stone.treatment || "",
       clarity: stone.clarity,
       cut: stone.cut,
-      pol: stone.pol,
-      symm: stone.symm,
-      flo: stone.flo,
+      polish: stone.polish || stone.pol || "",
+      symmetry: stone.symmetry || stone.symm || "",
+      fluorescence: stone.fluorescence || stone.flo || "",
       table: stone.table,
       depth: stone.depth,
       lwRatio: stone.lwRatio,
@@ -160,7 +167,7 @@
       culet: stone.culet,
       price: stone.price,
       certificate: stone.certificate,
-      ReportNo: stone.ReportNo,
+      reportNo: stone.reportNo || stone.ReportNo || "",
       image: stone.image,
       pdf: stone.pdf,
       video: stone.video,
@@ -406,10 +413,12 @@
               "</div>" +
               '<div class="wsc-compare-specs">' +
               '<div><span>Color / Clarity</span><strong>' +
-              esc((d.colore || "—") + " / " + (d.clarity || "—")) +
+              esc(((d.color || d.colore) || "—") + " / " + (d.clarity || "—")) +
               "</strong></div>" +
+              (d.gemType ? '<div><span>Gem Type</span><strong>' + esc(d.gemType) + "</strong></div>" : "") +
+              (d.intensity ? '<div><span>Intensity</span><strong>' + esc(d.intensity) + "</strong></div>" : "") +
               '<div><span>Cut / Polish</span><strong>' +
-              esc((d.cut || "—") + " / " + (d.pol || "—")) +
+              esc((d.cut || "—") + " / " + ((d.polish || d.pol) || "—")) +
               "</strong></div>" +
               '<div><span>Table / Depth</span><strong>' +
               esc((d.table ? d.table + "%" : "—") + " / " + (d.depth ? d.depth + "%" : "—")) +
@@ -418,7 +427,7 @@
               esc(d.lwRatio || "—") +
               "</strong></div>" +
               '<div><span>Certificate</span><strong>' +
-              esc([d.certificate, d.ReportNo].filter(Boolean).join(" ") || "—") +
+              esc([d.certificate, d.reportNo || d.ReportNo].filter(Boolean).join(" ") || "—") +
               "</strong></div></div>" +
               '<div class="wsc-compare-actions">' +
               '<button type="button" class="wsc-btn-outline-sm" data-wsc-cmp-view="' +
@@ -493,7 +502,7 @@
   function openCertModal(diamond) {
     closeModalOverlay("wsc-cert-modal");
     var certLabel = diamond.certificate || "Laboratory";
-    var certNum = diamond.ReportNo || diamond.stockId || "Pending Verification";
+    var certNum = diamond.reportNo || diamond.ReportNo || diamond.stockId || "Pending Verification";
     var backdrop = document.createElement("div");
     backdrop.id = "wsc-cert-modal";
     backdrop.className = "wsc-popup-backdrop";
@@ -521,10 +530,10 @@
       '<div><span>Shape</span><strong>' + esc(diamond.shape || "—") + "</strong></div>" +
       '<div><span>Measurements</span><strong>' + esc(diamond.measurement || "—") + "</strong></div>" +
       '<div><span>Carat Weight</span><strong>' + esc(diamond.carats != null ? diamond.carats + " ct" : "—") + "</strong></div>" +
-      '<div><span>Color Grade</span><strong>' + esc(diamond.colore || "—") + "</strong></div>" +
+      '<div><span>Color Grade</span><strong>' + esc((diamond.color || diamond.colore) || "—") + "</strong></div>" +
       '<div><span>Clarity Grade</span><strong>' + esc(diamond.clarity || "—") + "</strong></div>" +
       '<div><span>Cut Grade</span><strong>' + esc(diamond.cut || "—") + "</strong></div>" +
-      '<div><span>Polish / Symmetry</span><strong>' + esc([diamond.pol, diamond.symm].filter(Boolean).join(" / ") || "—") + "</strong></div>" +
+      '<div><span>Polish / Symmetry</span><strong>' + esc([diamond.polish || diamond.pol, diamond.symmetry || diamond.symm].filter(Boolean).join(" / ") || "—") + "</strong></div>" +
       '<div><span>Table / Depth</span><strong>' + esc([diamond.table ? diamond.table + "%" : "", diamond.depth ? diamond.depth + "%" : ""].filter(Boolean).join(" / ") || "—") + "</strong></div>" +
       "</div>" +
       '<div class="wsc-cert-foot">' +
@@ -746,7 +755,7 @@
     var clarityScale = ["SI2", "SI1", "VS2", "VS1", "VVS2", "VVS1", "IF", "FL"];
     var cutScale = ["Good", "Very Good", "Excellent", "Ideal"];
 
-    var curColor = String(diamond.colore || "").trim();
+    var curColor = String(diamond.color || diamond.colore || "").trim();
     var isColorInScale = colorScale.indexOf(curColor.toUpperCase()) !== -1;
     var curClarity = String(diamond.clarity || "").trim().toUpperCase();
     var curCut = String(diamond.cut || "").trim();
@@ -832,19 +841,23 @@
     var dossierSpecs = [
       ["Shape", diamond.shape || "—"],
       ["Carat Weight", diamond.carats != null ? diamond.carats + " ct" : "—"],
-      ["Color Grade", diamond.colore || "—"],
+      ...(diamond.gemType ? [["Gem Type", diamond.gemType]] : []),
+      ...(diamond.intensity ? [["Color Intensity", diamond.intensity]] : []),
+      ...(diamond.colorShade ? [["Color Shade", diamond.colorShade]] : []),
+      ["Color Grade", (diamond.color || diamond.colore) || "—"],
       ["Clarity Grade", diamond.clarity || "—"],
       ["Cut Grade", diamond.cut || "—"],
-      ["Polish", diamond.pol || "—"],
-      ["Symmetry", diamond.symm || "—"],
-      ["Fluorescence", diamond.flo || "—"],
+      ["Polish", (diamond.polish || diamond.pol) || "—"],
+      ["Symmetry", (diamond.symmetry || diamond.symm) || "—"],
+      ["Fluorescence", (diamond.fluorescence || diamond.flo) || "—"],
+      ...(diamond.treatment ? [["Treatment", diamond.treatment]] : []),
       ["Table %", diamond.table != null ? diamond.table + "%" : "—"],
       ["Depth %", diamond.depth != null ? diamond.depth + "%" : "—"],
       ["Length / Width Ratio", diamond.lwRatio || "—"],
       ["Measurements", diamond.measurement || "—"],
       ["Girdle", diamond.girdle || "—"],
       ["Culet", diamond.culet || "—"],
-      ["Certificate #", [diamond.certificate, diamond.ReportNo].filter(Boolean).join(" ") || "—"],
+      ["Certificate #", [diamond.certificate, diamond.reportNo || diamond.ReportNo].filter(Boolean).join(" ") || "—"],
       ["Category", diamond.category || "Certified Stone"],
     ];
 
@@ -912,9 +925,9 @@
       '<div class="wsc-pdp-quick-grid">' +
       [
         ["Carat", diamond.carats != null ? diamond.carats + " ct" : "—"],
-        ["Color", diamond.colore || "—"],
-        ["Clarity", diamond.clarity || "—"],
-        ["Cut", diamond.cut || "—"],
+        diamond.gemType ? ["Gem Type", diamond.gemType] : ["Color", diamond.color || diamond.colore || "—"],
+        diamond.intensity ? ["Intensity", diamond.intensity] : ["Clarity", diamond.clarity || "—"],
+        diamond.gemType ? ["Color", diamond.color || diamond.colore || "—"] : ["Cut", diamond.cut || "—"],
       ]
         .map(function (box) {
           return (
@@ -959,7 +972,7 @@
       '<div><span class="wsc-dossier-eyebrow">Certified Dossier</span><h2 class="wsc-dossier-title">Technical Specifications</h2></div>' +
       '<button type="button" class="wsc-dossier-link" id="wsc-open-cert-link">' +
       "View Official Certificate" +
-      (diamond.ReportNo ? " (" + esc(diamond.ReportNo) + ")" : "") +
+      ((diamond.reportNo || diamond.ReportNo) ? " (" + esc(diamond.reportNo || diamond.ReportNo) + ")" : "") +
       " &rarr;</button></div>" +
       '<div class="wsc-dossier-grid">' +
       dossierSpecs
@@ -1122,7 +1135,7 @@
           var isSelected = Boolean(selectedId && sid === selectedId);
           var isWish = wishlist.has(sid);
           var isComp = showCompare && isInCompare(sid);
-          var specLine = [d.colore, d.clarity, d.cut].filter(Boolean).join(" | ");
+          var specLine = [d.gemType, d.intensity, d.color || d.colore, d.clarity, d.cut].filter(Boolean).join(" | ");
           var certText = (d.certificate || "Lab") + " Certified";
 
           return (
@@ -1204,7 +1217,9 @@
           var isWish = wishlist.has(sid);
           var isComp = showCompare && isInCompare(sid);
           var specBits = [
-            d.colore,
+            d.gemType,
+            d.intensity,
+            d.color || d.colore,
             d.clarity,
             d.cut,
             d.table != null ? "Table " + d.table + "%" : "",
@@ -1533,6 +1548,9 @@
       "symmetry",
       "fluorescence",
       "color",
+      "gemType",
+      "intensity",
+      "treatment",
       "clarity",
       "certificate",
       "minCarat",

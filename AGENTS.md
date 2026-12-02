@@ -17,6 +17,12 @@ Apply these rules to every task in this project that touches the database:
 
 For BYOR product work, follow the merchant and customer journey in [BYOR-REQUIREMENTS.md](./BYOR-REQUIREMENTS.md).
 
+## Dynamic Configuration & Zero Hardcoding
+
+- Avoid hardcoding type-specific behavior (`natural`, `lab`, `colored`, `natural_colored`, `gemstones`), duplicated category arrays, fixed CSV column aliases, filter bounds, pricing rules, or multi-branch `if/else` type switches whenever dynamic, data-driven code can resolve them cleanly.
+- Drive stone types, key-pair field schemas, normalization dictionaries, per-vendor CSV column mappings, plans, and store settings from MongoDB collections (`StoneTypeConfig`, `Vendor`, `StoreSetting`, `Plan`) and live aggregation queries — keeping in-code defaults strictly limited to initial empty-collection seeding and unreachable-DB fallbacks (see [DIAMOND_BUILDER_ARCHITECTURE.md §9](./DIAMOND_BUILDER_ARCHITECTURE.md#9-stone-types--dynamic-key-pair-configuration-stonetypeconfig)).
+- Never hardcode Mongo ObjectIds, `SettingId`/`vendorId`/`userId` values, Shopify Page/Collection/Product IDs, or store-specific URLs (`*.myshopify.com`, dev tunnels) in application code or seed scripts.
+
 ## Built for Shopify Backend UI & Sidekick AI
 
 - Every merchant admin route (`app/routes/app*.jsx`) must follow **Built for Shopify** guidelines using official Polaris Web Components (`<s-page>`, `<s-section>`, `<s-stack>`, `<s-grid>`, `<s-select>`, `<s-option>`, `<s-switch>`, `<s-checkbox>`, `<s-button>`, `<s-badge>`, `<s-banner>`, `<s-link>`, `<s-table>`) and App Bridge v4 (`useAppBridge()`, `<s-app-nav>`, `<SaveBar>`). Never render raw HTML `<select>` or `<input type="checkbox">` elements in the merchant admin UI, and always use the App Bridge contextual `<SaveBar>` (`@shopify/app-bridge-react`) for unsaved merchant settings changes.

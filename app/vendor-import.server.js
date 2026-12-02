@@ -1,180 +1,594 @@
-import prisma from "./db.server";
+import prisma from "./db.server.js";
+import { clearCategoryFacetsCache } from "./data/diamonds.js";
+import {
+  DEFAULT_STONE_TYPES,
+  detectCsvColumnMapping,
+  normalizeStoneRowWithConfig,
+  resolveStoneKeyFromVendor,
+  resolveStoneType,
+} from "./lib/stone-types.js";
+import { getStoneTypes } from "./stone-types.server.js";
 
-const MAX_FEED_BYTES = 25 * 1024 * 1024;
-const BATCH_SIZE = 300;
-const CERTIFICATE_VALUES = {
-  GIA: "GIA", "GIA GEMOLOGIST": "GIA", G: "GIA", AGS: "AGS", A: "AGS", IGI: "IGI", I: "IGI", GCAL: "GCAL", ANCHORCERT: "AnchorCert", "-": "",
-};
-const CULET_VALUES = {
-  POINTED: "Pointed", P: "Pointed", PO: "Pointed", NON: "None", NONE: "None", N: "None", MEDIUM: "Medium", M: "Medium",
-  "VERY SMALL": "Very small", VS: "Very small", VSM: "Very small", SMALL: "Small", S: "Small", SML: "Small", LARGE: "Large", L: "Large", "NONE POINTED": "None Pointed", "-": "None",
-};
-const QUALITY_VALUES = {
-  IDEAL: "Ideal", ID: "Ideal", I: "Ideal", "EX+": "Ideal", EXCELLENT: "Excellent", X: "Excellent", EX: "Excellent", "EXC NR": "Excellent",
-  "VERY GOOD": "Very Good", VG: "Very Good", GOOD: "Good", G: "Good", GD: "Good", "FAIR TO GOOD": "Fair to Good", "F-G": "Fair to Good", FAIR: "Fair", F: "Fair", FR: "Fair", POOR: "Poor", P: "Poor", "-": "",
-};
-const COLOR_VALUES = { "PALE PEACH": "PEACH", GRAY: "GREY", VIOLET: "PURPLE" };
-const SHAPE_VALUES = {
-  B: "Round", BR: "Round", RB: "Round", ROUND: "Round", RD: "Round", RBC: "Round", RN: "Round", "BRILLIANT ROUND": "Round",
-  P: "Pear", PS: "Pear", PE: "Pear", PEAR: "Pear", "PEAR STARBRITE": "Pear", KITE: "Pear",
-  E: "Emerald", EM: "Emerald", EMERALD: "Emerald", EC: "Emerald", SQEM: "Emerald", AC: "Emerald", BAG: "Emerald", BG: "Emerald",
-  BAGUETTE: "Baguette", M: "Marquise", MQ: "Marquise", MARQUISE: "Marquise", O: "Oval", OV: "Oval", OVAL: "Oval", "OVAL ROSE": "Oval",
-  R: "Radiant", RAD: "Radiant", RA: "Radiant", RC: "Radiant", LR: "Radiant", RADIANT: "Radiant", FL: "Radiant", FLANDERS: "Radiant", FC: "Radiant", HEXAGONAL: "Radiant", OCTAGONAL: "Radiant", RECTANGULAR: "Radiant",
-  PRN: "Princess", PR: "Princess", PRIN: "Princess", PRINCESS: "Princess", PN: "Princess", PC: "Princess", H: "Heart", HS: "Heart", HE: "Heart", HEART: "Heart",
-  TRIL: "Trilliant", TRILL: "Trilliant", TRL: "Trilliant", TRILLIANT: "Trilliant", TRIANGULAR: "Triangular",
-  C: "Cushion", CUS: "Cushion", CUSHION: "Cushion", "CUSHION BRILLIANT": "Cushion", CU: "Cushion", CB: "Cushion", CMB: "Cushion", CUSB: "Cushion", "CUSHION MODIFIED": "Cushion", OM: "Cushion", "OLD MINER": "Cushion",
-  AS: "Asscher", ASS: "Asscher", ASSCHER: "Asscher", A: "Asscher", "EUROPEAN CUT": "European", EUROPEAN: "European", EU: "European",
-  T: "Other", TR: "Other", TRIB: "Other", K: "Other", KT: "Other", S: "Other", STAR: "Other", ST: "Other", HM: "Other", HMB: "Other", "HALF MOON": "Other", TP: "Other", TRAP: "Other", TRAPB: "Other", TZ: "Other", TRAPEZOID: "Other", BU: "Other", BULLETS: "Other", OT: "Other", X: "Other", OTHER: "Other",
-  SQUARE: "Square", "-": "",
-};
-const FLUORESCENCE_VALUES = {
-  FAINT: "Faint", FNT: "Faint", F: "Faint", MEDIUM: "Medium", MED: "Medium", M: "Medium", NONE: "None", NON: "None", N: "None",
-  STRONG: "Strong", STR: "Strong", STG: "Strong", S: "Strong", VS: "Very Strong", VSL: "Very Strong", VST: "Very Strong", SL: "Very Strong", "V.STR": "Very Strong", "VERY STRONG": "Very Strong",
-  "MEDIUM STRONG": "Medium Strong", "MED-STG": "Medium Strong", "FNT-MED": "Faint Medium", SLIGHT: "Slight", "VERY SLIGHT": "Very Slight", "-": "None",
-};
-const FIELD_NORMALIZERS = {
-  shape: normalizeShape, colore: normalizeColor, cut: normalizeQuality, pol: normalizeQuality, symm: normalizeQuality,
-  flo: normalizeFluorescence, culet: normalizeCulet, certificate: normalizeCertificate,
-};
-const FIELD_ALIASES = { colore: ["colore", "col"], clarity: ["clarity", "clar"], certificate: ["certificate", "lab"] };
+const BATCH_SIZE = 250;
+const MAX_WARNINGS = 50;
 
-function parseCsv(text) {
-  const records = [];
-  let record = [], value = "", quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') { value += '"'; i += 1; }
-      else if (char === '"') quoted = false;
-      else value += char;
-    } else if (char === '"' && value.length === 0) quoted = true;
-    else if (char === ",") { record.push(value.trim()); value = ""; }
-    else if (char === "\n" || char === "\r") {
-      if (char === "\r" && text[i + 1] === "\n") i += 1;
-      record.push(value.trim()); value = "";
-      if (record.some((cell) => cell !== "")) records.push(record);
-      record = [];
-    } else value += char;
+function detectCsvDelimiter(firstLine) {
+  const sample = String(firstLine || "");
+  if (!sample) return ",";
+  let inQuotes = false;
+  let commas = 0;
+  let semicolons = 0;
+  let tabs = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const ch = sample[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes) {
+      if (ch === ",") commas++;
+      else if (ch === ";") semicolons++;
+      else if (ch === "\t") tabs++;
+    }
   }
-  if (quoted) throw new Error("The CSV contains an unclosed quoted field.");
-  if (value || record.length) { record.push(value.trim()); records.push(record); }
-  return records;
+  if (tabs > commas && tabs >= semicolons) return "\t";
+  if (semicolons > commas && semicolons > 0) return ";";
+  return ",";
 }
 
-function numberOrNull(value) {
-  if (value == null || value.trim() === "") return null;
-  const number = Number(value.replaceAll(",", "").replace(/^\$/, ""));
-  return Number.isFinite(number) ? number : null;
-}
+/**
+ * RFC-4180 compliant CSV/TSV/semicolon parser with BOM removal and quoted field handling.
+ */
+export function parseCsv(text) {
+  const input = String(text || "").replace(/^\uFEFF/, "");
+  if (!input.trim()) return [];
+  const firstNewline = input.search(/\r?\n|\r/);
+  const firstLine = firstNewline === -1 ? input : input.slice(0, firstNewline);
+  const delimiter = detectCsvDelimiter(firstLine);
 
-function capitalizeWords(value) {
-  return value.trim().toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let inQuotes = false;
 
-function normalizedValue(value, mappings, fallback = capitalizeWords) {
-  const trimmed = value?.trim() ?? "";
-  if (!trimmed) return null;
-  const normalized = mappings[trimmed.toUpperCase()];
-  const result = normalized === undefined ? fallback(trimmed) : normalized;
-  return result || null;
-}
-
-function normalizeCertificate(value) {
-  return normalizedValue(value, CERTIFICATE_VALUES, (trimmed) => trimmed.toUpperCase());
-}
-
-function normalizeCulet(value) {
-  return normalizedValue(value, CULET_VALUES);
-}
-
-function normalizeQuality(value) {
-  return normalizedValue(value, QUALITY_VALUES);
-}
-
-function normalizeColor(value) {
-  return normalizedValue(value, COLOR_VALUES, (trimmed) => trimmed);
-}
-
-function normalizeShape(value) {
-  return normalizedValue(value, SHAPE_VALUES);
-}
-
-function normalizeFluorescence(value) {
-  return normalizedValue(value, FLUORESCENCE_VALUES);
-}
-
-function mapDiamond(headers, cells, vendorId, sample, timestamp) {
-  const values = Object.fromEntries(headers.map((header, index) => [header.toLowerCase().replace(/[\s_-]/g, ""), cells[index] ?? ""]));
-  const get = (key) => values[key.toLowerCase().replace(/[\s_-]/g, "")] ?? "";
-  const getFirst = (...keys) => keys.map(get).find((value) => value !== "") ?? "";
-  const measurement = get("Measurement").split(/[x×*]/i).map((part) => numberOrNull(part));
-  const diamond = { vendorId, stockId: get("stockId"), sample, status: 0, createdAt: timestamp, updatedAt: timestamp };
-  if (!diamond.stockId) throw new Error("A CSV row is missing stockId.");
-  for (const key of ["ReportNo", "shape", "colore", "clarity", "cut", "pol", "symm", "flo", "culet", "certificate", "girdle", "eyeClean", "video", "image", "pdf", "mineOfOrigin"]) {
-    const value = get(key);
-    const mappedValue = (FIELD_ALIASES[key] ? getFirst(...FIELD_ALIASES[key]) : value).trim();
-    diamond[key] = FIELD_NORMALIZERS[key] ? FIELD_NORMALIZERS[key](mappedValue) : mappedValue || null;
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (input[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += c;
+      }
+    } else if (c === '"') {
+      inQuotes = true;
+    } else if (c === delimiter) {
+      row.push(cell);
+      cell = "";
+    } else if (c === "\r" || c === "\n") {
+      if (c === "\r" && input[i + 1] === "\n") i++;
+      row.push(cell);
+      if (row.some((v) => v.trim() !== "")) rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += c;
+    }
   }
-  for (const key of ["carats", "depth", "table", "price"]) diamond[key] = numberOrNull(get(key));
-  diamond.maxDeliveryDays = numberOrNull(get("maxDeliveryDays"));
-  const hasSeparateMeasurements = ["length", "width", "height"].every((key) => get(key) !== "");
-  [diamond.length, diamond.width, diamond.height] = hasSeparateMeasurements
-    ? ["length", "width", "height"].map((key) => numberOrNull(get(key)))
-    : measurement.length === 3 ? measurement : [null, null, null];
-  diamond.measurement = [diamond.length, diamond.width, diamond.height].every(Number.isFinite)
-    ? [diamond.length, diamond.width, diamond.height].join(" * ")
-    : null;
-  diamond.lwRatio = diamond.length !== null && diamond.width > 0
-    ? Number((diamond.length / diamond.width).toFixed(4))
-    : null;
-  return diamond;
+
+  row.push(cell);
+  if (row.some((v) => v.trim() !== "")) rows.push(row);
+  if (rows.length < 2) return [];
+
+  const headers = rows[0].map((h) => h.replace(/^\uFEFF/, "").trim());
+  return rows.slice(1).map((cols) => {
+    const obj = {};
+    for (let i = 0; i < headers.length; i++) {
+      const key = headers[i];
+      if (!key) continue;
+      obj[key] = (cols[i] ?? "").trim();
+    }
+    return obj;
+  });
 }
 
-export async function importVendorCsv(vendorId, importId, feedUrl, sample = false) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 120_000);
+/**
+ * Extract header array directly so empty-data CSVs still return detected column diagnostics.
+ */
+export function parseCsvHeaders(text) {
+  const input = String(text || "").replace(/^\uFEFF/, "");
+  if (!input.trim()) return [];
+  const firstNewline = input.search(/\r?\n|\r/);
+  const firstLine = firstNewline === -1 ? input : input.slice(0, firstNewline);
+  const delimiter = detectCsvDelimiter(firstLine);
+  const headers = [];
+  let cell = "";
+  let inQuotes = false;
+  for (let i = 0; i < firstLine.length; i++) {
+    const c = firstLine[i];
+    if (inQuotes) {
+      if (c === '"' && firstLine[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') {
+        inQuotes = false;
+      } else {
+        cell += c;
+      }
+    } else if (c === '"') {
+      inQuotes = true;
+    } else if (c === delimiter) {
+      headers.push(cell.trim());
+      cell = "";
+    } else {
+      cell += c;
+    }
+  }
+  headers.push(cell.trim());
+  return headers.filter(Boolean);
+}
+
+async function fetchWithRetry(url) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
+}
+
+function mergeColumnMaps(vendorMap, overrideMap) {
+  const merged = {};
+  if (vendorMap && typeof vendorMap === "object" && !Array.isArray(vendorMap)) {
+    Object.assign(merged, vendorMap);
+  }
+  if (overrideMap && typeof overrideMap === "object" && !Array.isArray(overrideMap)) {
+    Object.assign(merged, overrideMap);
+  }
+  return Object.keys(merged).length > 0 ? merged : null;
+}
+
+/**
+ * Normalize rows using StoneTypeConfig + Vendor column map, supporting both full_sync and partial merge_update.
+ */
+export function analyzeAndNormalizeCsv({
+  csvText,
+  vendor,
+  stoneConfig = DEFAULT_STONE_TYPES[0],
+  stoneTypes = DEFAULT_STONE_TYPES,
+  columnMapOverride = null,
+  mode = "full_sync",
+  maxPreviewRows = 15,
+}) {
+  const headers = parseCsvHeaders(csvText);
+  const rows = parseCsv(csvText);
+  const combinedMap = mergeColumnMaps(vendor?.columnMap, columnMapOverride);
+  const mapping = detectCsvColumnMapping(headers, stoneConfig, combinedMap);
+  const mappedCanonicalFields = new Set(Object.values(mapping.headerToCanonical));
+
+  const warnings = [];
+  const normalizedByStockId = new Map();
+  let skippedCount = 0;
+
+  // Determine which canonical fields were actually supplied in CSV headers (crucial for merge_update)
+  const suppliedFields = new Set(mappedCanonicalFields);
+  if (suppliedFields.has("length") || suppliedFields.has("width") || suppliedFields.has("height") || suppliedFields.has("measurement")) {
+    suppliedFields.add("length");
+    suppliedFields.add("width");
+    suppliedFields.add("height");
+    suppliedFields.add("measurement");
+    suppliedFields.add("lwRatio");
+  }
+  if (suppliedFields.has("color")) {
+    suppliedFields.add("intensity");
+    suppliedFields.add("colorShade");
+  }
+  if (suppliedFields.has("price") || suppliedFields.has("pricePerCarat")) {
+    suppliedFields.add("price");
+    suppliedFields.add("pricePerCarat");
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const rawRow = rows[i];
+    const result = normalizeStoneRowWithConfig(rawRow, {
+      stoneConfig,
+      stoneTypes,
+      headerToCanonical: mapping.headerToCanonical,
+      vendorId: vendor?.id,
+      sample: Boolean(vendor?.sample),
+    });
+
+    if (mode === "merge_update" && result.data.stockId) {
+      // Partial updates only require stockId + at least 1 mapped updatable field when matching existing docs
+      const partialData = { stockId: result.data.stockId, stoneKey: result.data.stoneKey };
+      for (const field of suppliedFields) {
+        if (field !== "stockId" && field in result.data) {
+          partialData[field] = result.data[field];
+        }
+      }
+      if (Array.isArray(stoneConfig.clearOnImport)) {
+        for (const f of stoneConfig.clearOnImport) {
+          partialData[f] = null;
+        }
+      }
+      const hadPrev = normalizedByStockId.has(result.data.stockId);
+      if (hadPrev && warnings.length < MAX_WARNINGS) {
+        warnings.push(`Row ${i + 2}: duplicate stockId "${result.data.stockId}" (kept latest row)`);
+      }
+      normalizedByStockId.set(result.data.stockId, {
+        fullData: result.ok ? result.data : null,
+        partialData,
+        okForInsert: result.ok,
+        insertError: result.ok ? null : result.reason,
+      });
+      continue;
+    }
+
+    if (!result.ok) {
+      skippedCount++;
+      if (warnings.length < MAX_WARNINGS) {
+        warnings.push(`Row ${i + 2}: ${result.reason}`);
+      }
+      continue;
+    }
+
+    if (result.warnings.length > 0 && warnings.length < MAX_WARNINGS) {
+      warnings.push(`Row ${i + 2} (${result.data.stockId}): ${result.warnings.join("; ")}`);
+    }
+
+    if (normalizedByStockId.has(result.data.stockId) && warnings.length < MAX_WARNINGS) {
+      warnings.push(`Row ${i + 2}: duplicate stockId "${result.data.stockId}" (kept latest row)`);
+    }
+    normalizedByStockId.set(result.data.stockId, {
+      fullData: result.data,
+      partialData: result.data,
+      okForInsert: true,
+      insertError: null,
+    });
+  }
+
+  const missingRequiredHeaders = (stoneConfig.requiredOnImport || []).filter(
+    (reqKey) => !mappedCanonicalFields.has(reqKey) && !(reqKey === "price" && mappedCanonicalFields.has("pricePerCarat")),
+  );
+
+  const uniqueEntries = Array.from(normalizedByStockId.values());
+  const sampleNormalized = uniqueEntries
+    .slice(0, maxPreviewRows)
+    .map((entry) => entry.fullData || entry.partialData);
+
+  return {
+    stoneKey: stoneConfig.stoneKey,
+    stoneDisplayName: stoneConfig.displayName,
+    headers,
+    mappedHeaders: mapping.mappedHeaders,
+    unmappedHeaders: mapping.unmappedHeaders,
+    headerToCanonical: mapping.headerToCanonical,
+    missingRequiredHeaders,
+    totalRows: rows.length,
+    uniqueStockIds: uniqueEntries.length,
+    skippedCount,
+    warnings,
+    entries: uniqueEntries,
+    sampleNormalized,
+  };
+}
+
+/**
+ * Dry-run CSV analysis for Super Admin upload/preview modal (does not write DB).
+ */
+export async function previewVendorCsvImport({
+  vendorId = null,
+  stoneKey = null,
+  csvText,
+  columnMapOverride = null,
+  mode = "full_sync",
+}) {
+  const stoneTypes = await getStoneTypes({ includeInactive: true });
+  const vendor = vendorId
+    ? await prisma.vendor.findUnique({ where: { id: vendorId } })
+    : null;
+  const resolvedKey = stoneKey
+    ? resolveStoneType(stoneKey, stoneTypes).stoneKey
+    : vendor
+      ? resolveStoneKeyFromVendor(vendor, stoneTypes)
+      : stoneTypes[0].stoneKey;
+  const stoneConfig = resolveStoneType(resolvedKey, stoneTypes);
+
+  const analysis = analyzeAndNormalizeCsv({
+    csvText,
+    vendor,
+    stoneConfig,
+    stoneTypes,
+    columnMapOverride,
+    mode,
+    maxPreviewRows: 12,
+  });
+
+  const validForSync =
+    mode === "merge_update"
+      ? analysis.entries.length
+      : analysis.entries.filter((e) => e.okForInsert).length;
+
+  return {
+    ok: true,
+    mode,
+    stoneKey: analysis.stoneKey,
+    stoneDisplayName: analysis.stoneDisplayName,
+    headers: analysis.headers,
+    mappedHeaders: analysis.mappedHeaders,
+    unmappedHeaders: analysis.unmappedHeaders,
+    missingRequiredHeaders: analysis.missingRequiredHeaders,
+    totalRows: analysis.totalRows,
+    validRows: validForSync,
+    skippedRows: analysis.skippedCount,
+    warnings: analysis.warnings,
+    sampleNormalized: analysis.sampleNormalized,
+  };
+}
+
+/**
+ * Run synchronous/awaited CSV import (from uploaded CSV text or vendor feedUrl) with
+ * batched (vendorId, stockId) in-place upserts preserving MongoDB _id references.
+ */
+export async function executeVendorImport({
+  vendorId,
+  mode = "full_sync",
+  source = "url",
+  csvText = null,
+  fileName = null,
+  columnMapOverride = null,
+  saveColumnMap = false,
+  existingImportJobId = null,
+}) {
+  const vendor = await prisma.vendor.findUnique({ where: { id: vendorId } });
+  if (!vendor) throw new Error(`Vendor ${vendorId} not found`);
+
+  const stoneTypes = await getStoneTypes({ includeInactive: true });
+  const stoneKey = resolveStoneKeyFromVendor(vendor, stoneTypes);
+  const stoneConfig = resolveStoneType(stoneKey, stoneTypes);
+  const effectiveColumnMap = mergeColumnMaps(vendor.columnMap, columnMapOverride);
+
+  if (saveColumnMap && columnMapOverride) {
+    await prisma.vendor.update({
+      where: { id: vendor.id },
+      data: { columnMap: effectiveColumnMap || {}, stoneKey },
+    });
+  } else if (vendor.stoneKey !== stoneKey) {
+    await prisma.vendor.update({
+      where: { id: vendor.id },
+      data: { stoneKey },
+    });
+  }
+
+  let job = existingImportJobId
+    ? await prisma.diamondImport.update({
+        where: { id: existingImportJobId },
+        data: { status: "RUNNING", mode, stoneKey, source, fileName },
+      })
+    : await prisma.diamondImport.create({
+        data: {
+          vendorId,
+          status: "RUNNING",
+          mode,
+          stoneKey,
+          source,
+          fileName,
+        },
+      });
+
+  await prisma.vendor.update({
+    where: { id: vendorId },
+    data: { currentImportJobId: job.id },
+  });
+
   try {
-    const url = new URL(feedUrl);
-    if (!["https:", "http:"].includes(url.protocol)) throw new Error("Feed URL must use HTTP or HTTPS.");
-    const response = await fetch(url, { signal: controller.signal, redirect: "error" });
-    if (!response.ok) throw new Error(`Feed returned HTTP ${response.status}.`);
-    const reader = response.body.getReader();
-    const chunks = [];
-    let bytes = 0;
-    let finished = false;
-    while (!finished) {
-      const { done, value } = await reader.read();
-      if (done) { finished = true; continue; }
-      bytes += value.byteLength;
-      if (bytes > MAX_FEED_BYTES) throw new Error("CSV exceeds the 25 MB import limit.");
-      chunks.push(value);
+    let rawCsv = csvText;
+    if (rawCsv == null) {
+      if (!vendor.feedUrl) throw new Error("Vendor feed URL is empty.");
+      const response = await fetchWithRetry(vendor.feedUrl);
+      rawCsv = await response.text();
     }
-    const csv = new TextDecoder().decode(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))));
-    const records = parseCsv(csv);
-    const headers = (records.shift() ?? []).map((header) => header.trim().replace(/^\uFEFF/, ""));
-    const normalized = new Set(headers.map((header) => header.toLowerCase().replace(/[\s_-]/g, "")));
-    if (!normalized.has("stockid")) throw new Error("CSV is missing the stockId column.");
-    if (!records.length) throw new Error("CSV contains no diamond rows.");
-    let imported = 0;
-    for (let offset = 0; offset < records.length; offset += BATCH_SIZE) {
-      const timestamp = new Date();
-      const batch = records.slice(offset, offset + BATCH_SIZE).map((cells) => mapDiamond(headers, cells, vendorId, sample, timestamp));
-      await prisma.diamond.createMany({ data: batch });
-      imported += batch.length;
-      await prisma.diamondImport.update({ where: { id: importId }, data: { imported } });
+
+    const analysis = analyzeAndNormalizeCsv({
+      csvText: rawCsv,
+      vendor: { ...vendor, columnMap: effectiveColumnMap },
+      stoneConfig,
+      stoneTypes,
+      mode,
+    });
+
+    if (analysis.totalRows > 0 && analysis.entries.length === 0) {
+      throw new Error(
+        analysis.warnings[0] || "No valid diamond rows matched the required fields in this CSV.",
+      );
     }
-    const completedAt = new Date();
+
+    const warnings = [...analysis.warnings];
+    let insertedCount = 0;
+    let updatedCount = 0;
+    let skippedCount = analysis.skippedCount;
+    let archivedCount = 0;
+    const syncedStockIds = new Set();
+
+    for (let i = 0; i < analysis.entries.length; i += BATCH_SIZE) {
+      const batch = analysis.entries.slice(i, i + BATCH_SIZE);
+      const batchStockIds = batch.map((e) => e.partialData.stockId);
+      const existingRows = await prisma.diamond.findMany({
+        where: { vendorId, stockId: { in: batchStockIds } },
+        select: { id: true, stockId: true },
+      });
+      const existingMap = new Map(existingRows.map((r) => [r.stockId, r.id]));
+
+      const rawUpdates = [];
+      const creates = [];
+
+      for (const entry of batch) {
+        const sid = entry.partialData.stockId;
+        syncedStockIds.add(sid);
+        const existingId = existingMap.get(sid);
+
+        if (existingId) {
+          const updateData =
+            mode === "merge_update"
+              ? { ...entry.partialData, status: 1.0 }
+              : { ...(entry.fullData || entry.partialData), status: 1.0 };
+          delete updateData.vendorId;
+          delete updateData.id;
+          rawUpdates.push({
+            q: { _id: { $oid: existingId } },
+            u: { $set: updateData, $currentDate: { updatedAt: true } },
+          });
+          updatedCount++;
+        } else if (entry.okForInsert && entry.fullData) {
+          creates.push(entry.fullData);
+        } else {
+          skippedCount++;
+          if (warnings.length < MAX_WARNINGS && entry.insertError) {
+            warnings.push(`${entry.insertError} (new row skipped in merge mode)`);
+          }
+        }
+      }
+
+      if (rawUpdates.length > 0) {
+        await prisma.$runCommandRaw({
+          update: "Diamond",
+          updates: rawUpdates,
+          ordered: false,
+        });
+      }
+      if (creates.length > 0) {
+        await prisma.diamond.createMany({ data: creates });
+        insertedCount += creates.length;
+      }
+
+      const processed = insertedCount + updatedCount;
+      await prisma.diamondImport.update({
+        where: { id: job.id },
+        data: { imported: processed, insertedCount, updatedCount, skippedCount },
+      });
+    }
+
+    // In full_sync mode, softly archive active stones omitted from the new snapshot (preserve _ids)
+    if (mode === "full_sync" && syncedStockIds.size > 0) {
+      const currentActive = await prisma.diamond.findMany({
+        where: { vendorId, status: 1 },
+        select: { id: true, stockId: true },
+      });
+      const staleIds = currentActive
+        .filter((row) => !syncedStockIds.has(row.stockId))
+        .map((row) => row.id);
+
+      for (let i = 0; i < staleIds.length; i += 500) {
+        const chunk = staleIds.slice(i, i + 500);
+        const res = await prisma.diamond.updateMany({
+          where: { id: { in: chunk } },
+          data: { status: 2.0 },
+        });
+        archivedCount += res.count || 0;
+      }
+    }
+
+    const activeDiamondCount = await prisma.diamond.count({
+      where: { vendorId, status: 1 },
+    });
+    const importedTotal = insertedCount + updatedCount;
+    const now = new Date();
+
     await prisma.$transaction([
-      prisma.diamond.updateMany({ where: { vendorId, status: 1 }, data: { status: 2, updatedAt: completedAt } }),
-      prisma.diamond.updateMany({ where: { vendorId, status: 0 }, data: { status: 1, updatedAt: completedAt } }),
-      prisma.vendor.update({ where: { id: vendorId }, data: { diamondCount: imported, lastImportAt: completedAt } }),
-      prisma.diamondImport.update({ where: { id: importId }, data: { status: "COMPLETE", completedAt } }),
-      prisma.diamond.deleteMany({ where: { vendorId, status: 2 } }),
+      prisma.vendor.update({
+        where: { id: vendorId },
+        data: {
+          stoneKey,
+          diamondCount: activeDiamondCount,
+          lastImportAt: now,
+          currentImportJobId: null,
+        },
+      }),
+      prisma.diamondImport.update({
+        where: { id: job.id },
+        data: {
+          status: "SUCCESS",
+          totalRows: analysis.totalRows,
+          imported: importedTotal,
+          insertedCount,
+          updatedCount,
+          skippedCount,
+          archivedCount,
+          columnMapUsed: analysis.mappedHeaders,
+          warnings: warnings.slice(0, MAX_WARNINGS),
+          completedAt: now,
+        },
+      }),
     ]);
+
+    clearCategoryFacetsCache();
+
+    return {
+      ok: true,
+      jobId: job.id,
+      stoneKey,
+      mode,
+      totalRows: analysis.totalRows,
+      imported: importedTotal,
+      insertedCount,
+      updatedCount,
+      skippedCount,
+      archivedCount,
+      diamondCount: activeDiamondCount,
+      mappedHeaders: analysis.mappedHeaders,
+      unmappedHeaders: analysis.unmappedHeaders,
+      warnings: warnings.slice(0, MAX_WARNINGS),
+    };
   } catch (error) {
-    await prisma.diamond.deleteMany({ where: { vendorId, status: 0 } }).catch(() => {});
-    await prisma.diamondImport.update({ where: { id: importId }, data: { status: "FAILED", error: error.message.slice(0, 500), completedAt: new Date() } }).catch(() => {});
-  } finally {
-    clearTimeout(timeout);
+    await prisma.$transaction([
+      prisma.diamondImport.update({
+        where: { id: job.id },
+        data: {
+          status: "FAILED",
+          error: error instanceof Error ? error.message : String(error),
+          completedAt: new Date(),
+        },
+      }),
+      prisma.vendor.update({
+        where: { id: vendorId },
+        data: { currentImportJobId: null },
+      }),
+    ]);
+    throw error;
   }
+}
+
+/**
+ * Legacy background feed-URL trigger for Super Admin vendor list actions.
+ */
+export async function importVendorCsv(vendorId, { mode = "full_sync" } = {}) {
+  const vendor = await prisma.vendor.findUnique({ where: { id: vendorId } });
+  if (!vendor) throw new Error(`Vendor ${vendorId} not found`);
+
+  const stoneTypes = await getStoneTypes({ includeInactive: true });
+  const stoneKey = resolveStoneKeyFromVendor(vendor, stoneTypes);
+
+  const job = await prisma.diamondImport.create({
+    data: { vendorId, status: "PENDING", mode, stoneKey, source: "url" },
+  });
+  await prisma.vendor.update({
+    where: { id: vendorId },
+    data: { currentImportJobId: job.id },
+  });
+
+  executeVendorImport({
+    vendorId,
+    mode,
+    source: "url",
+    existingImportJobId: job.id,
+  }).catch((error) => {
+    console.error(`[vendor-import] Background import failed for ${vendorId}:`, error?.message);
+  });
+
+  return job.id;
 }

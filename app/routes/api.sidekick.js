@@ -93,11 +93,13 @@ export async function loader({ request }) {
       const detailPath = setting?.pages?.detail?.url || "";
       const diamonds = result.diamonds.map((d) => ({
         title: d.title,
-        stockNumber: d.stockId || d.ReportNo || "",
+        stockNumber: d.stockId || d.reportNo || "",
         category: d.category,
         shape: d.shape,
         carat: d.carats,
-        color: d.colore,
+        color: d.color || d.colore,
+        intensity: d.intensity || null,
+        gemType: d.gemType || null,
         clarity: d.clarity,
         cut: d.cut,
         certificate: d.certificate,

@@ -1153,13 +1153,15 @@
       {
         Diamond: diamond.title || "",
         SKU: diamond.stockId || "",
-        "Report #": diamond.ReportNo || "",
+        "Gemstone": diamond.gemType || "",
+        "Color Intensity": diamond.intensity || "",
+        "Report #": diamond.reportNo || diamond.ReportNo || "",
         Shape: diamond.shape || "",
         Carat: diamond.carats != null ? String(diamond.carats) + " ct" : "",
-        Color: diamond.colore || "",
+        Color: diamond.color || diamond.colore || "",
         Clarity: diamond.clarity || "",
         Cut: diamond.cut || "",
-        Certificate: [diamond.certificate, diamond.ReportNo]
+        Certificate: [diamond.certificate, diamond.reportNo || diamond.ReportNo]
           .filter(Boolean)
           .join(" "),
         Measurements: diamond.measurement || "",
@@ -1864,7 +1866,7 @@
               [
                 diamond.shape,
                 diamond.carats ? diamond.carats + "ct" : "",
-                diamond.colore ? "Color " + diamond.colore : "",
+                (diamond.color || diamond.colore) ? "Color " + (diamond.color || diamond.colore) : "",
                 diamond.clarity ? diamond.clarity : "",
                 diamond.certificate || "",
               ]

@@ -145,7 +145,7 @@ export default function DiamondsStandalonePreview() {
                 <td><strong>{d.title}</strong></td>
                 <td>{d.shape || "—"}</td>
                 <td>{d.carats != null ? `${d.carats}ct` : "—"}</td>
-                <td>{d.colore || "—"}</td>
+                <td>{d.color || "—"}</td>
                 <td>{d.clarity || "—"}</td>
                 <td>{d.cut || "—"}</td>
                 <td><strong>${Number(d.price || 0).toLocaleString()}</strong></td>
@@ -158,12 +158,12 @@ export default function DiamondsStandalonePreview() {
           {diamonds.map((d) => (
             <div key={d.id} className="wsc-standalone-card">
               <div className="wsc-standalone-media">
-                {d.image ? <img src={d.image} alt={d.title} loading="lazy" /> : <span>{d.shape || "Diamond"}</span>}
+                {d.image ? <img src={d.image} alt={d.title} loading="lazy" /> : <span>{d.gemType || d.shape || "Diamond"}</span>}
               </div>
               <div className="wsc-standalone-body">
                 <div style={{ fontWeight: 600 }}>{d.title}</div>
                 <div style={{ fontSize: "12px", color: "#475569" }}>
-                  {[d.shape, d.carats ? `${d.carats}ct` : "", d.colore, d.clarity, d.cut].filter(Boolean).join(" · ")}
+                  {[d.gemType, d.intensity, d.shape, d.carats ? `${d.carats}ct` : "", d.color, d.clarity, d.cut].filter(Boolean).join(" · ")}
                 </div>
                 <div style={{ fontWeight: 700 }}>${Number(d.price || 0).toLocaleString()}</div>
               </div>

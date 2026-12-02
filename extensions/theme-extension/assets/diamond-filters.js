@@ -571,6 +571,9 @@
         symmetries: Array.isArray(f.symmetries) ? f.symmetries : [],
         fluorescences: Array.isArray(f.fluorescences) ? f.fluorescences : [],
         certificates: Array.isArray(f.certificates) ? f.certificates : [],
+        gemTypes: Array.isArray(f.gemTypes) ? f.gemTypes : [],
+        intensities: Array.isArray(f.intensities) ? f.intensities : [],
+        treatments: Array.isArray(f.treatments) ? f.treatments : [],
         priceRange: f.priceRange || { min: 0, max: 50000, step: 250, unboundedMax: true, hasData: true },
         caratRange: f.caratRange || { min: 0.2, max: 5.0, step: 0.05, unboundedMax: true, hasData: true },
         tableRange: f.tableRange || null,
@@ -593,6 +596,11 @@
       symmetries: QUALITY_GRADES,
       fluorescences: isGemstone ? [] : FLUORESCENCE_GRADES,
       certificates: config.certificates || CERTIFICATE_LABS,
+      gemTypes: isGemstone ? ["Sapphire", "Emerald", "Ruby", "Morganite", "Aquamarine", "Moissanite"] : [],
+      intensities: pageType === "colored" || pageType === "naturalColored"
+        ? ["Faint", "Light", "Fancy Light", "Fancy", "Fancy Intense", "Fancy Vivid", "Fancy Deep"]
+        : [],
+      treatments: isGemstone ? ["Unheated", "Heated", "Minor Oil", "None"] : [],
       priceRange: { min: 0, max: 50000, step: 250, unboundedMax: true, hasData: false },
       caratRange: { min: 0.2, max: 5.0, step: 0.05, unboundedMax: true, hasData: false },
       tableRange: isGemstone ? null : { min: 40, max: 70, step: 1, unboundedMax: false, hasData: false },
@@ -1154,6 +1162,51 @@
           "</div>"
       );
     }
+    if (spec.gemTypes && spec.gemTypes.length) {
+      moreCards.push(
+        '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Gem Type</span>' +
+          (state.gemType
+            ? '<button type="button" class="wsc-sec-clear" data-wsc-clear-field="gemType">Clear</button>'
+            : "") +
+          "</div>" +
+          '<div class="wsc-cert-pill-grid">' +
+          spec.gemTypes.map(function (gt) {
+            var on = hasCsvToken(state.gemType, gt);
+            return '<button type="button" class="wsc-cert-chip' + (on ? " is-active" : "") + '" data-wsc-multi="gemType" data-wsc-val="' + esc(gt) + '">' + esc(gt) + "</button>";
+          }).join("") +
+          "</div></div>"
+      );
+    }
+    if (spec.intensities && spec.intensities.length) {
+      moreCards.push(
+        '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Color Intensity</span>' +
+          (state.intensity
+            ? '<button type="button" class="wsc-sec-clear" data-wsc-clear-field="intensity">Clear</button>'
+            : "") +
+          "</div>" +
+          '<div class="wsc-cert-pill-grid">' +
+          spec.intensities.map(function (iv) {
+            var on = hasCsvToken(state.intensity, iv);
+            return '<button type="button" class="wsc-cert-chip' + (on ? " is-active" : "") + '" data-wsc-multi="intensity" data-wsc-val="' + esc(iv) + '">' + esc(iv) + "</button>";
+          }).join("") +
+          "</div></div>"
+      );
+    }
+    if (spec.treatments && spec.treatments.length) {
+      moreCards.push(
+        '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Treatment</span>' +
+          (state.treatment
+            ? '<button type="button" class="wsc-sec-clear" data-wsc-clear-field="treatment">Clear</button>'
+            : "") +
+          "</div>" +
+          '<div class="wsc-cert-pill-grid">' +
+          spec.treatments.map(function (trItem) {
+            var on = hasCsvToken(state.treatment, trItem);
+            return '<button type="button" class="wsc-cert-chip' + (on ? " is-active" : "") + '" data-wsc-multi="treatment" data-wsc-val="' + esc(trItem) + '">' + esc(trItem) + "</button>";
+          }).join("") +
+          "</div></div>"
+      );
+    }
     if (spec.certificates.length) {
       var certGrid =
         '<div class="wsc-cert-pill-grid">' +
@@ -1459,8 +1512,17 @@
         ticks: buildNumericTicks(spec.lwRatioRange, 2),
       });
     }
+    if (spec.gemTypes && spec.gemTypes.length) {
+      MORE_SIDE_ITEMS.push({ id: "gemType", label: "Gem Type", type: "chips", items: spec.gemTypes });
+    }
+    if (spec.intensities && spec.intensities.length) {
+      MORE_SIDE_ITEMS.push({ id: "intensity", label: "Color Intensity", type: "chips", items: spec.intensities });
+    }
+    if (spec.treatments && spec.treatments.length) {
+      MORE_SIDE_ITEMS.push({ id: "treatment", label: "Treatment", type: "chips", items: spec.treatments });
+    }
     if (spec.certificates.length) {
-      MORE_SIDE_ITEMS.push({ id: "certificate", label: "Certificate", type: "certs", items: spec.certificates });
+      MORE_SIDE_ITEMS.push({ id: "certificate", label: "Certificate", type: "chips", items: spec.certificates });
     }
 
     var moreItemsHtml = MORE_SIDE_ITEMS.map(function (item) {
@@ -1497,15 +1559,17 @@
         } else {
           body =
             '<div class="wsc-acc-body"><div class="wsc-cert-pill-grid wsc-cert-pill-grid--side">' +
-            (item.items || CERTIFICATE_LABS).map(function (lab) {
-              var on = hasCsvToken(state.certificate, lab);
+            (item.items || CERTIFICATE_LABS).map(function (chip) {
+              var on = hasCsvToken(state[item.id], chip);
               return (
                 '<button type="button" class="wsc-cert-chip' +
                 (on ? " is-active" : "") +
-                '" data-wsc-multi="certificate" data-wsc-val="' +
-                esc(lab) +
+                '" data-wsc-multi="' +
+                esc(item.id) +
+                '" data-wsc-val="' +
+                esc(chip) +
                 '">' +
-                esc(lab) +
+                esc(chip) +
                 "</button>"
               );
             }).join("") +
@@ -1966,6 +2030,9 @@
             symmetry: "",
             fluorescence: "",
             color: "",
+            gemType: "",
+            intensity: "",
+            treatment: "",
             clarity: "",
             certificate: "",
             minCarat: "",
