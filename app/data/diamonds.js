@@ -6,7 +6,13 @@ import {
   resolveStoneKeyFromVendor,
   resolveStoneType,
 } from "../lib/stone-types.js";
+import {
+  applyStorePricing,
+  normalizeFilterConfig,
+  resolveScopedVendorsForShop,
+} from "../lib/store-config.js";
 import { getStoneTypes } from "../stone-types.server.js";
+import { attachVendorOwnerShops, hasVendorField } from "./store-setting.js";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 const FACETS_TTL_MS = 30_000;
@@ -118,9 +124,38 @@ function enrichFacetsWithStoneConfig(facets, raw, stoneConfig) {
   };
 }
 
-export async function getCategoryFacetsCached({ vendorIds, pageType, stoneConfig = null }) {
+function applyStoreFilterVisibilityToFacets(facets, filterConfig) {
+  if (!facets || !filterConfig?.hiddenFilters?.length) return facets;
+  const hidden = new Set(filterConfig.hiddenFilters);
+  return {
+    ...facets,
+    ...(hidden.has("shapes") ? { shapes: [] } : {}),
+    ...(hidden.has("color") ? { colorMode: "none", whiteColors: [], fancyColors: [] } : {}),
+    ...(hidden.has("clarity") ? { clarities: [] } : {}),
+    ...(hidden.has("cut") ? { cuts: [] } : {}),
+    ...(hidden.has("polish") ? { polishes: [] } : {}),
+    ...(hidden.has("symmetry") ? { symmetries: [] } : {}),
+    ...(hidden.has("fluorescence") ? { fluorescences: [] } : {}),
+    ...(hidden.has("certificate") ? { certificates: [] } : {}),
+    ...(hidden.has("gemType") ? { gemTypes: [] } : {}),
+    ...(hidden.has("intensity") ? { intensities: [] } : {}),
+    ...(hidden.has("treatment") ? { treatments: [] } : {}),
+    ...(hidden.has("table") ? { tableRange: null } : {}),
+    ...(hidden.has("depth") ? { depthRange: null } : {}),
+    ...(hidden.has("lwRatio") ? { lwRatioRange: null } : {}),
+  };
+}
+
+export async function getCategoryFacetsCached({
+  vendorIds,
+  pageType,
+  stoneConfig = null,
+  shop = "",
+  filterConfig = null,
+}) {
   const resolvedPageType = stoneConfig?.storefrontKey || pageType || "natural";
-  const key = `${resolvedPageType}:${vendorIds.join(",")}`;
+  const hiddenKey = filterConfig?.hiddenFilters?.join(",") || "";
+  const key = `${shop || "global"}:${resolvedPageType}:${vendorIds.join(",")}:${hiddenKey}`;
   const now = Date.now();
   const cached = facetsCache.get(key);
   if (cached && cached.expiresAt > now) {
@@ -203,20 +238,26 @@ export async function getCategoryFacetsCached({ vendorIds, pageType, stoneConfig
         }
       : null;
 
-    const facets = enrichFacetsWithStoneConfig(
-      buildCategoryFacetsFromRaw(normalizedRaw, resolvedPageType),
-      normalizedRaw,
-      stoneConfig,
+    const facets = applyStoreFilterVisibilityToFacets(
+      enrichFacetsWithStoneConfig(
+        buildCategoryFacetsFromRaw(normalizedRaw, resolvedPageType),
+        normalizedRaw,
+        stoneConfig,
+      ),
+      filterConfig,
     );
-    if (facetsCache.size > 24) facetsCache.clear();
+    if (facetsCache.size > 32) facetsCache.clear();
     facetsCache.set(key, { value: facets, expiresAt: now + FACETS_TTL_MS });
     return facets;
   } catch (err) {
     console.error("[diamonds] Failed to compute DB facets:", err);
-    return enrichFacetsWithStoneConfig(
-      buildCategoryFacetsFromRaw(null, resolvedPageType),
-      null,
-      stoneConfig,
+    return applyStoreFilterVisibilityToFacets(
+      enrichFacetsWithStoneConfig(
+        buildCategoryFacetsFromRaw(null, resolvedPageType),
+        null,
+        stoneConfig,
+      ),
+      filterConfig,
     );
   }
 }
@@ -225,6 +266,8 @@ export async function getCategoryFacetsCached({ vendorIds, pageType, stoneConfig
  * Bounded, indexed diamond & gemstone query shared by `/api/diamonds`, `/api/sidekick`, and `/embed/diamonds`.
  */
 export async function queryDiamonds({
+  shop = "",
+  storeSetting = null,
   pageType = "natural",
   category = "",
   shape = "",
@@ -249,7 +292,7 @@ export async function queryDiamonds({
   minLwRatio = 0,
   maxLwRatio = 0,
   quickShip = false,
-  sort = "price_asc",
+  sort = "",
   page = 1,
   pageSize = 12,
   includeFacets = false,
@@ -259,8 +302,17 @@ export async function queryDiamonds({
 
   const stoneTypes = await getStoneTypes({ includeInactive: true });
   const stoneConfig = resolveStoneType(pageType || category || "natural", stoneTypes);
+  const filterCfg = normalizeFilterConfig(storeSetting?.filterConfig, stoneTypes);
+  const normalizedShop = String(shop || "").trim().toLowerCase();
+
+  const supportsVendorOwnerShop = hasVendorField("ownerShop");
   const vendorWhere = {
     enabled: true,
+    ...(supportsVendorOwnerShop
+      ? normalizedShop
+        ? { AND: [{ OR: [{ ownerShop: null }, { ownerShop: normalizedShop }] }] }
+        : { ownerShop: null }
+      : {}),
     OR: [
       { stoneKey: stoneConfig.stoneKey },
       ...(Array.isArray(stoneConfig.vendorCategories) && stoneConfig.vendorCategories.length > 0
@@ -270,20 +322,36 @@ export async function queryDiamonds({
     ],
   };
 
-  const vendors = await prisma.vendor.findMany({
+  const fetchedVendors = await prisma.vendor.findMany({
     where: vendorWhere,
-    select: { id: true, name: true, category: true, stoneKey: true },
+    select: {
+      id: true,
+      name: true,
+      category: true,
+      stoneKey: true,
+      enabled: true,
+      ...(supportsVendorOwnerShop ? { ownerShop: true } : {}),
+    },
     take: 200,
   });
+  const rawVendors = (
+    supportsVendorOwnerShop ? fetchedVendors : await attachVendorOwnerShops(fetchedVendors)
+  ).filter((v) => !v.ownerShop || (normalizedShop && String(v.ownerShop).toLowerCase() === normalizedShop));
+  const vendors = storeSetting?.vendorConfig
+    ? resolveScopedVendorsForShop(rawVendors, storeSetting.vendorConfig, normalizedShop)
+    : rawVendors;
 
   const vendorIds = vendors.map((v) => v.id);
   if (!vendorIds.length) {
     const emptyRes = { diamonds: [], totalCount: 0, page: safePage, pageSize: safeLimit };
     if (includeFacets) {
-      emptyRes.facets = enrichFacetsWithStoneConfig(
-        buildCategoryFacetsFromRaw(null, stoneConfig.storefrontKey),
-        null,
-        stoneConfig,
+      emptyRes.facets = applyStoreFilterVisibilityToFacets(
+        enrichFacetsWithStoneConfig(
+          buildCategoryFacetsFromRaw(null, stoneConfig.storefrontKey),
+          null,
+          stoneConfig,
+        ),
+        filterCfg,
       );
     }
     return emptyRes;
@@ -311,7 +379,9 @@ export async function queryDiamonds({
   const treatmentFilter = buildMultiOrExactFilter(treatment);
   if (treatmentFilter) where.treatment = treatmentFilter;
   if (quickShip === true || quickShip === "true" || quickShip === "1") {
-    where.maxDeliveryDays = { lte: 4 };
+    where.maxDeliveryDays = { lte: filterCfg.maxDeliveryDays ? Math.min(4, filterCfg.maxDeliveryDays) : 4 };
+  } else if (filterCfg.maxDeliveryDays) {
+    where.maxDeliveryDays = { lte: filterCfg.maxDeliveryDays };
   }
 
   const colorFilter = buildColorFilter(color);
@@ -333,17 +403,27 @@ export async function queryDiamonds({
     }
   }
 
-  applyNumericRange(where, "carats", minCarat, maxCarat);
-  applyNumericRange(where, "price", minPrice, maxPrice);
+  const effectiveMaxCarat =
+    filterCfg.maxCarat && maxCarat > 0
+      ? Math.min(filterCfg.maxCarat, maxCarat)
+      : filterCfg.maxCarat || maxCarat;
+  const effectiveMaxPrice =
+    filterCfg.maxPrice && maxPrice > 0
+      ? Math.min(filterCfg.maxPrice, maxPrice)
+      : filterCfg.maxPrice || maxPrice;
+
+  applyNumericRange(where, "carats", minCarat, effectiveMaxCarat);
+  applyNumericRange(where, "price", minPrice, effectiveMaxPrice);
   applyNumericRange(where, "table", minTable, maxTable);
   applyNumericRange(where, "depth", minDepth, maxDepth);
   applyNumericRange(where, "lwRatio", minLwRatio, maxLwRatio);
 
+  const effectiveSort = sort || filterCfg.defaultSort || "price_asc";
   let orderBy = [{ price: "asc" }, { id: "asc" }];
-  if (sort === "price_desc") orderBy = [{ price: "desc" }, { id: "desc" }];
-  else if (sort === "carat_desc") orderBy = [{ carats: "desc" }, { id: "desc" }];
-  else if (sort === "carat_asc") orderBy = [{ carats: "asc" }, { id: "asc" }];
-  else if (sort === "newest") orderBy = [{ updatedAt: "desc" }, { id: "desc" }];
+  if (effectiveSort === "price_desc") orderBy = [{ price: "desc" }, { id: "desc" }];
+  else if (effectiveSort === "carat_desc") orderBy = [{ carats: "desc" }, { id: "desc" }];
+  else if (effectiveSort === "carat_asc") orderBy = [{ carats: "asc" }, { id: "asc" }];
+  else if (effectiveSort === "newest") orderBy = [{ updatedAt: "desc" }, { id: "desc" }];
 
   const [rows, totalCount, facets] = await Promise.all([
     prisma.diamond.findMany({
@@ -385,7 +465,13 @@ export async function queryDiamonds({
     }),
     prisma.diamond.count({ where }),
     includeFacets
-      ? getCategoryFacetsCached({ vendorIds, pageType: stoneConfig.storefrontKey, stoneConfig })
+      ? getCategoryFacetsCached({
+          vendorIds,
+          pageType: stoneConfig.storefrontKey,
+          stoneConfig,
+          shop: normalizedShop,
+          filterConfig: filterCfg,
+        })
       : Promise.resolve(undefined),
   ]);
 
@@ -395,12 +481,15 @@ export async function queryDiamonds({
     const rowConfig = row.stoneKey
       ? resolveStoneType(row.stoneKey, stoneTypes)
       : stoneConfig;
-    return {
+    const baseStone = {
       ...row,
       stoneKey: row.stoneKey || rowConfig.stoneKey,
       category: vendor?.category ?? rowConfig.displayName,
       title: diamondTitle({ ...row, vendor }, rowConfig),
     };
+    return storeSetting?.pricingConfig
+      ? applyStorePricing(baseStone, storeSetting.pricingConfig)
+      : baseStone;
   });
 
   const response = { diamonds, totalCount, page: safePage, pageSize: safeLimit };

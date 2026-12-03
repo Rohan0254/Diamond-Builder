@@ -7,6 +7,11 @@ import { formatDateTime, formatNumber } from "../lib/admin/format";
 import AdminIcon from "../components/admin/AdminIcon.jsx";
 import { clearCategoryFacetsCache } from "../data/diamonds";
 import {
+  attachVendorOwnerShops,
+  hasVendorField,
+  writeVendorOwnerShop,
+} from "../data/store-setting";
+import {
   DEFAULT_STONE_TYPES,
   generateSampleCsvForStoneType,
   resolveStoneKeyFromVendor,
@@ -88,7 +93,8 @@ export const loader = async ({ request }) => {
     ...(statusFilter === "enabled" ? { enabled: true } : statusFilter === "disabled" ? { enabled: false } : {}),
   };
 
-  const [vendors, totalCount, viewVendor, editVendor, importVendor] = await Promise.all([
+  const supportsVendorOwnerShop = hasVendorField("ownerShop");
+  const [rawVendors, totalCount, viewVendor, rawEditVendor, importVendor] = await Promise.all([
     prisma.vendor.findMany({
       where,
       orderBy: [{ stoneKey: "asc" }, { name: "asc" }],
@@ -105,6 +111,7 @@ export const loader = async ({ request }) => {
         feedType: true,
         columnMap: true,
         enabled: true,
+        ...(supportsVendorOwnerShop ? { ownerShop: true } : {}),
         lastImportAt: true,
         currentImportJobId: true,
       },
@@ -120,6 +127,14 @@ export const loader = async ({ request }) => {
       ? prisma.vendor.findUnique({ where: { id: url.searchParams.get("importVendor") } })
       : Promise.resolve(null),
   ]);
+
+  const vendors = supportsVendorOwnerShop
+    ? rawVendors
+    : await attachVendorOwnerShops(rawVendors);
+  const editVendor =
+    !rawEditVendor || supportsVendorOwnerShop
+      ? rawEditVendor
+      : (await attachVendorOwnerShops([rawEditVendor]))[0];
 
   const activeVendorIds = [...new Set([
     ...vendors.map((v) => v.id),
@@ -262,10 +277,12 @@ export const action = async ({ request }) => {
     const feedUrl = String(form.get("feedUrl") || "").trim();
     const feedType = String(form.get("feedType") || "Global").trim();
     const columnMap = normalizeColumnMapInput(form.get("columnMap"));
+    const ownerShop = String(form.get("ownerShop") || "").trim().toLowerCase() || null;
     const enabled = form.get("enabled") === "on" || form.get("enabled") === "true";
 
     if (!name) return { intent, ok: false, error: "Vendor name is required." };
 
+    const supportsVendorOwnerShop = hasVendorField("ownerShop");
     const data = {
       name,
       vendorCode,
@@ -274,14 +291,21 @@ export const action = async ({ request }) => {
       feedUrl,
       feedType,
       columnMap,
+      ...(supportsVendorOwnerShop ? { ownerShop } : {}),
       enabled,
     };
 
     try {
       if (intent === "create") {
-        await prisma.vendor.create({ data });
+        const created = await prisma.vendor.create({ data, select: { id: true } });
+        if (!supportsVendorOwnerShop && ownerShop) {
+          await writeVendorOwnerShop(created.id, ownerShop);
+        }
       } else if (OBJECT_ID.test(id)) {
         await prisma.vendor.update({ where: { id }, data });
+        if (!supportsVendorOwnerShop) {
+          await writeVendorOwnerShop(id, ownerShop);
+        }
       }
       clearCategoryFacetsCache();
       return redirect(returnTo);
@@ -858,15 +882,26 @@ export default function AdminVendorsPage() {
                   </label>
                 </div>
 
-                <label className="sa-field">
-                  <span className="sa-field__label">Feed CSV URL</span>
-                  <input
-                    className="sa-input"
-                    name="feedUrl"
-                    placeholder="https://supplier.example.com/feed.csv"
-                    defaultValue={editVendor?.feedUrl || ""}
-                  />
-                </label>
+                <div className="sa-grid-2">
+                  <label className="sa-field">
+                    <span className="sa-field__label">Feed CSV URL</span>
+                    <input
+                      className="sa-input"
+                      name="feedUrl"
+                      placeholder="https://supplier.example.com/feed.csv"
+                      defaultValue={editVendor?.feedUrl || ""}
+                    />
+                  </label>
+                  <label className="sa-field">
+                    <span className="sa-field__label">Private Store Domain (optional)</span>
+                    <input
+                      className="sa-input"
+                      name="ownerShop"
+                      placeholder="Leave blank for global, or store.myshopify.com"
+                      defaultValue={editVendor?.ownerShop || ""}
+                    />
+                  </label>
+                </div>
 
                 <KeyPairMapperEditor value={formColumnMap} onChange={setFormColumnMap} />
 

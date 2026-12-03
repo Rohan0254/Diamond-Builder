@@ -38,6 +38,12 @@ const NAV_ITEMS = [
     permission: PERMISSIONS.DASHBOARD_VIEW,
   },
   {
+    href: "/admin/stores",
+    label: "Store Setting",
+    icon: "settings",
+    permission: PERMISSIONS.VENDORS_MANAGE,
+  },
+  {
     heading: "Manage",
     href: "/admin/shops",
     label: "App installed",

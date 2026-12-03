@@ -56,6 +56,7 @@ export async function loader({ request }) {
     const storefrontMeta = storeSetting
       ? {
           enabledCategories: storeSetting.enabledCategories,
+          filterConfig: storeSetting.filterConfig,
           pages: Object.fromEntries(
             Object.entries(storeSetting.pages || {}).map(([k, v]) => [k, v?.url || ""]),
           ),
@@ -75,6 +76,8 @@ export async function loader({ request }) {
     }
 
     const result = await queryDiamonds({
+      shop,
+      storeSetting,
       pageType,
       category: (params.get("category") || "").trim(),
       shape: (params.get("shape") || "").trim(),

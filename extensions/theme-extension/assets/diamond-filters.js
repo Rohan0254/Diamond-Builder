@@ -554,11 +554,38 @@
     return ticks;
   }
 
+  function applyHiddenStoreFilters(spec) {
+    var rootCfg = window.__WSC_DR_CONFIG__;
+    var fc = rootCfg && rootCfg.setting && rootCfg.setting.filterConfig;
+    var hiddenList = fc && Array.isArray(fc.hiddenFilters) ? fc.hiddenFilters : [];
+    if (!hiddenList.length) return spec;
+    var hidden = new Set(hiddenList);
+    if (hidden.has("shapes") || hidden.has("shape")) spec.shapes = [];
+    if (hidden.has("color")) {
+      spec.colorMode = "none";
+      spec.whiteColors = [];
+      spec.fancyColors = [];
+    }
+    if (hidden.has("clarity")) spec.clarities = [];
+    if (hidden.has("cut")) spec.cuts = [];
+    if (hidden.has("polish")) spec.polishes = [];
+    if (hidden.has("symmetry")) spec.symmetries = [];
+    if (hidden.has("fluorescence")) spec.fluorescences = [];
+    if (hidden.has("certificate")) spec.certificates = [];
+    if (hidden.has("gemType")) spec.gemTypes = [];
+    if (hidden.has("intensity")) spec.intensities = [];
+    if (hidden.has("treatment")) spec.treatments = [];
+    if (hidden.has("table")) spec.tableRange = null;
+    if (hidden.has("depth")) spec.depthRange = null;
+    if (hidden.has("lwRatio")) spec.lwRatioRange = null;
+    return spec;
+  }
+
   function resolveFilterSpec(pageType, facets) {
     var config = CATEGORY_CONFIGS[pageType] || CATEGORY_CONFIGS.natural;
     var f = facets && facets.pageType === pageType ? facets : null;
     if (f && f.hasInventory) {
-      return {
+      return applyHiddenStoreFilters({
         hasInventory: true,
         shapes: Array.isArray(f.shapes) ? f.shapes : [],
         colorMode: f.colorMode || "none",
@@ -579,11 +606,11 @@
         tableRange: f.tableRange || null,
         depthRange: f.depthRange || null,
         lwRatioRange: f.lwRatioRange || null,
-      };
+      });
     }
 
     var isGemstone = pageType === "gemstones";
-    return {
+    return applyHiddenStoreFilters({
       hasInventory: false,
       shapes: config.shapes || COMMON_SHAPES,
       colorMode: config.colorMode || "both",
@@ -606,7 +633,7 @@
       tableRange: isGemstone ? null : { min: 40, max: 70, step: 1, unboundedMax: false, hasData: false },
       depthRange: isGemstone ? null : { min: 50, max: 80, step: 1, unboundedMax: false, hasData: false },
       lwRatioRange: { min: 0.8, max: 3.0, step: 0.05, unboundedMax: false, hasData: false },
-    };
+    });
   }
 
   function buildDualRangeHtml(opts) {

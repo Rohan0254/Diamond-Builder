@@ -3,6 +3,11 @@ import prisma from "../db.server.js";
 import { normalizeEnabledCategories } from "../lib/storefront-categories.js";
 import { normalizeStripStyle } from "../lib/byor-strips.js";
 import { normalizeCustomization } from "../lib/storefront-customization.js";
+import {
+  normalizeFilterConfig,
+  normalizePricingConfig,
+  normalizeVendorConfig,
+} from "../lib/store-config.js";
 
 const GET_COLLECTIONS_QUERY = `#graphql
   query GetStoreCollections($first: Int!, $after: String) {
@@ -128,6 +133,9 @@ export function serializeStoreSetting(record, shop = "") {
     enabledCategories: normalizeEnabledCategories(record?.enabledCategories),
     pages:
       record?.pages && typeof record.pages === "object" ? record.pages : {},
+    vendorConfig: normalizeVendorConfig(record?.vendorConfig),
+    filterConfig: normalizeFilterConfig(record?.filterConfig),
+    pricingConfig: normalizePricingConfig(record?.pricingConfig),
     autoCreatePages: record?.autoCreatePages ?? true,
     pagesProvisionedAt: record?.pagesProvisionedAt?.toISOString?.() ?? null,
   };
@@ -150,16 +158,19 @@ async function readRawStoreSettingExtras(domain) {
     const res = await prisma.$runCommandRaw({
       find: "StoreSetting",
       filter: { shop: domain },
-      projection: { stripStyle: 1, customization: 1 },
+      projection: { stripStyle: 1, customization: 1, vendorConfig: 1, filterConfig: 1, pricingConfig: 1 },
       limit: 1,
     });
     const doc = res?.cursor?.firstBatch?.[0];
     return {
       stripStyle: doc?.stripStyle ?? "1",
       customization: doc?.customization ?? null,
+      vendorConfig: doc?.vendorConfig ?? null,
+      filterConfig: doc?.filterConfig ?? null,
+      pricingConfig: doc?.pricingConfig ?? null,
     };
   } catch {
-    return { stripStyle: "1", customization: null };
+    return { stripStyle: "1", customization: null, vendorConfig: null, filterConfig: null, pricingConfig: null };
   }
 }
 
@@ -179,13 +190,19 @@ async function hydrateAndSerializeSetting(record, domain) {
   if (!record) return serializeStoreSetting(null, domain);
   const missingStrip = record.stripStyle == null && !hasStoreSettingField("stripStyle");
   const missingCustom = record.customization == null && !hasStoreSettingField("customization");
-  if (missingStrip || missingCustom) {
+  const missingVendorCfg = record.vendorConfig == null && !hasStoreSettingField("vendorConfig");
+  const missingFilterCfg = record.filterConfig == null && !hasStoreSettingField("filterConfig");
+  const missingPricingCfg = record.pricingConfig == null && !hasStoreSettingField("pricingConfig");
+  if (missingStrip || missingCustom || missingVendorCfg || missingFilterCfg || missingPricingCfg) {
     const extras = await readRawStoreSettingExtras(domain);
     return serializeStoreSetting(
       {
         ...record,
         stripStyle: record.stripStyle ?? extras.stripStyle,
         customization: record.customization ?? extras.customization,
+        vendorConfig: record.vendorConfig ?? extras.vendorConfig,
+        filterConfig: record.filterConfig ?? extras.filterConfig,
+        pricingConfig: record.pricingConfig ?? extras.pricingConfig,
       },
       domain,
     );
@@ -298,6 +315,49 @@ export async function upsertStoreSetting({
   }
 
   return hydrated;
+}
+
+/**
+ * Updates store-level Vendor feeds, Filter visibility/bounds, and Read-time Pricing presets
+ * from Super Admin (`/admin/stores`), and best-effort syncs the Shop Metafield if online/offline auth exists.
+ */
+export async function updateShopStoreSettingsFromAdmin({
+  shop,
+  vendorConfig,
+  filterConfig,
+  pricingConfig,
+}) {
+  const domain = normalizeShop(shop);
+  if (!domain) throw new Error("Missing shop domain.");
+
+  await ensureStoreSetting(domain);
+  const patch = {};
+  if (vendorConfig !== undefined) patch.vendorConfig = normalizeVendorConfig(vendorConfig);
+  if (filterConfig !== undefined) patch.filterConfig = normalizeFilterConfig(filterConfig);
+  if (pricingConfig !== undefined) patch.pricingConfig = normalizePricingConfig(pricingConfig);
+
+  if (Object.keys(patch).length > 0) {
+    const canPrismaWrite = Object.keys(patch).every((k) => hasStoreSettingField(k));
+    if (canPrismaWrite) {
+      await prisma.storeSetting.update({ where: { shop: domain }, data: patch });
+    } else {
+      await writeRawStoreSettingFields(domain, patch);
+    }
+  }
+
+  const saved = await getStoreSetting(domain);
+
+  try {
+    const { unauthenticated } = await import("../shopify.server.js");
+    const ctx = await unauthenticated.admin(domain);
+    if (ctx?.admin) {
+      await syncStoreSettingMetafield(ctx.admin, saved);
+    }
+  } catch {
+    // Offline Shopify token may be absent or rotated; MongoDB StoreSetting remains authoritative.
+  }
+
+  return saved;
 }
 
 /** Updates full Storefront Customization payload alongside `stripStyle` safely. */
@@ -547,6 +607,7 @@ export async function syncStoreSettingMetafield(admin, setting) {
       ringCollectionUrl: setting.ringCollectionUrl || "",
       ringCollectionTitle: setting.ringCollectionTitle || "",
       enabledCategories: normalizeEnabledCategories(setting.enabledCategories),
+      filterConfig: normalizeFilterConfig(setting.filterConfig),
       pages: setting.pages || {},
     });
 
@@ -650,5 +711,58 @@ export async function checkThemeEmbedStatus(admin) {
   } catch (error) {
     console.error("[store-setting] Could not check theme embed status:", error);
     return { checked: false, enabled: false, themeName: "" };
+  }
+}
+
+export function hasVendorField(fieldName) {
+  try {
+    return Boolean(
+      prisma?._runtimeDataModel?.models?.Vendor?.fields?.some?.(
+        (f) => f.name === fieldName,
+      ),
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function attachVendorOwnerShops(vendors) {
+  if (!Array.isArray(vendors) || vendors.length === 0) return [];
+  if (hasVendorField("ownerShop")) return vendors;
+  try {
+    const res = await prisma.$runCommandRaw({
+      find: "Vendor",
+      filter: { ownerShop: { $exists: true, $ne: null } },
+      projection: { _id: 1, ownerShop: 1 },
+      limit: 500,
+    });
+    const map = new Map();
+    for (const doc of res?.cursor?.firstBatch || []) {
+      const id = doc?._id?.$oid || (doc?._id ? String(doc._id) : "");
+      if (id && doc.ownerShop) map.set(id, doc.ownerShop);
+    }
+    return vendors.map((v) => ({
+      ...v,
+      ownerShop: map.get(String(v.id)) ?? null,
+    }));
+  } catch {
+    return vendors.map((v) => ({ ...v, ownerShop: v.ownerShop ?? null }));
+  }
+}
+
+export async function writeVendorOwnerShop(vendorId, ownerShop) {
+  if (!vendorId || hasVendorField("ownerShop")) return;
+  try {
+    await prisma.$runCommandRaw({
+      update: "Vendor",
+      updates: [
+        {
+          q: { _id: { $oid: String(vendorId) } },
+          u: { $set: { ownerShop: ownerShop || null } },
+        },
+      ],
+    });
+  } catch (err) {
+    console.warn("[store-setting] Could not write Vendor.ownerShop:", err?.message);
   }
 }

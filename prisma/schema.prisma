@@ -187,6 +187,9 @@ model StoreSetting {
   ringCollectionTitle     String?
   enabledCategories       Json?
   pages                   Json?
+  vendorConfig            Json?
+  filterConfig            Json?
+  pricingConfig           Json?
   autoCreatePages         Boolean   @default(true)
   pagesProvisionedAt      DateTime?
   createdAt               DateTime  @default(now())
@@ -269,10 +272,12 @@ model Vendor {
   lastImportAt       DateTime?
   currentImportJobId String?
   sample             Boolean   @default(false)
+  ownerShop          String?
 
   @@index([lastImportAt, id])
   @@index([category, id])
   @@index([stoneKey, id])
+  @@index([ownerShop, enabled])
 }
 
 /// Background CSV imports started by staff from the vendor list.
