@@ -28,7 +28,11 @@ import {
   normalizeRadiusPx,
 } from "../lib/storefront-customization.js";
 import { getDiamondSummaryCounts } from "../data/diamonds.js";
-import { BUILDER_PAGE_DEFS, ensureBuilderPages } from "../data/shopify-pages.js";
+import {
+  BUILDER_PAGE_DEFS,
+  ensureBuilderPages,
+  syncBuilderPagesPublishState,
+} from "../data/shopify-pages.js";
 
 const CATEGORY_OPTIONS = STOREFRONT_CATEGORY_OPTIONS;
 
@@ -185,7 +189,14 @@ export const action = async ({ request }) => {
     customization,
   });
 
-  const metafieldSync = await syncStoreSettingMetafield(admin, saved);
+  const [metafieldSync] = await Promise.all([
+    syncStoreSettingMetafield(admin, saved),
+    syncBuilderPagesPublishState({
+      admin,
+      pages: saved.pages,
+      enabledCategories,
+    }),
+  ]);
   if (!metafieldSync.ok) {
     return json({
       ok: true,

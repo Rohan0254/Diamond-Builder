@@ -217,3 +217,31 @@ export async function ensureBuilderPages({ admin, shop = "", repair = false } = 
 
   return result;
 }
+
+/**
+ * Publishes or unpublishes (drafts) provisioned Shopify storefront pages
+ * to match the merchant's `enabledCategories` toggles.
+ */
+export async function syncBuilderPagesPublishState({
+  admin,
+  pages,
+  enabledCategories,
+}) {
+  if (!admin || !pages || typeof pages !== "object" || !enabledCategories) {
+    return;
+  }
+  const categoryKeys = ["natural", "lab", "gemstones", "colored", "naturalColored"];
+  const tasks = categoryKeys
+    .filter((key) => pages[key]?.id)
+    .map((key) =>
+      admin.graphql(UPDATE_PAGE_MUTATION, {
+        variables: {
+          id: pages[key].id,
+          page: { isPublished: enabledCategories[key] !== false },
+        },
+      }),
+    );
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+}
