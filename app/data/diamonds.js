@@ -308,11 +308,6 @@ export async function queryDiamonds({
   const supportsVendorOwnerShop = hasVendorField("ownerShop");
   const vendorWhere = {
     enabled: true,
-    ...(supportsVendorOwnerShop
-      ? normalizedShop
-        ? { AND: [{ OR: [{ ownerShop: null }, { ownerShop: normalizedShop }] }] }
-        : { ownerShop: null }
-      : {}),
     OR: [
       { stoneKey: stoneConfig.stoneKey },
       ...(Array.isArray(stoneConfig.vendorCategories) && stoneConfig.vendorCategories.length > 0
