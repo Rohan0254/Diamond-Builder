@@ -271,3 +271,57 @@ export function applyStorePricing(stone, pricingConfig) {
     pricePerCarat: finalPpc,
   };
 }
+
+function extractNumericCollectionId(id) {
+  const m = String(id ?? "").match(/(\d+)\s*$/);
+  return m ? m[1] : "";
+}
+
+/**
+ * Normalizes multi-collection BYOR strip assignments while guaranteeing
+ * at least one Primary Ring Collection whenever any collection is present.
+ */
+export function normalizeRingCollections(rawList, primaryFallback = null) {
+  const map = new Map();
+  const pushEntry = (item, forcePrimary = false) => {
+    if (!item || typeof item !== "object") return;
+    const id = String(item.id || "").trim();
+    if (!id) return;
+    const numericId = String(item.numericId || extractNumericCollectionId(id));
+    const handle = String(item.handle || "").trim();
+    const title = String(item.title || "").trim();
+    const url = handle ? `/collections/${handle}` : String(item.url || "").trim();
+    const prev = map.get(id);
+    map.set(id, {
+      id,
+      numericId,
+      handle,
+      title: title || prev?.title || "Ring Settings",
+      url,
+      isPrimary: Boolean(forcePrimary || item.isPrimary || prev?.isPrimary),
+    });
+  };
+
+  if (Array.isArray(rawList)) {
+    for (const entry of rawList) pushEntry(entry, false);
+  }
+  if (primaryFallback && primaryFallback.id) {
+    pushEntry(primaryFallback, true);
+  }
+
+  const list = Array.from(map.values());
+  if (!list.length) return [];
+
+  // Ensure strictly one primary collection (prefer primaryFallback, else first marked primary, else index 0)
+  const preferredId =
+    (primaryFallback?.id && map.has(String(primaryFallback.id))
+      ? String(primaryFallback.id)
+      : null) ||
+    list.find((c) => c.isPrimary)?.id ||
+    list[0].id;
+
+  return list.map((c) => ({
+    ...c,
+    isPrimary: c.id === preferredId,
+  }));
+}

@@ -6,6 +6,7 @@ import { normalizeCustomization } from "../lib/storefront-customization.js";
 import {
   normalizeFilterConfig,
   normalizePricingConfig,
+  normalizeRingCollections,
   normalizeVendorConfig,
 } from "../lib/store-config.js";
 
@@ -113,23 +114,35 @@ export function getAppBaseUrl() {
 export function serializeStoreSetting(record, shop = "") {
   const ringCollectionId = record?.ringCollectionId ?? "";
   const ringCollectionHandle = record?.ringCollectionHandle ?? "";
+  const primaryFallback = ringCollectionId
+    ? {
+        id: ringCollectionId,
+        numericId: record?.ringCollectionNumericId ?? toNumericId(ringCollectionId),
+        handle: ringCollectionHandle,
+        title: record?.ringCollectionTitle ?? "",
+      }
+    : null;
+  const ringCollections = normalizeRingCollections(record?.ringCollections, primaryFallback);
+  const primary = ringCollections.find((c) => c.isPrimary) || primaryFallback;
   const customization = normalizeCustomization(
     record?.customization,
     record?.stripStyle,
   );
+  const resolvedId = primary?.id ?? "";
+  const resolvedHandle = primary?.handle ?? "";
   return {
     shop: record?.shop ?? normalizeShop(shop),
     builderEnabled: record?.builderEnabled ?? true,
     stripStyle: customization.stripStyle,
     customization,
-    ringCollectionId,
-    ringCollectionNumericId:
-      record?.ringCollectionNumericId ?? toNumericId(ringCollectionId),
-    ringCollectionHandle,
-    ringCollectionUrl: ringCollectionHandle
-      ? `/collections/${ringCollectionHandle}`
+    ringCollectionId: resolvedId,
+    ringCollectionNumericId: primary?.numericId ?? toNumericId(resolvedId),
+    ringCollectionHandle: resolvedHandle,
+    ringCollectionUrl: resolvedHandle
+      ? `/collections/${resolvedHandle}`
       : "",
-    ringCollectionTitle: record?.ringCollectionTitle ?? "",
+    ringCollectionTitle: primary?.title ?? "",
+    ringCollections,
     enabledCategories: normalizeEnabledCategories(record?.enabledCategories),
     pages:
       record?.pages && typeof record.pages === "object" ? record.pages : {},
@@ -158,19 +171,34 @@ async function readRawStoreSettingExtras(domain) {
     const res = await prisma.$runCommandRaw({
       find: "StoreSetting",
       filter: { shop: domain },
-      projection: { stripStyle: 1, customization: 1, vendorConfig: 1, filterConfig: 1, pricingConfig: 1 },
+      projection: {
+        stripStyle: 1,
+        customization: 1,
+        ringCollections: 1,
+        vendorConfig: 1,
+        filterConfig: 1,
+        pricingConfig: 1,
+      },
       limit: 1,
     });
     const doc = res?.cursor?.firstBatch?.[0];
     return {
       stripStyle: doc?.stripStyle ?? "1",
       customization: doc?.customization ?? null,
+      ringCollections: doc?.ringCollections ?? null,
       vendorConfig: doc?.vendorConfig ?? null,
       filterConfig: doc?.filterConfig ?? null,
       pricingConfig: doc?.pricingConfig ?? null,
     };
   } catch {
-    return { stripStyle: "1", customization: null, vendorConfig: null, filterConfig: null, pricingConfig: null };
+    return {
+      stripStyle: "1",
+      customization: null,
+      ringCollections: null,
+      vendorConfig: null,
+      filterConfig: null,
+      pricingConfig: null,
+    };
   }
 }
 
@@ -190,16 +218,18 @@ async function hydrateAndSerializeSetting(record, domain) {
   if (!record) return serializeStoreSetting(null, domain);
   const missingStrip = record.stripStyle == null && !hasStoreSettingField("stripStyle");
   const missingCustom = record.customization == null && !hasStoreSettingField("customization");
+  const missingRingCols = record.ringCollections == null && !hasStoreSettingField("ringCollections");
   const missingVendorCfg = record.vendorConfig == null && !hasStoreSettingField("vendorConfig");
   const missingFilterCfg = record.filterConfig == null && !hasStoreSettingField("filterConfig");
   const missingPricingCfg = record.pricingConfig == null && !hasStoreSettingField("pricingConfig");
-  if (missingStrip || missingCustom || missingVendorCfg || missingFilterCfg || missingPricingCfg) {
+  if (missingStrip || missingCustom || missingRingCols || missingVendorCfg || missingFilterCfg || missingPricingCfg) {
     const extras = await readRawStoreSettingExtras(domain);
     return serializeStoreSetting(
       {
         ...record,
         stripStyle: record.stripStyle ?? extras.stripStyle,
         customization: record.customization ?? extras.customization,
+        ringCollections: record.ringCollections ?? extras.ringCollections,
         vendorConfig: record.vendorConfig ?? extras.vendorConfig,
         filterConfig: record.filterConfig ?? extras.filterConfig,
         pricingConfig: record.pricingConfig ?? extras.pricingConfig,
@@ -251,6 +281,7 @@ export async function ensureStoreSetting(shop) {
 export async function upsertStoreSetting({
   shop,
   ringCollection,
+  ringCollections,
   builderEnabled = true,
   enabledCategories,
   stripStyle,
@@ -259,14 +290,22 @@ export async function upsertStoreSetting({
   const domain = normalizeShop(shop);
   if (!domain) throw new Error("Missing shop domain.");
 
-  const collectionId = ringCollection?.id || null;
+  const normalizedRingCols = normalizeRingCollections(
+    Array.isArray(ringCollections) ? ringCollections : undefined,
+    ringCollection?.id ? ringCollection : null,
+  );
+  const primaryCol = normalizedRingCols.find((c) => c.isPrimary) || ringCollection || null;
+  const collectionId = primaryCol?.id || null;
   const data = {
     builderEnabled: Boolean(builderEnabled),
     ringCollectionId: collectionId,
     ringCollectionNumericId: collectionId ? toNumericId(collectionId) : null,
-    ringCollectionHandle: ringCollection?.handle || null,
-    ringCollectionTitle: ringCollection?.title || null,
+    ringCollectionHandle: primaryCol?.handle || null,
+    ringCollectionTitle: primaryCol?.title || null,
   };
+  if (hasStoreSettingField("ringCollections")) {
+    data.ringCollections = normalizedRingCols;
+  }
   if (enabledCategories && typeof enabledCategories === "object") {
     data.enabledCategories = normalizeEnabledCategories(enabledCategories);
   }
@@ -291,6 +330,10 @@ export async function upsertStoreSetting({
   });
 
   const hydrated = await hydrateAndSerializeSetting(record, domain);
+  const rawExtrasToSave = {};
+  if (!hasStoreSettingField("ringCollections")) {
+    rawExtrasToSave.ringCollections = normalizedRingCols;
+  }
   if (normalizedStrip || hasCustomPatch) {
     const updatedCustom = normalizeCustomization(
       {
@@ -301,20 +344,28 @@ export async function upsertStoreSetting({
       normalizedStrip || hydrated.stripStyle,
     );
     if (!hasStoreSettingField("stripStyle") || !hasStoreSettingField("customization")) {
-      await writeRawStoreSettingFields(domain, {
-        stripStyle: updatedCustom.stripStyle,
-        customization: updatedCustom,
-      });
+      rawExtrasToSave.stripStyle = updatedCustom.stripStyle;
+      rawExtrasToSave.customization = updatedCustom;
     } else {
       await prisma.storeSetting.update({
         where: { shop: domain },
         data: { stripStyle: updatedCustom.stripStyle, customization: updatedCustom },
       });
     }
-    return { ...hydrated, stripStyle: updatedCustom.stripStyle, customization: updatedCustom };
+    if (Object.keys(rawExtrasToSave).length > 0) {
+      await writeRawStoreSettingFields(domain, rawExtrasToSave);
+    }
+    return {
+      ...hydrated,
+      ringCollections: normalizedRingCols,
+      stripStyle: updatedCustom.stripStyle,
+      customization: updatedCustom,
+    };
   }
-
-  return hydrated;
+  if (Object.keys(rawExtrasToSave).length > 0) {
+    await writeRawStoreSettingFields(domain, rawExtrasToSave);
+  }
+  return { ...hydrated, ringCollections: normalizedRingCols };
 }
 
 /**
@@ -606,6 +657,9 @@ export async function syncStoreSettingMetafield(admin, setting) {
       ringCollectionHandle: setting.ringCollectionHandle || "",
       ringCollectionUrl: setting.ringCollectionUrl || "",
       ringCollectionTitle: setting.ringCollectionTitle || "",
+      ringCollections: Array.isArray(setting.ringCollections)
+        ? setting.ringCollections
+        : [],
       enabledCategories: normalizeEnabledCategories(setting.enabledCategories),
       filterConfig: normalizeFilterConfig(setting.filterConfig),
       pages: setting.pages || {},

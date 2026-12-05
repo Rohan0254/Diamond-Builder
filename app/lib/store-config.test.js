@@ -7,6 +7,7 @@ import {
   groupVendorsByProvider,
   normalizeFilterConfig,
   normalizePricingConfig,
+  normalizeRingCollections,
   normalizeVendorConfig,
   resolveScopedVendorsForShop,
 } from "./store-config.js";
@@ -94,4 +95,25 @@ test("applyStorePricing computes read-time markup and rounding modes without mut
 
   const dot99 = applyStorePricing(stone, normalizePricingConfig({ marginPercent: 15, roundoff: "dot99" }));
   assert.equal(dot99.price, 1150.99);
+});
+
+test("normalizeRingCollections deduplicates and guarantees strictly one primary collection", () => {
+  const list = normalizeRingCollections(
+    [
+      { id: "gid://shopify/Collection/10", handle: "halo", title: "Halo Rings" },
+      { id: "gid://shopify/Collection/20", handle: "solitaire", title: "Solitaire Rings" },
+      { id: "gid://shopify/Collection/10", handle: "halo", title: "Halo Rings" },
+    ],
+    { id: "gid://shopify/Collection/20", handle: "solitaire", title: "Solitaire Rings" },
+  );
+  assert.equal(list.length, 2);
+  assert.equal(list.filter((c) => c.isPrimary).length, 1);
+  assert.equal(list.find((c) => c.isPrimary)?.numericId, "20");
+
+  // Fallback to index 0 when no primary is marked
+  const auto = normalizeRingCollections([
+    { id: "gid://shopify/Collection/30", handle: "vintage", title: "Vintage" },
+  ]);
+  assert.equal(auto[0].isPrimary, true);
+  assert.equal(auto[0].url, "/collections/vintage");
 });

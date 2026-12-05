@@ -128,11 +128,33 @@
       var colMatch = String(s.ringCollectionId).match(/(\d+)\s*$/);
       if (colMatch) rawCollectionId = colMatch[1];
     }
-    c.ringCollectionId = rawCollectionId;
+    var ringCols = Array.isArray(s.ringCollections) ? s.ringCollections : [];
+    var primaryCol = null;
+    var ringIds = [];
+    for (var ri = 0; ri < ringCols.length; ri++) {
+      var rc = ringCols[ri];
+      if (!rc) continue;
+      var rcNum = String(rc.numericId || "");
+      if (!rcNum && rc.id) {
+        var rm = String(rc.id).match(/(\d+)\s*$/);
+        if (rm) rcNum = rm[1];
+      }
+      if (rcNum && ringIds.indexOf(rcNum) === -1) ringIds.push(rcNum);
+      if (rc.isPrimary && !primaryCol) primaryCol = rc;
+    }
+    if (!primaryCol && ringCols.length > 0) primaryCol = ringCols[0];
+    if (rawCollectionId && ringIds.indexOf(rawCollectionId) === -1) {
+      ringIds.unshift(rawCollectionId);
+    }
+    c.ringCollectionIds = ringIds;
+    c.ringCollectionId =
+      (primaryCol && (primaryCol.numericId || rawCollectionId)) || rawCollectionId;
     c.ringCollectionUrl =
+      (primaryCol && (primaryCol.url || (primaryCol.handle ? "/collections/" + primaryCol.handle : ""))) ||
       s.ringCollectionUrl ||
       (s.ringCollectionHandle ? "/collections/" + s.ringCollectionHandle : "");
-    c.ringCollectionTitle = s.ringCollectionTitle || "Ring Settings";
+    c.ringCollectionTitle =
+      (primaryCol && primaryCol.title) || s.ringCollectionTitle || "Ring Settings";
     c.enabledCategories = {
       natural: cats.natural !== false,
       lab: cats.lab !== false,
@@ -174,17 +196,17 @@
     );
     c.isRingCollection = Boolean(
       tpl === "collection" &&
-      c.ringCollectionId &&
-      String(c.collectionId || "") === c.ringCollectionId,
+      c.ringCollectionIds.length > 0 &&
+      c.ringCollectionIds.indexOf(String(c.collectionId || "")) !== -1,
     );
     c.isRingProduct = Boolean(
       tpl === "product" &&
       !c.isDiamondProduct &&
-      c.ringCollectionId &&
+      c.ringCollectionIds.length > 0 &&
       c.product &&
       Array.isArray(c.product.collectionIds) &&
       c.product.collectionIds.some(function (id) {
-        return String(id) === c.ringCollectionId;
+        return c.ringCollectionIds.indexOf(String(id)) !== -1;
       }),
     );
     return c;

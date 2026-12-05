@@ -20,6 +20,10 @@
         "naturalColored": { "type": "boolean" },
         "builderEnabled": { "type": "boolean" },
         "ringCollectionTitle": { "type": "string" },
+        "additionalCollectionTitles": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "openCustomize": { "type": "boolean" },
         "saveNow": { "type": "boolean" }
       }

@@ -185,6 +185,7 @@ model StoreSetting {
   ringCollectionNumericId String?
   ringCollectionHandle    String?
   ringCollectionTitle     String?
+  ringCollections         Json?
   enabledCategories       Json?
   pages                   Json?
   vendorConfig            Json?

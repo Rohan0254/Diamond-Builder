@@ -150,6 +150,9 @@ export async function loader({ request }) {
         step2RingCollection: {
           selected: Boolean(setting.ringCollectionTitle),
           collectionTitle: setting.ringCollectionTitle || null,
+          additionalCollections: Array.isArray(setting.ringCollections)
+            ? setting.ringCollections.filter((c) => !c.isPrimary).map((c) => c.title)
+            : [],
           builderEnabled: Boolean(setting.builderEnabled),
           visibleCategories: setting.enabledCategories,
           liveUrl: ringCollectionLiveUrl,

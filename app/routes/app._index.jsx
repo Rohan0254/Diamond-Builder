@@ -156,6 +156,16 @@ export const action = async ({ request }) => {
   }
 
   const selectedId = String(form.get("ringCollectionId") || "").trim();
+  let extraIdsRaw = [];
+  try {
+    const rawIds = form.get("ringCollectionIds");
+    if (rawIds) {
+      const parsed = JSON.parse(String(rawIds));
+      if (Array.isArray(parsed)) extraIdsRaw = parsed.map((id) => String(id).trim()).filter(Boolean);
+    }
+  } catch {
+    extraIdsRaw = [];
+  }
   const builderEnabled = form.get("builderEnabled") === "true";
   const enabledCategories = parseEnabledCategoriesForm(form.get("enabledCategories"));
   const stripStyleRaw = form.get("stripStyle");
@@ -169,9 +179,8 @@ export const action = async ({ request }) => {
   }
 
   const collections = await fetchAllShopifyCollections(admin);
-  const chosen = selectedId
-    ? collections.find((c) => c.id === selectedId)
-    : null;
+  const byId = new Map(collections.map((c) => [c.id, c]));
+  let chosen = selectedId ? byId.get(selectedId) || null : null;
 
   if (selectedId && !chosen) {
     return json(
@@ -180,9 +189,24 @@ export const action = async ({ request }) => {
     );
   }
 
+  const chosenList = extraIdsRaw
+    .map((id) => byId.get(id))
+    .filter(Boolean)
+    .map((c) => ({ ...c, isPrimary: chosen ? c.id === chosen.id : false }));
+
+  // Guarantee at least one primary collection whenever any collection is selected
+  if (!chosen && chosenList.length > 0) {
+    chosen = chosenList[0];
+    chosenList[0] = { ...chosenList[0], isPrimary: true };
+  }
+  if (chosen && !chosenList.some((c) => c.id === chosen.id)) {
+    chosenList.unshift({ ...chosen, isPrimary: true });
+  }
+
   const saved = await upsertStoreSetting({
     shop: session.shop,
     ringCollection: chosen,
+    ringCollections: chosenList,
     builderEnabled,
     enabledCategories,
     stripStyle,
@@ -233,7 +257,20 @@ export default function Dashboard() {
   const embedStatus = fetcher.data?.embedStatus ?? loaderData.embedStatus;
   const { authError, shop, storefrontBaseUrl, collections, counts } = loaderData;
 
+  const extractInitialCollectionIds = (s) => {
+    const ids = Array.isArray(s?.ringCollections)
+      ? s.ringCollections.map((c) => c.id).filter(Boolean)
+      : [];
+    if (s?.ringCollectionId && !ids.includes(s.ringCollectionId)) {
+      ids.unshift(s.ringCollectionId);
+    }
+    return ids;
+  };
+
   const [selectedId, setSelectedId] = useState(setting?.ringCollectionId || "");
+  const [selectedCollectionIds, setSelectedCollectionIds] = useState(() =>
+    extractInitialCollectionIds(setting),
+  );
   const [builderEnabled, setBuilderEnabled] = useState(
     setting?.builderEnabled ?? true,
   );
@@ -251,6 +288,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (setting) {
       setSelectedId(setting.ringCollectionId || "");
+      setSelectedCollectionIds(extractInitialCollectionIds(setting));
       setBuilderEnabled(Boolean(setting.builderEnabled));
       setEnabledCategories(normalizeEnabledCategories(setting.enabledCategories));
       setStripStyle(normalizeStripStyle(setting.stripStyle));
@@ -270,6 +308,7 @@ export default function Dashboard() {
   // Keep latest form & collection values accessible inside Sidekick tool callbacks
   const latestRef = useRef({
     selectedId,
+    selectedCollectionIds,
     builderEnabled,
     enabledCategories,
     stripStyle,
@@ -280,6 +319,7 @@ export default function Dashboard() {
   });
   latestRef.current = {
     selectedId,
+    selectedCollectionIds,
     builderEnabled,
     enabledCategories,
     stripStyle,
@@ -325,10 +365,14 @@ export default function Dashboard() {
         shopify.tools.register("get_builder_ui_state", () => {
           const cur = latestRef.current;
           const activeCol = cur.collections.find((c) => c.id === cur.selectedId);
+          const additionalTitles = cur.collections
+            .filter((c) => cur.selectedCollectionIds.includes(c.id) && c.id !== cur.selectedId)
+            .map((c) => c.title);
           const activeStrip = BYOR_STRIP_STYLES.find((s) => s.id === cur.stripStyle);
           return {
             ok: true,
             ringCollectionTitle: activeCol?.title || null,
+            additionalCollectionTitles: additionalTitles,
             builderEnabled: cur.builderEnabled,
             visibleCategories: cur.enabledCategories,
             activeStripStyleId: cur.stripStyle,
@@ -355,6 +399,7 @@ export default function Dashboard() {
           }
 
           let nextId = cur.selectedId;
+          let nextCollectionIds = [...cur.selectedCollectionIds];
           let nextBuilderEnabled = cur.builderEnabled;
           let nextStripStyle = cur.stripStyle;
           const customPatch = {};
@@ -394,7 +439,31 @@ export default function Dashboard() {
               };
             }
             nextId = matched.id;
-            changedLabels.push(`Ring Collection: ${matched.title}`);
+            if (!nextCollectionIds.includes(matched.id)) {
+              nextCollectionIds = [matched.id, ...nextCollectionIds];
+            }
+            changedLabels.push(`Primary Ring Collection: ${matched.title}`);
+          }
+
+          if (Array.isArray(input.additionalCollectionTitles)) {
+            const matchedExtras = [];
+            for (const rawTitle of input.additionalCollectionTitles) {
+              const needle = String(rawTitle || "").trim().toLowerCase();
+              if (!needle) continue;
+              const matched =
+                cur.collections.find((c) => c.title.toLowerCase() === needle) ||
+                cur.collections.find((c) => c.title.toLowerCase().includes(needle));
+              if (matched && !matchedExtras.includes(matched.id)) {
+                matchedExtras.push(matched.id);
+              }
+            }
+            nextCollectionIds = nextId
+              ? [nextId, ...matchedExtras.filter((id) => id !== nextId)]
+              : matchedExtras;
+            if (!nextId && nextCollectionIds.length > 0) {
+              nextId = nextCollectionIds[0];
+            }
+            changedLabels.push(`BYOR Collections: ${nextCollectionIds.length}`);
           }
 
           if (input.stripStyle !== undefined && input.stripStyle !== null && String(input.stripStyle).trim()) {
@@ -451,6 +520,7 @@ export default function Dashboard() {
           );
 
           setSelectedId(nextId);
+          setSelectedCollectionIds(nextCollectionIds);
           setBuilderEnabled(nextBuilderEnabled);
           setEnabledCategories(nextCategories);
           setStripStyle(nextCustom.stripStyle);
@@ -463,6 +533,7 @@ export default function Dashboard() {
               {
                 intent: "save",
                 ringCollectionId: nextId,
+                ringCollectionIds: JSON.stringify(nextCollectionIds),
                 builderEnabled: String(nextBuilderEnabled),
                 enabledCategories: JSON.stringify(nextCategories),
                 stripStyle: nextCustom.stripStyle,
@@ -530,13 +601,18 @@ export default function Dashboard() {
     : "";
 
   const savedRingId = setting?.ringCollectionId || "";
+  const savedRingIds = extractInitialCollectionIds(setting);
   const savedBuilderEnabled = Boolean(setting?.builderEnabled ?? true);
   const savedCategories = normalizeEnabledCategories(setting?.enabledCategories);
   const savedStripStyle = normalizeStripStyle(setting?.stripStyle);
 
+  const normalizedDraftIds = [...new Set(selectedCollectionIds)].sort().join(",");
+  const normalizedSavedIds = [...new Set(savedRingIds)].sort().join(",");
+
   const isDirty = Boolean(
     setting &&
       (selectedId !== savedRingId ||
+        normalizedDraftIds !== normalizedSavedIds ||
         Boolean(builderEnabled) !== savedBuilderEnabled ||
         stripStyle !== savedStripStyle ||
         enabledCategories.natural !== savedCategories.natural ||
@@ -552,10 +628,14 @@ export default function Dashboard() {
 
   const saveSettings = () => {
     setSidekickNotice("");
+    const idsToSave = selectedId && !selectedCollectionIds.includes(selectedId)
+      ? [selectedId, ...selectedCollectionIds]
+      : selectedCollectionIds;
     fetcher.submit(
       {
         intent: "save",
         ringCollectionId: selectedId,
+        ringCollectionIds: JSON.stringify(idsToSave),
         builderEnabled: String(builderEnabled),
         enabledCategories: JSON.stringify(enabledCategories),
         stripStyle,
@@ -566,6 +646,7 @@ export default function Dashboard() {
 
   const discardSettings = () => {
     setSelectedId(savedRingId);
+    setSelectedCollectionIds(savedRingIds);
     setBuilderEnabled(savedBuilderEnabled);
     setEnabledCategories(savedCategories);
     setStripStyle(savedStripStyle);
@@ -697,28 +778,130 @@ export default function Dashboard() {
         <div ref={step2Ref}>
           <s-section heading="Step 2: Ring Collection & Storefront Visibility">
             <s-stack direction="block" gap="base">
-              <s-select
-                label="Ring Collection"
-                name="ringCollectionId"
-                value={selectedId}
-                details="Customers start Build Your Own Ring from products inside this collection."
-                onChange={(e) =>
-                  setSelectedId(e.currentTarget?.value ?? e.target?.value ?? "")
-                }
+              <s-grid
+                gridTemplateColumns="repeat(auto-fit, minmax(280px, 1fr))"
+                gap="base"
               >
-                <s-option value="" selected={!selectedId}>
-                  Select a ring collection…
-                </s-option>
-                {collections.map((col) => (
-                  <s-option
-                    key={col.id}
-                    value={col.id}
-                    selected={selectedId === col.id}
-                  >
-                    {col.title} ({col.productsCount} products)
+                <s-select
+                  label="Primary Ring Collection"
+                  name="ringCollectionId"
+                  value={selectedId}
+                  details='Destination when shoppers click "02 Choose a Setting" on the BYOR strip.'
+                  onChange={(e) => {
+                    const nextId = e.currentTarget?.value ?? e.target?.value ?? "";
+                    setSelectedId(nextId);
+                    if (nextId) {
+                      setSelectedCollectionIds((prev) =>
+                        prev.includes(nextId) ? prev : [nextId, ...prev],
+                      );
+                    }
+                  }}
+                >
+                  <s-option value="" selected={!selectedId}>
+                    Select a primary ring collection…
                   </s-option>
-                ))}
-              </s-select>
+                  {collections.map((col) => (
+                    <s-option
+                      key={col.id}
+                      value={col.id}
+                      selected={selectedId === col.id}
+                    >
+                      {col.title} ({col.productsCount} products)
+                    </s-option>
+                  ))}
+                </s-select>
+
+                {collections.length > 1 && (
+                  <s-select
+                    label="Additional BYOR Strip Collections"
+                    value=""
+                    details="Add extra collections where the BYOR strip should also appear."
+                    onChange={(e) => {
+                      const addId = e.currentTarget?.value ?? e.target?.value ?? "";
+                      if (!addId) return;
+                      if (!selectedId) setSelectedId(addId);
+                      setSelectedCollectionIds((prev) =>
+                        prev.includes(addId) ? prev : [...prev, addId],
+                      );
+                    }}
+                  >
+                    <s-option value="">Add an additional collection…</s-option>
+                    {collections
+                      .filter(
+                        (col) =>
+                          col.id !== selectedId &&
+                          !selectedCollectionIds.includes(col.id),
+                      )
+                      .map((col) => (
+                        <s-option key={col.id} value={col.id}>
+                          {col.title} ({col.productsCount} products)
+                        </s-option>
+                      ))}
+                  </s-select>
+                )}
+              </s-grid>
+
+              {selectedCollectionIds.length > 0 && (
+                <s-box
+                  padding="small"
+                  background="subdued"
+                  borderRadius="base"
+                  borderWidth="small"
+                  borderColor="base"
+                >
+                  <s-stack direction="block" gap="small-100">
+                    <s-stack
+                      direction="inline"
+                      justifyContent="space-between"
+                      alignItems="center"
+                    >
+                      <s-text fontSize="small" fontWeight="semibold" color="subdued">
+                        Active BYOR Strip Collections ({selectedCollectionIds.length})
+                      </s-text>
+                      {selectedCollectionIds.some((id) => id !== selectedId) && (
+                        <s-button
+                          size="slim"
+                          variant="tertiary"
+                          onClick={() =>
+                            setSelectedCollectionIds(selectedId ? [selectedId] : [])
+                          }
+                        >
+                          Clear additional
+                        </s-button>
+                      )}
+                    </s-stack>
+                    <s-stack direction="inline" gap="small-100" alignItems="center">
+                      {collections
+                        .filter(
+                          (col) =>
+                            col.id === selectedId ||
+                            selectedCollectionIds.includes(col.id),
+                        )
+                        .map((col) => {
+                          const isPrimary = col.id === selectedId;
+                          return isPrimary ? (
+                            <s-badge key={col.id} tone="info">
+                              {col.title} · Primary
+                            </s-badge>
+                          ) : (
+                            <s-button
+                              key={col.id}
+                              size="slim"
+                              variant="secondary"
+                              onClick={() =>
+                                setSelectedCollectionIds((prev) =>
+                                  prev.filter((id) => id !== col.id),
+                                )
+                              }
+                            >
+                              {col.title} ×
+                            </s-button>
+                          );
+                        })}
+                    </s-stack>
+                  </s-stack>
+                </s-box>
+              )}
 
               <s-switch
                 label="Enable Build Your Own Ring on storefront"
