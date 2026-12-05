@@ -9,9 +9,12 @@
   var activeController = null;
   var root = null;
   var lastData = null;
+  var loadingMore = false;
+  var loadMoreObserver = null;
   var spinTimer = null;
   var activeDragCleanup = null;
   var facetsByCategory = {};
+  var detailHost = null;
 
   function getCustomization() {
     if (window.WscByor && typeof window.WscByor.getCustomization === "function") {
@@ -61,6 +64,8 @@
     maxDepth: "",
     minLwRatio: "",
     maxLwRatio: "",
+    hasVideo: "",
+    quickShip: "",
     sort: "price_asc",
     page: 1,
     limit: 12,
@@ -92,7 +97,8 @@
   }
 
   function saveCachedListState(next) {
-    writeStorage(LIST_STATE_PREFIX + (next.pageType || cfg.pageType), next);
+    // Infinite scroll always restarts from the first batch, so never persist a deep page.
+    writeStorage(LIST_STATE_PREFIX + (next.pageType || cfg.pageType), Object.assign({}, next, { page: 1 }));
   }
 
   function getWishlistSet() {
@@ -220,6 +226,21 @@
   root = ensureMountRoot();
   if (!root) return;
 
+  // Hide the Shopify page's own title (e.g. "Natural Diamonds"): the builder renders its own heading.
+  function hideThemePageHeading() {
+    var scope = document.querySelector("main") || document.getElementById("MainContent") || document.body;
+    var heads = scope.querySelectorAll("h1, .main-page-title, .page-title");
+    for (var i = 0; i < heads.length; i += 1) {
+      var el = heads[i];
+      if (root.contains(el)) continue;
+      if (el.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        el.classList.add("wsc-theme-heading-hidden");
+        return;
+      }
+    }
+  }
+  hideThemePageHeading();
+
   if (window.WscByor && typeof window.WscByor.applyThemeTokens === "function") {
     window.WscByor.applyThemeTokens(root, cu);
     window.WscByor.applyThemeTokens(document.documentElement, cu);
@@ -304,10 +325,15 @@
     return st && st.diamond ? String(st.diamond.id || "") : "";
   }
 
+  // Placeholder for stones without a photo: the same shape icon used in the shape filter.
+  function shapePlaceholderSvg(shape, svgClass) {
+    return Filters.getShapeSvg(shape || "Round", 0, "wsc-diamond-svg " + (svgClass || "wsc-diamond-svg--card"));
+  }
+
   function renderStoneVisual(diamond, imgClass, svgClass) {
     var svg =
       '<div class="wsc-card-svg">' +
-      Filters.getFacetedDiamondSvg(diamond.shape, svgClass || "wsc-diamond-svg--card") +
+      shapePlaceholderSvg(diamond.shape, svgClass) +
       "</div>";
     if (!diamond.image) return svg;
     return (
@@ -332,7 +358,7 @@
         var cls = img.getAttribute("data-wsc-fallback-cls") || "wsc-diamond-svg--card";
         var wrap = document.createElement("div");
         wrap.className = "wsc-card-svg";
-        wrap.innerHTML = Filters.getFacetedDiamondSvg(shape, cls);
+        wrap.innerHTML = shapePlaceholderSvg(shape, cls);
         if (img.parentNode) img.parentNode.replaceChild(wrap, img);
       });
     });
@@ -361,7 +387,9 @@
   var ICON_CHECK =
     '<svg class="wsc-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   var ICON_COMPARE =
-    '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/></svg>';
+    '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 4.5V20 M8.5 20H15.5 M4.5 7H19.5 M4.5 7V10 M19.5 7V10 M3 10H6L8 12.5L4.5 17L1 12.5Z M18 10H21L23 12.5L19.5 17L16 12.5Z"/></svg>';
+  var ICON_PLUS =
+    '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
   function iconHeart(filled) {
     return (
@@ -824,8 +852,11 @@
     );
   }
 
-  function renderDetailView(diamond, isHydrating) {
+  function renderDetailView(diamond, isHydrating, targetEl) {
     stop360Loop();
+    var host = targetEl || detailHost || root;
+    detailHost = host;
+    var inPopup = host !== root;
     var selectedId = getSelectedDiamondId();
     var isSelected = Boolean(selectedId && String(diamond.id) === selectedId);
     var backInfo = resolveBackUrl();
@@ -881,18 +912,31 @@
         " Report</button>"
     );
 
-    root.innerHTML =
+    var fullPageUrl = inPopup ? detailUrlFor(diamond.id, cfg.pageType) : "";
+    var topbarHtml = inPopup
+      ? '<div class="wsc-pdp-topbar wsc-pdp-topbar--popup">' +
+        '<strong class="wsc-quickview-heading">Diamond Details</strong>' +
+        '<div class="wsc-pdp-top-actions">' +
+        (isHydrating ? '<span class="wsc-filter-subtitle">Refreshing live details…</span>' : "") +
+        (fullPageUrl
+          ? '<a class="wsc-detail-back" href="' + esc(fullPageUrl) + '">View Full Page &rarr;</a>'
+          : "") +
+        '<button type="button" class="wsc-popup-close" data-wsc-quick-close="1" aria-label="Close">&times;</button>' +
+        "</div></div>"
+      : '<div class="wsc-pdp-topbar">' +
+        '<div class="wsc-pdp-breadcrumb">' +
+        '<a href="/">Home</a><span>/</span>' +
+        '<a href="' + esc(backInfo.url) + '">' + esc(backMeta.title) + "</a><span>/</span>" +
+        '<strong>' + esc(diamond.title || "Diamond Details") + "</strong>" +
+        "</div>" +
+        '<div class="wsc-pdp-top-actions">' +
+        (isHydrating ? '<span class="wsc-filter-subtitle">Refreshing live details…</span>' : "") +
+        '<a class="wsc-detail-back" href="' + esc(backInfo.url) + '">&larr; Back to All Diamonds</a>' +
+        "</div></div>";
+
+    host.innerHTML =
       '<div class="wsc-pdp-wrap">' +
-      '<div class="wsc-pdp-topbar">' +
-      '<div class="wsc-pdp-breadcrumb">' +
-      '<a href="/">Home</a><span>/</span>' +
-      '<a href="' + esc(backInfo.url) + '">' + esc(backMeta.title) + "</a><span>/</span>" +
-      '<strong>' + esc(diamond.title || "Diamond Details") + "</strong>" +
-      "</div>" +
-      '<div class="wsc-pdp-top-actions">' +
-      (isHydrating ? '<span class="wsc-filter-subtitle">Refreshing live details…</span>' : "") +
-      '<a class="wsc-detail-back" href="' + esc(backInfo.url) + '">&larr; Back to All Diamonds</a>' +
-      "</div></div>" +
+      topbarHtml +
       '<div class="wsc-pdp-hero">' +
       '<div class="wsc-pdp-media-col">' +
       renderDetailStageHtml(diamond) +
@@ -991,19 +1035,19 @@
         .join("") +
       "</div></section></div>";
 
-    wireImageFallbacks(root);
+    wireImageFallbacks(host);
     if (activeTab === "360" && (!diamond.video || uiState.useInteractive360Fallback)) {
       wire360Stage(diamond);
     }
 
-    root.querySelectorAll("[data-wsc-pdp-tab]").forEach(function (tabBtn) {
+    host.querySelectorAll("[data-wsc-pdp-tab]").forEach(function (tabBtn) {
       tabBtn.addEventListener("click", function () {
         uiState.pdpTab = tabBtn.getAttribute("data-wsc-pdp-tab");
         renderDetailView(diamond, false);
       });
     });
 
-    root.querySelectorAll("[data-wsc-360-mode]").forEach(function (modeBtn) {
+    host.querySelectorAll("[data-wsc-360-mode]").forEach(function (modeBtn) {
       modeBtn.addEventListener("click", function () {
         uiState.useInteractive360Fallback =
           modeBtn.getAttribute("data-wsc-360-mode") === "interactive";
@@ -1070,6 +1114,69 @@
     }
   }
 
+  function closeDiamondQuickView() {
+    var el = document.getElementById("wsc-quickview");
+    if (!el) return;
+    stop360Loop();
+    detailHost = null;
+    el.remove();
+    document.documentElement.classList.remove("wsc-quickview-open");
+    document.removeEventListener("keydown", onQuickViewKeydown);
+    if (lastData) renderListingPanel(lastData);
+  }
+
+  function onQuickViewKeydown(e) {
+    if (e.key === "Escape") closeDiamondQuickView();
+  }
+
+  function openDiamondQuickView(diamond) {
+    if (!diamond || !diamond.id) return;
+    closeDiamondQuickView();
+    if (window.WscByor && typeof window.WscByor.savePreviewDiamond === "function") {
+      window.WscByor.savePreviewDiamond(diamond);
+    }
+
+    var backdrop = document.createElement("div");
+    backdrop.id = "wsc-quickview";
+    backdrop.className = "wsc-popup-backdrop wsc-quickview-backdrop";
+    if (window.WscByor && window.WscByor.applyThemeTokens) {
+      window.WscByor.applyThemeTokens(backdrop, cu);
+    }
+    backdrop.innerHTML =
+      '<div class="wsc-popup wsc-quickview" role="dialog" aria-modal="true" aria-label="Diamond Details">' +
+      '<div class="wsc-quickview-body"></div></div>';
+    var body = backdrop.querySelector(".wsc-quickview-body");
+
+    backdrop.addEventListener("click", function (e) {
+      if (e.target === backdrop || e.target.closest("[data-wsc-quick-close]")) {
+        closeDiamondQuickView();
+      }
+    });
+    document.addEventListener("keydown", onQuickViewKeydown);
+    document.documentElement.classList.add("wsc-quickview-open");
+    document.body.appendChild(backdrop);
+
+    uiState.rotationAngle = 0;
+    renderDetailView(diamond, true, body);
+
+    var apiBase = (cfg.appUrl || "").replace(/\/+$/, "");
+    var requestedId = String(diamond.id);
+    fetch(apiBase + "/api/diamonds?id=" + encodeURIComponent(requestedId))
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (data) {
+        if (detailHost !== body || !document.body.contains(body)) return;
+        var full = data && data.diamond ? data.diamond : diamond;
+        renderDetailView(full, false, body);
+      })
+      .catch(function () {
+        if (detailHost === body && document.body.contains(body)) {
+          renderDetailView(diamond, false, body);
+        }
+      });
+  }
+
   function loadDetailPage() {
     var pid = new URLSearchParams(window.location.search).get("pid");
     if (!pid) {
@@ -1123,7 +1230,6 @@
     var selectedId = getSelectedDiamondId();
     var wishlist = getWishlistSet();
     var showCompare = cu.showCompareOnCards === true;
-    var allow3D = cu.enable3DViewer !== false;
 
     return (
       '<div class="wsc-grid wsc-grid--' +
@@ -1135,7 +1241,13 @@
           var isSelected = Boolean(selectedId && sid === selectedId);
           var isWish = wishlist.has(sid);
           var isComp = showCompare && isInCompare(sid);
-          var specLine = [d.gemType, d.intensity, d.color || d.colore, d.clarity, d.cut].filter(Boolean).join(" | ");
+          var specParts = [d.gemType, d.intensity, d.color || d.colore, d.clarity, d.cut].filter(Boolean);
+          if (!specParts.length && (d.shape || d.category)) specParts = [d.shape || d.category];
+          var specHtml = specParts
+            .map(function (part) {
+              return "<span>" + esc(part) + "</span>";
+            })
+            .join('<span class="wsc-lcard-spec-sep" aria-hidden="true">|</span>');
           var certText = (d.certificate || "Lab") + " Certified";
 
           return (
@@ -1145,11 +1257,6 @@
             esc(d.id) +
             '">' +
             '<div class="wsc-lcard-media">' +
-            (allow3D
-              ? '<button type="button" class="wsc-lcard-360" title="Open 360° View" data-wsc-open-360="' +
-                esc(d.id) +
-                '">360°</button>'
-              : "") +
             '<div class="wsc-lcard-icons">' +
             '<button type="button" class="wsc-icon-circle' +
             (isWish ? " is-wish" : "") +
@@ -1158,26 +1265,33 @@
             '" aria-label="Wishlist">' +
             iconHeart(isWish) +
             "</button>" +
+            "</div>" +
+            '<div class="wsc-lcard-visual">' +
+            renderStoneVisual(d, "wsc-lcard-img", "wsc-diamond-svg--card") +
+            "</div>" +
+            '<button type="button" class="wsc-icon-circle wsc-lcard-quick" data-wsc-quick="' +
+            esc(d.id) +
+            '" title="Quick view" aria-label="Quick view diamond details">' +
+            ICON_PLUS +
+            "</button></div>" +
+            '<div class="wsc-lcard-body">' +
+            '<div class="wsc-lcard-title-row">' +
+            '<h3 class="wsc-lcard-title">' +
+            esc(d.title || "Diamond") +
+            "</h3>" +
             (showCompare
-              ? '<button type="button" class="wsc-icon-circle' +
+              ? '<button type="button" class="wsc-icon-circle wsc-lcard-compare' +
                 (isComp ? " is-comp" : "") +
                 '" data-wsc-compare="' +
                 esc(d.id) +
-                '" aria-label="Compare">' +
+                '" title="Compare" aria-label="Compare">' +
                 ICON_COMPARE +
                 "</button>"
               : "") +
             "</div>" +
-            '<div class="wsc-lcard-visual">' +
-            renderStoneVisual(d, "wsc-lcard-img", "wsc-diamond-svg--card") +
-            "</div></div>" +
-            '<div class="wsc-lcard-body">' +
-            '<h3 class="wsc-lcard-title">' +
-            esc(d.title || "Diamond") +
-            "</h3>" +
-            (specLine
-              ? '<div class="wsc-lcard-specs">' + esc(specLine) + "</div>"
-              : '<div class="wsc-lcard-specs">' + esc(d.shape || d.category || "") + "</div>") +
+            '<div class="wsc-lcard-specs">' +
+            specHtml +
+            "</div>" +
             '<div class="wsc-lcard-price-row">' +
             '<strong class="wsc-lcard-price">' +
             esc(formatMoney(d.price)) +
@@ -1298,14 +1412,7 @@
     document.querySelectorAll(".wsc-apply-btn").forEach(function (applyBtn) {
       applyBtn.innerHTML = "Apply Filters (" + Number(total).toLocaleString() + ") &rsaquo;";
     });
-    document.querySelectorAll(".wsc-up-match-count").forEach(function (cntEl) {
-      cntEl.textContent = Number(total).toLocaleString() + " stones match your filters";
-    });
-    document.querySelectorAll(".wsc-view-diamonds-btn").forEach(function (viewBtn) {
-      viewBtn.classList.toggle("wsc-hidden-control", Number(total) === 0);
-    });
 
-    var totalPages = Math.max(1, Math.ceil(total / state.limit));
     var catMeta = Filters.CATEGORY_CONFIGS[cfg.pageType] || Filters.CATEGORY_CONFIGS.natural;
     var showCompare = cu.showCompareOnCards === true;
     var cmpCount = getCompareList().length;
@@ -1318,24 +1425,27 @@
         '<div class="wsc-toolbar-controls">' +
         (hasResults
           ? '<div class="wsc-sort-box">' +
-            '<label for="wsc-sort-select" class="wsc-sort-label">Sort by</label>' +
+            '<label for="wsc-sort-select" class="wsc-sort-label">Sort by:</label>' +
+            '<div class="wsc-sort-wrap">' +
             '<select id="wsc-sort-select" class="wsc-sort-select">' +
             '<option value="price_asc"' + (state.sort === "price_asc" ? " selected" : "") + ">Price: Low to High</option>" +
             '<option value="price_desc"' + (state.sort === "price_desc" ? " selected" : "") + ">Price: High to Low</option>" +
             '<option value="carat_desc"' + (state.sort === "carat_desc" ? " selected" : "") + ">Carat: High to Low</option>" +
             '<option value="carat_asc"' + (state.sort === "carat_asc" ? " selected" : "") + ">Carat: Low to High</option>" +
             '<option value="newest"' + (state.sort === "newest" ? " selected" : "") + ">Newest</option>" +
-            "</select></div>" +
+            "</select>" +
+            '<svg class="wsc-sort-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>' +
+            "</div></div>" +
             '<div class="wsc-view-tabs" role="tablist" aria-label="View Mode">' +
             '<button type="button" role="tab" class="wsc-view-tab' +
             (state.viewMode === "grid" ? " wsc-view-tab--active" : "") +
             '" data-wsc-view="grid" aria-label="Grid View">' +
-            '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>' +
+            '<svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>' +
             "</button>" +
             '<button type="button" role="tab" class="wsc-view-tab' +
             (state.viewMode === "list" ? " wsc-view-tab--active" : "") +
             '" data-wsc-view="list" aria-label="List View">' +
-            '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>' +
+            '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M3 6h18M3 12h18M3 18h18"/></svg>' +
             "</button></div>"
           : "") +
         (showCompareBtn
@@ -1354,11 +1464,8 @@
       '<h1 class="wsc-toolbar-title">' +
       esc(total.toLocaleString()) +
       " " +
-      esc(catMeta.title) +
-      "</h1>" +
-      '<p class="wsc-toolbar-sub">' +
-      esc(catMeta.subtitle) +
-      "</p></div>" +
+      esc(String(catMeta.title || "").trim().split(/\s+/).pop()) +
+      "</h1></div>" +
       controlsHtml +
       "</div>";
 
@@ -1370,27 +1477,28 @@
           ? renderListTable(diamonds)
           : renderGridCards(diamonds);
 
-    var pagerHtml =
-      totalPages > 1
-        ? '<div class="wsc-pagination">' +
-          '<button type="button" class="wsc-page-btn" data-wsc-page="' +
-          (state.page - 1) +
-          '"' +
-          (state.page <= 1 ? " disabled" : "") +
-          ">&larr; Previous</button>" +
-          '<span class="wsc-pagination-info">Page ' +
-          state.page +
-          " of " +
-          totalPages +
-          "</span>" +
-          '<button type="button" class="wsc-page-btn" data-wsc-page="' +
-          (state.page + 1) +
-          '"' +
-          (state.page >= totalPages ? " disabled" : "") +
-          ">Next &rarr;</button></div>"
-        : "";
+    var hasMore = hasResults && diamonds.length < total;
+    var loadMoreHtml = hasResults
+      ? '<div class="wsc-load-more' +
+        (loadingMore ? " is-loading" : "") +
+        '" data-wsc-load-more-zone="1">' +
+        '<p class="wsc-load-more-count">Showing ' +
+        Number(diamonds.length).toLocaleString() +
+        " of " +
+        Number(total).toLocaleString() +
+        "</p>" +
+        (hasMore
+          ? '<div class="wsc-load-more-spinner" aria-hidden="true"></div>' +
+            '<button type="button" class="wsc-load-more-btn" data-wsc-load-more="1"' +
+            (loadingMore ? " disabled" : "") +
+            ">" +
+            (loadingMore ? "Loading more…" : "Load More") +
+            "</button>"
+          : "") +
+        "</div>"
+      : "";
 
-    viewEl.innerHTML = toolbarHtml + bodyHtml + pagerHtml;
+    viewEl.innerHTML = toolbarHtml + bodyHtml + loadMoreHtml;
     wireImageFallbacks(viewEl);
 
     var sortEl = document.getElementById("wsc-sort-select");
@@ -1451,9 +1559,17 @@
       });
     });
 
+    viewEl.querySelectorAll("[data-wsc-quick]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var stone = byId.get(String(btn.getAttribute("data-wsc-quick")));
+        if (stone) openDiamondQuickView(stone);
+      });
+    });
+
     viewEl.querySelectorAll("[data-wsc-open], [data-wsc-open-btn], [data-wsc-open-360]").forEach(function (el) {
       el.addEventListener("click", function (e) {
-        if (e.target.closest("button[data-wsc-wish], button[data-wsc-compare], button[data-wsc-choose]")) {
+        if (e.target.closest("button[data-wsc-wish], button[data-wsc-compare], button[data-wsc-choose], button[data-wsc-quick]")) {
           return;
         }
         e.stopPropagation();
@@ -1474,17 +1590,32 @@
       });
     }
 
-    viewEl.querySelectorAll("[data-wsc-page]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var p = Number(btn.getAttribute("data-wsc-page"));
-        if (p >= 1 && p <= totalPages) {
-          state.page = p;
-          saveCachedListState(state);
-          fetchDiamonds();
-          root.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-      });
-    });
+    if (loadMoreObserver) {
+      loadMoreObserver.disconnect();
+      loadMoreObserver = null;
+    }
+    var loadMoreBtn = viewEl.querySelector("[data-wsc-load-more]");
+    if (loadMoreBtn) {
+      loadMoreBtn.addEventListener("click", loadMoreDiamonds);
+      var zone = viewEl.querySelector("[data-wsc-load-more-zone]");
+      if (zone && "IntersectionObserver" in window) {
+        loadMoreObserver = new IntersectionObserver(
+          function (entries) {
+            if (entries.some(function (en) { return en.isIntersecting; })) loadMoreDiamonds();
+          },
+          { rootMargin: "0px 0px 600px 0px" }
+        );
+        loadMoreObserver.observe(zone);
+      }
+    }
+  }
+
+  function loadMoreDiamonds() {
+    if (loadingMore || !lastData) return;
+    var loaded = (lastData.diamonds || []).length;
+    var total = Number(lastData.totalCount || 0);
+    if (!loaded || loaded >= total) return;
+    fetchDiamonds({ append: true });
   }
 
   function renderLoadingSkeleton() {
@@ -1526,18 +1657,34 @@
     }
   }
 
-  function fetchDiamonds() {
-    renderLoadingSkeleton();
+  function fetchDiamonds(opts) {
+    var append = Boolean(opts && opts.append && lastData);
+    var reqPage = append ? state.page + 1 : 1;
 
     if (activeController) activeController.abort();
     activeController = new AbortController();
 
+    if (append) {
+      loadingMore = true;
+      var zoneEl = document.querySelector("[data-wsc-load-more-zone]");
+      if (zoneEl) zoneEl.classList.add("is-loading");
+      var btnEl = document.querySelector("[data-wsc-load-more]");
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "Loading more…";
+      }
+    } else {
+      loadingMore = false;
+      state.page = 1;
+      renderLoadingSkeleton();
+    }
+
     var reqPageType = state.pageType;
-    var needsFacets = !facetsByCategory[reqPageType];
+    var needsFacets = !append && !facetsByCategory[reqPageType];
     var params = new URLSearchParams();
     if (cfg.shop) params.set("shop", cfg.shop);
     params.set("type", reqPageType);
-    params.set("page", String(state.page));
+    params.set("page", String(reqPage));
     params.set("limit", String(state.limit));
     params.set("sort", state.sort);
     if (needsFacets) params.set("includeFacets", "1");
@@ -1563,7 +1710,7 @@
       "maxDepth",
       "minLwRatio",
       "maxLwRatio",
-    ].forEach(function (k) {
+    ].concat((Filters.TOGGLE_FILTERS || []).map(function (t) { return t.key; })).forEach(function (k) {
       if (state[k]) params.set(k, String(state[k]));
     });
 
@@ -1574,6 +1721,29 @@
       })
       .then(function (data) {
         if (reqPageType !== state.pageType) return;
+
+        if (append) {
+          loadingMore = false;
+          var prev = (lastData && lastData.diamonds) || [];
+          var seen = new Set(
+            prev.map(function (d) {
+              return String(d.id);
+            })
+          );
+          var fresh = ((data && data.diamonds) || []).filter(function (d) {
+            return !seen.has(String(d.id));
+          });
+          state.page = reqPage;
+          var merged = Object.assign({}, lastData, {
+            diamonds: prev.concat(fresh),
+            totalCount: data && data.totalCount != null ? data.totalCount : lastData.totalCount,
+            page: reqPage,
+          });
+          // Nothing new came back: stop asking so the observer can't loop.
+          if (!fresh.length) merged.totalCount = merged.diamonds.length;
+          renderListingPanel(merged);
+          return;
+        }
 
         if (data && data.storefrontMeta) {
           if (data.storefrontMeta.enabledCategories) {
@@ -1627,6 +1797,21 @@
       })
       .catch(function (err) {
         if (err && err.name === "AbortError") return;
+        if (append) {
+          loadingMore = false;
+          if (loadMoreObserver) {
+            loadMoreObserver.disconnect();
+            loadMoreObserver = null;
+          }
+          var zoneErr = document.querySelector("[data-wsc-load-more-zone]");
+          if (zoneErr) zoneErr.classList.remove("is-loading");
+          var btnErr = document.querySelector("[data-wsc-load-more]");
+          if (btnErr) {
+            btnErr.disabled = false;
+            btnErr.textContent = "Couldn't load more — Try Again";
+          }
+          return;
+        }
         var viewEl = document.getElementById("wsc-view-panel");
         if (viewEl) {
           viewEl.innerHTML = '<div class="wsc-empty">Unable to load stones right now.</div>';

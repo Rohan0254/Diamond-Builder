@@ -292,6 +292,7 @@ export async function queryDiamonds({
   minLwRatio = 0,
   maxLwRatio = 0,
   quickShip = false,
+  hasVideo = false,
   sort = "",
   page = 1,
   pageSize = 12,
@@ -377,6 +378,10 @@ export async function queryDiamonds({
     where.maxDeliveryDays = { lte: filterCfg.maxDeliveryDays ? Math.min(4, filterCfg.maxDeliveryDays) : 4 };
   } else if (filterCfg.maxDeliveryDays) {
     where.maxDeliveryDays = { lte: filterCfg.maxDeliveryDays };
+  }
+  if (hasVideo === true || hasVideo === "true" || hasVideo === "1") {
+    // Only stones with a usable 360° video URL.
+    where.AND = [...(where.AND || []), { video: { not: null } }, { NOT: { video: "" } }];
   }
 
   const colorFilter = buildColorFilter(color);

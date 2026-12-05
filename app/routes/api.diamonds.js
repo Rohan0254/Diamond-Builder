@@ -92,6 +92,7 @@ export async function loader({ request }) {
       intensity: (params.get("intensity") || "").trim(),
       treatment: (params.get("treatment") || "").trim(),
       quickShip: params.get("quickShip") === "true" || params.get("quickShip") === "1",
+      hasVideo: params.get("hasVideo") === "true" || params.get("hasVideo") === "1",
       minPrice: Number(params.get("minPrice")) || 0,
       maxPrice: Number(params.get("maxPrice")) || 0,
       minCarat: Number(params.get("minCarat")) || 0,
