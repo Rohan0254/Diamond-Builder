@@ -23,6 +23,8 @@ import {
   getThemeContrastColors,
   normalizeCustomization,
   normalizeFilterLayout,
+  normalizePageWidth,
+  PAGE_WIDTH_OPTIONS,
   normalizeHexColor,
   normalizeRadiusPx,
 } from "../lib/storefront-customization.js";
@@ -319,6 +321,9 @@ export default function Customize() {
       if (input.radiusPx !== undefined) patch.radiusPx = normalizeRadiusPx(input.radiusPx);
       if (input.filterLayout !== undefined) {
         patch.filterLayout = normalizeFilterLayout(input.filterLayout);
+      }
+      if (input.pageWidth !== undefined) {
+        patch.pageWidth = normalizePageWidth(input.pageWidth);
       }
       for (const boolKey of [
         "stickyBar",
@@ -627,6 +632,25 @@ export default function Customize() {
                       <s-text color="subdued" fontSize="small">
                         Mobile storefronts automatically collapse filters into the unified Filter Box.
                       </s-text>
+
+                      <s-divider />
+
+                      <s-select
+                        label="Page Width"
+                        value={draft.pageWidth || "1280"}
+                        onChange={(e) =>
+                          updateField(
+                            "pageWidth",
+                            normalizePageWidth(e.currentTarget?.value ?? e.target?.value),
+                          )
+                        }
+                      >
+                        {PAGE_WIDTH_OPTIONS.map((opt) => (
+                          <s-option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </s-option>
+                        ))}
+                      </s-select>
 
                       <s-divider />
 

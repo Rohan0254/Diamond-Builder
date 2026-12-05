@@ -100,6 +100,12 @@
       "--wsc-btn-radius",
       String(Math.min(cu.radiusPx, 12)) + "px",
     );
+    var pwRaw = String(cu.pageWidth || "1280").trim().toLowerCase();
+    var pwCss = pwRaw === "full" || pwRaw === "100%" ? "100%" : (pwRaw.replace(/px$/i, "") || "1280") + "px";
+    targetEl.style.setProperty("--wsc-page-width", pwCss);
+    if (document.documentElement && document.documentElement.style) {
+      document.documentElement.style.setProperty("--wsc-page-width", pwCss);
+    }
   }
 
   function bootstrapConfig(c) {

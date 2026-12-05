@@ -39,6 +39,7 @@
         "stickyBar": { "type": "boolean" },
         "showLiveTotal": { "type": "boolean" },
         "filterLayout": { "type": "string", "enum": ["upper", "side"] },
+        "pageWidth": { "type": "string", "enum": ["1140", "1280", "1440", "full"] },
         "showCompareOnCards": { "type": "boolean" },
         "enable3DViewer": { "type": "boolean" },
         "enableEngraving": { "type": "boolean" },

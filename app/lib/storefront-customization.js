@@ -86,6 +86,13 @@ export const PAGE_FEATURE_OPTIONS = Object.freeze([
   },
 ]);
 
+export const PAGE_WIDTH_OPTIONS = Object.freeze([
+  { id: "1140", label: "Compact (1140px)", cssValue: "1140px" },
+  { id: "1280", label: "Standard (1280px)", cssValue: "1280px" },
+  { id: "1440", label: "Wide (1440px)", cssValue: "1440px" },
+  { id: "full", label: "Full Width (100%)", cssValue: "100%" },
+]);
+
 export const DEFAULT_CUSTOMIZATION = Object.freeze({
   primaryColor: "#1A1A1A",
   secondaryColor: "#F5F5F5",
@@ -95,6 +102,7 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   stickyBar: false,
   showLiveTotal: true,
   filterLayout: "upper",
+  pageWidth: "1280",
   showCompareOnCards: false,
   enable3DViewer: true,
   enableEngraving: false,
@@ -187,6 +195,22 @@ export function normalizeFilterLayout(value) {
   return DEFAULT_CUSTOMIZATION.filterLayout;
 }
 
+/** Normalizes storefront container page width (`"1140"`, `"1280"`, `"1440"`, or `"full"`). */
+export function normalizePageWidth(value) {
+  const clean = String(value ?? "").trim().toLowerCase().replace(/px$/i, "");
+  if (clean === "1140" || clean === "compact" || clean === "narrow") return "1140";
+  if (clean === "1280" || clean === "standard" || clean === "default") return "1280";
+  if (clean === "1440" || clean === "wide") return "1440";
+  if (clean === "full" || clean === "100%" || clean === "fullwidth") return "full";
+  return DEFAULT_CUSTOMIZATION.pageWidth;
+}
+
+/** Resolves a normalized pageWidth key to its CSS max-width value. */
+export function resolvePageWidthCss(value) {
+  const key = normalizePageWidth(value);
+  return PAGE_WIDTH_OPTIONS.find((opt) => opt.id === key)?.cssValue || "1280px";
+}
+
 /** Normalizes the full Storefront Customization payload against safe defaults. */
 export function normalizeCustomization(raw, fallbackStripStyle = "1") {
   const src = raw && typeof raw === "object" ? raw : {};
@@ -214,6 +238,7 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
         ? src.showLiveTotal
         : DEFAULT_CUSTOMIZATION.showLiveTotal,
     filterLayout: normalizeFilterLayout(src.filterLayout),
+    pageWidth: normalizePageWidth(src.pageWidth),
     showCompareOnCards:
       typeof src.showCompareOnCards === "boolean"
         ? src.showCompareOnCards

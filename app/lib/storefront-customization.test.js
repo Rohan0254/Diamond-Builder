@@ -17,6 +17,8 @@ import {
   getThemeContrastColors,
   normalizeCustomization,
   normalizeFilterLayout,
+  normalizePageWidth,
+  resolvePageWidthCss,
   normalizeHexColor,
   normalizeRadiusPx,
 } from "./storefront-customization.js";
@@ -71,6 +73,18 @@ test("normalizeFilterLayout validates upper vs side modes", () => {
   assert.equal(normalizeFilterLayout("SIDEBAR"), "side");
   assert.equal(normalizeFilterLayout("upper"), "upper");
   assert.equal(normalizeFilterLayout("other"), DEFAULT_CUSTOMIZATION.filterLayout);
+});
+
+test("normalizePageWidth & resolvePageWidthCss validate presets and CSS values", () => {
+  assert.equal(normalizePageWidth("1140px"), "1140");
+  assert.equal(normalizePageWidth("compact"), "1140");
+  assert.equal(normalizePageWidth("wide"), "1440");
+  assert.equal(normalizePageWidth("100%"), "full");
+  assert.equal(normalizePageWidth("unknown"), DEFAULT_CUSTOMIZATION.pageWidth);
+  assert.equal(resolvePageWidthCss("1140"), "1140px");
+  assert.equal(resolvePageWidthCss("1280"), "1280px");
+  assert.equal(resolvePageWidthCss("1440"), "1440px");
+  assert.equal(resolvePageWidthCss("full"), "100%");
 });
 
 test("normalizeCustomization preserves fallback stripStyle, accentColor, and auto text contrast", () => {
