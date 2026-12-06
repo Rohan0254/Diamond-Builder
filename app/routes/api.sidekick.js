@@ -166,6 +166,10 @@ export async function loader({ request }) {
             badge: s.badge,
           })),
         },
+        stoneCenter: {
+          pricingConfig: setting.pricingConfig,
+          vendorMode: setting.vendorConfig?.mode || "all",
+        },
         customization: setting.customization,
         inventoryCounts: counts,
         liveStorefrontPages: buildLivePages(setting, baseUrl),

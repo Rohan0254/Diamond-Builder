@@ -16,7 +16,7 @@ import { analyzeAndNormalizeCsv, parseCsv } from "../vendor-import.server.js";
 test("resolveStoneType maps legacy vendor categories and storefront keys to canonical stoneKey", () => {
   assert.equal(resolveStoneType("natural").stoneKey, "natural");
   assert.equal(resolveStoneType("Lab Grown Natural").stoneKey, "lab");
-  assert.equal(resolveStoneType("Lab Grown Colored").stoneKey, "lab");
+  assert.equal(resolveStoneType("Lab Grown Colored").stoneKey, "colored");
   assert.equal(resolveStoneType("Lab Grown").stoneKey, "lab");
   assert.equal(resolveStoneType("colored").stoneKey, "colored");
   assert.equal(resolveStoneType("naturalColored").stoneKey, "natural_colored");

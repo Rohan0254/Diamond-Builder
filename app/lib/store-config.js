@@ -13,11 +13,82 @@ export const ROUND_OFF_MODES = Object.freeze([
   { value: "nearest_1", label: "Nearest $1" },
   { value: "nearest_5", label: "Nearest $5" },
   { value: "nearest_10", label: "Nearest $10" },
+  { value: "nearest_50", label: "Nearest $50" },
+  { value: "nearest_100", label: "Nearest $100" },
   { value: "dot99", label: "Psychological (.99)" },
+  { value: "ceil", label: "Ceiling (Whole $)" },
+]);
+
+export const FORMULA_MODES = Object.freeze([
+  { value: "cost_markup", label: "Cost Markup (%)" },
+  { value: "gross_margin", label: "Target Gross Margin (%)" },
+  { value: "flat", label: "Flat Dollar (+$)" },
+]);
+
+export const BRACKET_MODES = Object.freeze([
+  { value: "price", label: "Price ($)" },
+  { value: "carat", label: "Carat Weight (ct)" },
+  { value: "ppc", label: "Price Per Carat ($/ct)" },
+]);
+
+export const COMPARE_AT_MODES = Object.freeze([
+  { value: "none", label: "No Strikethrough" },
+  { value: "percentage", label: "Percentage (+%)" },
+  { value: "flat", label: "Flat Amount (+$)" },
+]);
+
+export const MARKUP_PRESETS = Object.freeze([
+  {
+    id: "competitive",
+    label: "Competitive Ecommerce",
+    formulaMode: "cost_markup",
+    marginPercent: 18,
+    roundoff: "nearest_5",
+    minProfitFloor: 25,
+    compareAtMode: "percentage",
+    compareAtValue: 15,
+    bracketMode: "price",
+    brackets: [
+      { from: 0, to: 500, marginPercent: 28 },
+      { from: 500.01, to: 2000, marginPercent: 20 },
+      { from: 2000.01, to: null, marginPercent: 14 },
+    ],
+  },
+  {
+    id: "luxury",
+    label: "Luxury High-Margin",
+    formulaMode: "gross_margin",
+    marginPercent: 32,
+    roundoff: "nearest_50",
+    minProfitFloor: 100,
+    compareAtMode: "percentage",
+    compareAtValue: 20,
+    bracketMode: "price",
+    brackets: [
+      { from: 0, to: 1000, marginPercent: 40 },
+      { from: 1000.01, to: 5000, marginPercent: 32 },
+      { from: 5000.01, to: null, marginPercent: 25 },
+    ],
+  },
+  {
+    id: "cost_plus",
+    label: "Cost-Plus Flat",
+    formulaMode: "cost_markup",
+    marginPercent: 10,
+    roundoff: "nearest_1",
+    minProfitFloor: 0,
+    compareAtMode: "none",
+    compareAtValue: 0,
+    bracketMode: "price",
+    brackets: [],
+  },
 ]);
 
 const VALID_SORT_SET = new Set(ALLOWED_STORE_SORTS.map((s) => s.value));
 const VALID_ROUNDOFF_SET = new Set(ROUND_OFF_MODES.map((r) => r.value));
+const VALID_FORMULA_SET = new Set(FORMULA_MODES.map((f) => f.value));
+const VALID_BRACKET_SET = new Set(BRACKET_MODES.map((b) => b.value));
+const VALID_COMPARE_SET = new Set(COMPARE_AT_MODES.map((c) => c.value));
 
 function canonicalFilterKey(rawKey) {
   const k = String(rawKey || "").trim();
@@ -220,14 +291,116 @@ export function getVisibleStoreFilterChips(filterConfig, stoneTypes = DEFAULT_ST
   };
 }
 
+function clampMargin(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(500, Math.max(0, Math.round(num * 100) / 100));
+}
+
+function normalizeBrackets(rawBrackets) {
+  if (!Array.isArray(rawBrackets)) return [];
+  const clean = [];
+  for (const b of rawBrackets) {
+    if (!b || typeof b !== "object") continue;
+    const from = Math.max(0, Number(b.from) || 0);
+    const toRaw = b.to === "" || b.to == null ? null : Number(b.to);
+    const to = toRaw != null && Number.isFinite(toRaw) && toRaw >= from ? toRaw : null;
+    const marginPercent = clampMargin(b.marginPercent);
+    if (marginPercent === null) continue;
+    clean.push({ from, to, marginPercent });
+  }
+  return clean.sort((a, b) => a.from - b.from).slice(0, 12);
+}
+
+function normalizePricingRuleMap(rawMap) {
+  const out = {};
+  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return out;
+  for (const [rawKey, rule] of Object.entries(rawMap)) {
+    const key = String(rawKey || "").trim();
+    if (!key || !rule || typeof rule !== "object") continue;
+    const catMargin =
+      rule.marginPercent === "" || rule.marginPercent == null
+        ? null
+        : clampMargin(rule.marginPercent);
+    const catRound = VALID_ROUNDOFF_SET.has(rule.roundoff) ? rule.roundoff : "inherit";
+    const formulaMode = VALID_FORMULA_SET.has(rule.formulaMode) ? rule.formulaMode : "inherit";
+    const bracketMode = VALID_BRACKET_SET.has(rule.bracketMode) ? rule.bracketMode : "price";
+    const minProfitFloor =
+      rule.minProfitFloor === "" || rule.minProfitFloor == null
+        ? null
+        : Math.max(0, Math.round((Number(rule.minProfitFloor) || 0) * 100) / 100);
+    const compareAtMode = VALID_COMPARE_SET.has(rule.compareAtMode) ? rule.compareAtMode : "inherit";
+    const compareAtValue =
+      rule.compareAtValue === "" || rule.compareAtValue == null
+        ? null
+        : Math.max(0, Math.round((Number(rule.compareAtValue) || 0) * 100) / 100);
+    const brackets = normalizeBrackets(rule.brackets);
+    if (
+      catMargin !== null ||
+      catRound !== "inherit" ||
+      formulaMode !== "inherit" ||
+      minProfitFloor !== null ||
+      compareAtMode !== "inherit" ||
+      brackets.length > 0
+    ) {
+      out[key] = {
+        marginPercent: catMargin,
+        roundoff: catRound,
+        formulaMode,
+        bracketMode,
+        minProfitFloor,
+        compareAtMode,
+        compareAtValue,
+        brackets,
+      };
+    }
+  }
+  return out;
+}
+
 export function normalizePricingConfig(raw) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const rawMargin = Number(src.marginPercent);
-  const marginPercent = Number.isFinite(rawMargin)
-    ? Math.min(500, Math.max(0, Math.round(rawMargin * 100) / 100))
-    : 0;
+  const marginPercent = clampMargin(src.marginPercent) ?? 0;
   const roundoff = VALID_ROUNDOFF_SET.has(src.roundoff) ? src.roundoff : "none";
-  return { marginPercent, roundoff };
+  const formulaMode = VALID_FORMULA_SET.has(src.formulaMode) ? src.formulaMode : "cost_markup";
+  const bracketMode = VALID_BRACKET_SET.has(src.bracketMode) ? src.bracketMode : "price";
+  const minProfitFloor = Math.max(0, Math.round((Number(src.minProfitFloor) || 0) * 100) / 100);
+  const compareAtMode = VALID_COMPARE_SET.has(src.compareAtMode) ? src.compareAtMode : "none";
+  const compareAtValue = Math.max(0, Math.round((Number(src.compareAtValue) || 0) * 100) / 100);
+  const brackets = normalizeBrackets(src.brackets);
+  const byCategory = normalizePricingRuleMap(src.byCategory);
+  const byVendor = normalizePricingRuleMap(src.byVendor);
+
+  return {
+    marginPercent,
+    roundoff,
+    formulaMode,
+    bracketMode,
+    minProfitFloor,
+    compareAtMode,
+    compareAtValue,
+    brackets,
+    byCategory,
+    byVendor,
+  };
+}
+
+/**
+ * Returns true if a vendor supports per-vendor markup & pricing rules
+ * (excludes Sample feeds and merchant-owned My Diamonds / My Gemstones feeds).
+ */
+export function isVendorMarkupEligible(vendor) {
+  if (!vendor || typeof vendor !== "object") return false;
+  if (vendor.sample || vendor.isPrivate || vendor.ownerShop) return false;
+  const nameLower = String(vendor.name || "").trim().toLowerCase();
+  if (
+    nameLower === "sample" ||
+    nameLower.startsWith("my diamond") ||
+    nameLower.startsWith("my gemstone")
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function roundRetailPrice(amount, roundoff) {
@@ -239,26 +412,141 @@ function roundRetailPrice(amount, roundoff) {
       return Math.max(5, Math.round(amount / 5) * 5);
     case "nearest_10":
       return Math.max(10, Math.round(amount / 10) * 10);
+    case "nearest_50":
+      return Math.max(50, Math.round(amount / 50) * 50);
+    case "nearest_100":
+      return Math.max(100, Math.round(amount / 100) * 100);
     case "dot99":
       return Math.max(0.99, Math.floor(amount) + 0.99);
+    case "ceil":
+      return Math.ceil(amount);
     default:
       return Math.round(amount * 100) / 100;
   }
 }
 
+function resolveRuleMetrics(rule, basePrice, carats) {
+  if (!rule) return null;
+  const ppc = Number.isFinite(carats) && carats > 0 ? basePrice / carats : basePrice;
+  const dim =
+    rule.bracketMode === "carat" && Number.isFinite(carats) && carats > 0
+      ? carats
+      : rule.bracketMode === "ppc"
+        ? ppc
+        : basePrice;
+  const matchedBracket = rule.brackets?.find(
+    (b) => dim >= b.from && (b.to == null || dim <= b.to),
+  );
+  const margin =
+    matchedBracket != null
+      ? matchedBracket.marginPercent
+      : rule.marginPercent != null
+        ? rule.marginPercent
+        : null;
+  const roundoff = rule.roundoff && rule.roundoff !== "inherit" ? rule.roundoff : null;
+  const formulaMode = rule.formulaMode && rule.formulaMode !== "inherit" ? rule.formulaMode : null;
+  const minProfitFloor = rule.minProfitFloor != null ? rule.minProfitFloor : null;
+  const compareAtMode =
+    rule.compareAtMode && rule.compareAtMode !== "inherit" ? rule.compareAtMode : null;
+  const compareAtValue = rule.compareAtValue != null ? rule.compareAtValue : null;
+  return {
+    margin,
+    matchedBracket: matchedBracket || null,
+    roundoff,
+    formulaMode,
+    minProfitFloor,
+    compareAtMode,
+    compareAtValue,
+  };
+}
+
+function computeRawRetail(basePrice, value, formulaMode) {
+  if (formulaMode === "flat") return basePrice + value;
+  if (formulaMode === "gross_margin") {
+    const capped = Math.min(95, Math.max(0, value));
+    return capped > 0 ? basePrice / (1 - capped / 100) : basePrice;
+  }
+  return basePrice * (1 + value / 100);
+}
+
+/**
+ * Evaluates full read-time pricing breakdown for simulator & storefront display.
+ */
+export function evaluatePricingBreakdown(stone, pricingConfig) {
+  const basePrice = Number(stone?.price);
+  if (!Number.isFinite(basePrice) || basePrice <= 0) return null;
+  const cfg = normalizePricingConfig(pricingConfig);
+  const carats = Number(stone?.carats);
+
+  const vendorRule = stone?.vendorId ? cfg.byVendor?.[String(stone.vendorId)] : null;
+  const catRule = stone?.stoneKey ? cfg.byCategory?.[stone.stoneKey] : null;
+  const vRes = resolveRuleMetrics(vendorRule, basePrice, carats);
+  const cRes = resolveRuleMetrics(catRule, basePrice, carats);
+  const dRes = resolveRuleMetrics(cfg, basePrice, carats);
+
+  const effectiveMargin =
+    vRes?.margin != null
+      ? vRes.margin
+      : cRes?.margin != null
+        ? cRes.margin
+        : dRes?.margin ?? cfg.marginPercent;
+  const matchedBracket = vRes?.matchedBracket || cRes?.matchedBracket || dRes?.matchedBracket || null;
+  const formulaMode = vRes?.formulaMode || cRes?.formulaMode || cfg.formulaMode || "cost_markup";
+  const effectiveRoundoff = vRes?.roundoff || cRes?.roundoff || cfg.roundoff || "none";
+  const minProfitFloor =
+    vRes?.minProfitFloor != null
+      ? vRes.minProfitFloor
+      : cRes?.minProfitFloor != null
+        ? cRes.minProfitFloor
+        : cfg.minProfitFloor || 0;
+  const compareAtMode = vRes?.compareAtMode || cRes?.compareAtMode || cfg.compareAtMode || "none";
+  const compareAtValue =
+    vRes?.compareAtValue != null
+      ? vRes.compareAtValue
+      : cRes?.compareAtValue != null
+        ? cRes.compareAtValue
+        : cfg.compareAtValue || 0;
+
+  let rawAdjusted = computeRawRetail(basePrice, effectiveMargin, formulaMode);
+  if (minProfitFloor > 0 && rawAdjusted - basePrice < minProfitFloor) {
+    rawAdjusted = basePrice + minProfitFloor;
+  }
+
+  const finalPrice = roundRetailPrice(rawAdjusted, effectiveRoundoff);
+  let compareAtPrice = stone?.compareAtPrice ?? null;
+  if (compareAtMode === "percentage" && compareAtValue > 0) {
+    compareAtPrice = Math.round(finalPrice * (1 + compareAtValue / 100) * 100) / 100;
+  } else if (compareAtMode === "flat" && compareAtValue > 0) {
+    compareAtPrice = Math.round((finalPrice + compareAtValue) * 100) / 100;
+  }
+
+  const netProfit = Math.round((finalPrice - basePrice) * 100) / 100;
+  const grossMarginPct = finalPrice > 0 ? Math.round(((finalPrice - basePrice) / finalPrice) * 1000) / 10 : 0;
+
+  return {
+    basePrice,
+    effectiveMargin,
+    formulaMode,
+    matchedBracket,
+    rawAdjusted: Math.round(rawAdjusted * 100) / 100,
+    effectiveRoundoff,
+    finalPrice,
+    compareAtPrice,
+    netProfit,
+    grossMarginPct,
+  };
+}
+
 /**
  * Pure read-time retail pricing evaluator (does not alter wholesale MongoDB Diamond docs).
+ * Precedence: per-vendor (`byVendor[vendorId]`) > per-category (`byCategory[stoneKey]`) > Store Default.
  */
 export function applyStorePricing(stone, pricingConfig) {
   if (!stone || stone.price == null) return stone;
-  const cfg = normalizePricingConfig(pricingConfig);
-  if (!cfg.marginPercent && cfg.roundoff === "none") return stone;
+  const breakdown = evaluatePricingBreakdown(stone, pricingConfig);
+  if (!breakdown) return stone;
 
-  const basePrice = Number(stone.price);
-  if (!Number.isFinite(basePrice) || basePrice <= 0) return stone;
-
-  const rawAdjusted = basePrice * (1 + cfg.marginPercent / 100);
-  const finalPrice = roundRetailPrice(rawAdjusted, cfg.roundoff);
+  const { finalPrice, compareAtPrice } = breakdown;
   const carats = Number(stone.carats);
   const finalPpc =
     Number.isFinite(carats) && carats > 0
@@ -269,6 +557,7 @@ export function applyStorePricing(stone, pricingConfig) {
     ...stone,
     price: finalPrice,
     pricePerCarat: finalPpc,
+    ...(compareAtPrice != null ? { compareAtPrice } : {}),
   };
 }
 

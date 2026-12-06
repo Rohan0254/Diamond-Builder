@@ -6,7 +6,7 @@
 
 {% assign wsc_setting = shop.metafields.diamond_builder.store_setting.value %}
 
-{% if block.settings.enabled and wsc_setting != blank and wsc_setting.builderEnabled != false %}
+{% if wsc_setting != blank and wsc_setting.builderEnabled != false %}
   {% if template.name == 'product' and product.vendor == 'Diamond Builder By WS' %}
     <style>
       main, .shopify-section { opacity: 0 !important; pointer-events: none !important; }
@@ -18,7 +18,6 @@
   <script>
     window.__WSC_DR_CONFIG__ = {
       setting: {{ wsc_setting | json }},
-      appUrlOverride: {{ block.settings.app_url | strip | json }},
       shop: {{ shop.permanent_domain | json }},
       currency: {{ cart.currency.iso_code | default: shop.currency | json }},
       template: {{ template.name | json }},
@@ -61,19 +60,6 @@
 {
   "name": "Diamond Ring Builder",
   "target": "body",
-  "settings": [
-    {
-      "type": "checkbox",
-      "id": "enabled",
-      "label": "Enable Diamond Ring Builder",
-      "default": true
-    },
-    {
-      "type": "text",
-      "id": "app_url",
-      "label": "Custom App URL Override (optional)",
-      "info": "Leave blank to automatically use the app URL synced from StoreSetting."
-    }
-  ]
+  "settings": []
 }
 {% endschema %}
