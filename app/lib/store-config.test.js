@@ -5,6 +5,7 @@ import {
   buildStoreFilterCatalog,
   getVisibleStoreFilterChips,
   groupVendorsByProvider,
+  isVendorMarkupEligible,
   normalizeFilterConfig,
   normalizePricingConfig,
   normalizeRingCollections,
@@ -95,6 +96,63 @@ test("applyStorePricing computes read-time markup and rounding modes without mut
 
   const dot99 = applyStorePricing(stone, normalizePricingConfig({ marginPercent: 15, roundoff: "dot99" }));
   assert.equal(dot99.price, 1150.99);
+
+  // Per-category and tiered price bracket overrides
+  const tieredCfg = normalizePricingConfig({
+    marginPercent: 10,
+    roundoff: "none",
+    byCategory: {
+      lab: {
+        marginPercent: 25,
+        roundoff: "nearest_5",
+        brackets: [
+          { from: 0, to: 500, marginPercent: 40 },
+          { from: 500.01, to: null, marginPercent: 20 },
+        ],
+      },
+      gemstones: { marginPercent: 30, roundoff: "inherit" },
+    },
+  });
+  assert.equal(applyStorePricing({ stoneKey: "natural", price: 1000, carats: 1 }, tieredCfg).price, 1100);
+  assert.equal(applyStorePricing({ stoneKey: "lab", price: 400, carats: 1 }, tieredCfg).price, 560);
+  assert.equal(applyStorePricing({ stoneKey: "lab", price: 1000, carats: 1 }, tieredCfg).price, 1200);
+  assert.equal(applyStorePricing({ stoneKey: "gemstones", price: 1000, carats: 1 }, tieredCfg).price, 1300);
+
+  // Per-vendor override takes precedence over category and default
+  const vendorCfg = normalizePricingConfig({
+    marginPercent: 10,
+    byCategory: { natural: { marginPercent: 20 } },
+    byVendor: { v_nivoda_nat: { marginPercent: 35, roundoff: "nearest_10" } },
+  });
+  assert.equal(
+    applyStorePricing({ stoneKey: "natural", vendorId: "v_nivoda_nat", price: 1000, carats: 1 }, vendorCfg).price,
+    1350,
+  );
+  assert.equal(
+    applyStorePricing({ stoneKey: "natural", vendorId: "v_other", price: 1000, carats: 1 }, vendorCfg).price,
+    1200,
+  );
+
+  // Sample, My Diamonds, and My Gemstones are excluded from per-vendor markup UI
+  assert.equal(isVendorMarkupEligible({ name: "Nivoda", sample: false }), true);
+  assert.equal(isVendorMarkupEligible({ name: "Sample", sample: true }), false);
+  assert.equal(isVendorMarkupEligible({ name: "My Diamonds", isPrivate: true }), false);
+  assert.equal(isVendorMarkupEligible({ name: "My Gemstones", ownerShop: "test.myshopify.com" }), false);
+
+  // Gross margin, profit floor, carat brackets, and strikethrough compare-at
+  const advCfg = normalizePricingConfig({
+    formulaMode: "gross_margin",
+    marginPercent: 25,
+    roundoff: "nearest_50",
+    minProfitFloor: 150,
+    compareAtMode: "percentage",
+    compareAtValue: 20,
+    bracketMode: "carat",
+    brackets: [{ from: 0, to: 1.0, marginPercent: 20 }],
+  });
+  const advStone = applyStorePricing({ price: 400, carats: 0.8 }, advCfg);
+  assert.equal(advStone.price, 550);
+  assert.equal(advStone.compareAtPrice, 660);
 });
 
 test("normalizeRingCollections deduplicates and guarantees strictly one primary collection", () => {

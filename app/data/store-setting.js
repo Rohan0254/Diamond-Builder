@@ -411,6 +411,40 @@ export async function updateShopStoreSettingsFromAdmin({
   return saved;
 }
 
+/**
+ * Updates merchant-controlled Stone Center settings (`vendorConfig` & `pricingConfig`)
+ * and syncs the Shop Metafield using the authenticated merchant `admin` client.
+ */
+export async function updateMerchantStoneCenterConfig({
+  admin,
+  shop,
+  vendorConfig,
+  pricingConfig,
+}) {
+  const domain = normalizeShop(shop);
+  if (!domain) throw new Error("Missing shop domain.");
+
+  await ensureStoreSetting(domain);
+  const patch = {};
+  if (vendorConfig !== undefined) patch.vendorConfig = normalizeVendorConfig(vendorConfig);
+  if (pricingConfig !== undefined) patch.pricingConfig = normalizePricingConfig(pricingConfig);
+
+  if (Object.keys(patch).length > 0) {
+    const canPrismaWrite = Object.keys(patch).every((k) => hasStoreSettingField(k));
+    if (canPrismaWrite) {
+      await prisma.storeSetting.update({ where: { shop: domain }, data: patch });
+    } else {
+      await writeRawStoreSettingFields(domain, patch);
+    }
+  }
+
+  const saved = await getStoreSetting(domain);
+  if (admin) {
+    await syncStoreSettingMetafield(admin, saved);
+  }
+  return saved;
+}
+
 /** Updates full Storefront Customization payload alongside `stripStyle` safely. */
 export async function updateStoreCustomization({ shop, customization }) {
   const domain = normalizeShop(shop);

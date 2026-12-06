@@ -52,5 +52,18 @@
         "saveNow": { "type": "boolean" }
       }
     }
+  },
+  {
+    "name": "configure_stone_center",
+    "description": "Configures Stone Center retail markup %, price roundoff, and Sample diamond visibility.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "stoneKey": { "type": "string" },
+        "marginPercent": { "type": "number" },
+        "roundoff": { "type": "string", "enum": ["none", "nearest_1", "nearest_5", "nearest_10", "dot99"] },
+        "enableSample": { "type": "boolean" }
+      }
+    }
   }
 ]

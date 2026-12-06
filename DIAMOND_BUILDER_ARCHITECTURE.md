@@ -354,3 +354,12 @@ Every CSV preview, upload, and URL feed sync in [app/vendor-import.server.js](./
   `stockId,shape,carats,color,intensity,colorShade,clarity,cut,polish,symmetry,fluorescence,certificate,reportNo,measurement,depth,table,price,pricePerCarat,image,video,pdf,maxDeliveryDays` *(with `intensity,colorShade` included on colored diamonds)*
 - **Downloadable Gemstone CSV Header (`?downloadSample=gemstones`)**:
   `stockId,shape,carats,color,gemType,treatment,clarity,certificate,reportNo,measurement,depth,table,price,pricePerCarat,image,video,pdf,maxDeliveryDays`
+
+---
+
+## 10. Stone Center, Read-Time Markup & Storefront Setup
+
+- **Merchant Stone Center (`app/routes/app.stone-center.jsx`)**: Built with **Built for Shopify** Polaris Web Components (`<s-page>`, `<s-table>`, `<s-switch>`, `<s-modal>`) and `<SaveBar>`. Merchants can toggle global & **Sample** vendors per category (`StoreSetting.vendorConfig`), add private CSV feeds (`Vendor.ownerShop = session.shop`) via file upload or URL preview/import (`app/vendor-import.server.js`), and manage Sidekick AI (`configure_stone_center`).
+- **Read-Time Retail Pricing (`app/lib/store-config.js`)**: `evaluatePricingBreakdown()` & `applyStorePricing()` never mutate wholesale MongoDB `Diamond` docs. Precedence: **`byVendor[vendorId]` → `byCategory[stoneKey]` → Store Default**. `isVendorMarkupEligible()` excludes `Sample`, `My Diamonds`, and `My Gemstones` from per-vendor markup buttons. Supports `cost_markup`, `gross_margin`, `flat`, `minProfitFloor`, `compareAtMode` (`percentage`/`flat`), rounding (`none`, `nearest_1/5/10/50/100`, `dot99`, `ceil`), and tiered brackets (`price`, `carat`, `ppc`).
+- **Multi-Collection BYOR Strip & Draft Sync (`app/routes/app._index.jsx`, `app/data/shopify-pages.js`)**: `StoreSetting.ringCollections` (`normalizeRingCollections()`) supports multiple collections while guaranteeing one **Primary Ring Collection** for **"02 Choose a Setting"**. `syncBuilderPagesPublishState()` sets unchecked category pages to Draft (`isPublished: false`) and checked pages to Published (`isPublished: true`).
+- **Theme-Agnostic Centered Container & Single Embed Toggle (`extensions/theme-extension/`)**: `dr-builder.liquid` uses Shopify's single native App Embed switch (`settings: []`); `dr-builder.css` & `byor-strip.js` apply `--wsc-page-width` (`1140`, `1280`, `1440`, `full`) and CSS Grid centering (`grid-column: 1 / -1; justify-self: center;`) across all Shopify themes.

@@ -257,6 +257,7 @@ export default function App() {
       <style>{SHELL_CSS}</style>
       <s-app-nav>
         <s-link href="/app">Dashboard</s-link>
+        <s-link href="/app/stone-center">Stone Center</s-link>
         <s-link href="/app/customize">Customize</s-link>
         <s-link href="/app/plan">Plan</s-link>
         <s-link href="/app/help">Help</s-link>
