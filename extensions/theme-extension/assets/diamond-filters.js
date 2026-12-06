@@ -436,27 +436,6 @@
     return picked.join(",");
   }
 
-  function csvToSteppedMaxIdx(grades, csv) {
-    if (!csv) return grades.length - 1;
-    var parts = String(csv)
-      .split(",")
-      .map(function (s) {
-        return s.trim();
-      })
-      .filter(Boolean);
-    var maxIdx = -1;
-    parts.forEach(function (p) {
-      var idx = grades.indexOf(p);
-      if (idx > maxIdx) maxIdx = idx;
-    });
-    return maxIdx >= 0 ? maxIdx : grades.length - 1;
-  }
-
-  function steppedMaxIdxToCsv(grades, maxIdx) {
-    if (maxIdx >= grades.length - 1) return "";
-    return grades.slice(0, maxIdx + 1).join(",");
-  }
-
   function countActiveFilters(state) {
     var count = 0;
     [
@@ -486,9 +465,146 @@
 
   // On/off inventory filters shown as checkbox pills. `key` is the state field and API param.
   var TOGGLE_FILTERS = [
-    { key: "hasVideo", label: "360° video" },
     { key: "quickShip", label: "Fast shipping" },
   ];
+
+  // Certificate pills show the merchant's lab logo (Customize → certificateLogos) or a neutral seal.
+  var CERT_SEAL_SVG =
+    '<svg class="wsc-cert-seal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
+    '<circle cx="12" cy="9.5" r="6"/><circle cx="12" cy="9.5" r="3.2"/><path d="M8.6 14.4 7.5 21l4.5-2.4 4.5 2.4-1.1-6.6"/></svg>';
+
+  // Badges shipped with the theme extension as `assets/cert-<lab>.svg` (fallback when the merchant sets none).
+  var BUNDLED_CERT_BADGES = ["GIA", "IGI", "GCAL"];
+  // This script's own CDN folder, so bundled assets resolve without hardcoding URLs in Liquid.
+  var ASSET_BASE = (function () {
+    var src = (document.currentScript && document.currentScript.src) || "";
+    return src ? src.split("?")[0].replace(/[^/]*$/, "") : "";
+  })();
+
+  function getCertificateLogo(lab) {
+    var code = String(lab || "").trim().toUpperCase();
+    var byor = window.WscByor;
+    var cu =
+      (byor && typeof byor.getCustomization === "function" && byor.getCustomization()) ||
+      (window.__WSC_DR_CONFIG__ && window.__WSC_DR_CONFIG__.setting && window.__WSC_DR_CONFIG__.setting.customization) ||
+      {};
+    var logos = cu.certificateLogos || {};
+    var url = String(logos[code] || "");
+    if (/^https:\/\//i.test(url)) return url;
+    return ASSET_BASE && BUNDLED_CERT_BADGES.indexOf(code) !== -1
+      ? ASSET_BASE + "cert-" + code.toLowerCase() + ".svg"
+      : "";
+  }
+
+  function buildCertPillHtml(lab, on, field) {
+    var logo = getCertificateLogo(lab);
+    return (
+      '<button type="button" class="wsc-cert-filter-pill' + (on ? " is-active" : "") +
+      '" data-wsc-multi="' + esc(field) + '" data-wsc-val="' + esc(lab) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+      '<span class="wsc-cert-logo">' +
+      (logo ? '<img src="' + esc(logo) + '" alt="" loading="lazy">' : CERT_SEAL_SVG) +
+      "</span><span>" + esc(lab) + "</span></button>"
+    );
+  }
+
+  // Active-filter chips: one removable chip per selection, read straight from `state`.
+  // Multi-value fields get one chip per value; graded spans (D,E,F) collapse to "D–F".
+  var CHIP_VALUE_FIELDS = ["shape", "gemType", "intensity", "treatment", "certificate"];
+  var CHIP_SPAN_FIELDS = [
+    { key: "color", label: "" },
+    { key: "clarity", label: "" },
+    { key: "cut", label: "Cut" },
+    { key: "polish", label: "Polish" },
+    { key: "symmetry", label: "Symmetry" },
+    { key: "fluorescence", label: "Fluor." },
+  ];
+  var CHIP_RANGE_FIELDS = [
+    { min: "minPrice", max: "maxPrice", fmt: "price" },
+    { min: "minCarat", max: "maxCarat", unit: " ct" },
+    { min: "minTable", max: "maxTable", label: "Table ", unit: "%" },
+    { min: "minDepth", max: "maxDepth", label: "Depth ", unit: "%" },
+    { min: "minLwRatio", max: "maxLwRatio", label: "L/W " },
+  ];
+
+  function csvList(v) {
+    return String(v || "")
+      .split(",")
+      .map(function (s) {
+        return s.trim();
+      })
+      .filter(Boolean);
+  }
+
+  function chipNum(v, fmt) {
+    var n = Number(v);
+    if (!Number.isFinite(n)) return String(v);
+    if (fmt === "price") {
+      return "$" + (n >= 1000 ? Number((n / 1000).toFixed(1)) + "K" : String(Math.round(n)));
+    }
+    return String(Number(n.toFixed(2)));
+  }
+
+  function chipHtml(label, attrs) {
+    return (
+      '<button type="button" class="wsc-active-chip" ' + attrs + ' aria-label="Remove ' + esc(label) + '">' +
+      "<span>" + esc(label) + "</span>" +
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>' +
+      "</button>"
+    );
+  }
+
+  function buildActiveChipsHtml(state) {
+    var chips = [];
+    csvList(state.shape).forEach(function (v) {
+      chips.push(chipHtml(v, 'data-wsc-chip-field="shape" data-wsc-chip-val="' + esc(v) + '"'));
+    });
+    CHIP_RANGE_FIELDS.slice(0, 2).forEach(pushRange); // price, carat right after shapes
+    CHIP_SPAN_FIELDS.forEach(function (f) {
+      var vals = csvList(state[f.key]);
+      if (!vals.length) return;
+      // Hue picks (Yellow, Pink…) aren't a graded span: give each its own chip.
+      var graded = f.key !== "color" || vals.every(function (v) { return WHITE_COLOR_GRADES.indexOf(v) !== -1; });
+      if (!graded) {
+        vals.forEach(function (v) {
+          chips.push(chipHtml(v, 'data-wsc-chip-field="' + f.key + '" data-wsc-chip-val="' + esc(v) + '"'));
+        });
+        return;
+      }
+      var text = vals.length > 1 ? vals[0] + "–" + vals[vals.length - 1] : vals[0];
+      chips.push(chipHtml((f.label ? f.label + " " : "") + text, 'data-wsc-chip-keys="' + f.key + '"'));
+    });
+    CHIP_VALUE_FIELDS.slice(1).forEach(function (key) { // shape already listed first
+      csvList(state[key]).forEach(function (v) {
+        chips.push(chipHtml(v, 'data-wsc-chip-field="' + key + '" data-wsc-chip-val="' + esc(v) + '"'));
+      });
+    });
+    CHIP_RANGE_FIELDS.slice(2).forEach(pushRange);
+    TOGGLE_FILTERS.forEach(function (t) {
+      if (state[t.key]) chips.push(chipHtml(t.label, 'data-wsc-chip-keys="' + t.key + '"'));
+    });
+
+    function pushRange(r) {
+      var lo = state[r.min];
+      var hi = state[r.max];
+      if (!lo && !hi) return;
+      var unit = r.unit || "";
+      var text =
+        lo && hi
+          ? chipNum(lo, r.fmt) + "–" + chipNum(hi, r.fmt) + unit
+          : lo
+          ? chipNum(lo, r.fmt) + unit + "+"
+          : "Up to " + chipNum(hi, r.fmt) + unit;
+      chips.push(chipHtml((r.label || "") + text, 'data-wsc-chip-keys="' + r.min + "," + r.max + '"'));
+    }
+
+    if (!chips.length) return "";
+    return (
+      '<div class="wsc-active-chips">' +
+      chips.join("") +
+      '<button type="button" class="wsc-chips-clear" data-wsc-reset="1">Clear all</button>' +
+      "</div>"
+    );
+  }
 
   function buildTogglePillsHtml(spec, state) {
     return (spec.toggles || []).map(function (t) {
@@ -558,54 +674,6 @@
       esc(val) +
       "</button></div>"
     );
-  }
-
-  function formatShortPriceTick(val, plusSuffix) {
-    var n = Math.round(Number(val) || 0);
-    var txt;
-    if (n === 0) txt = "0";
-    else if (n >= 1000) txt = n % 1000 === 0 ? n / 1000 + "K" : (n / 1000).toFixed(1) + "K";
-    else txt = "$" + n;
-    return plusSuffix ? txt + "+" : txt;
-  }
-
-  function buildDynamicPriceTicks(pr) {
-    var lo = pr.min || 0;
-    var hi = pr.max || 50000;
-    if (!pr.hasData && hi === 50000 && lo === 0) {
-      return ["0", "5K", "10K", "20K", "50K+"];
-    }
-    var ticks = [];
-    for (var i = 0; i < 5; i += 1) {
-      var val = lo + ((hi - lo) * i) / 4;
-      ticks.push(formatShortPriceTick(val, i === 4 && pr.unboundedMax));
-    }
-    return ticks;
-  }
-
-  function buildDynamicCaratTicks(cr) {
-    var lo = Number(cr.min != null ? cr.min : 0.2);
-    var hi = Number(cr.max != null ? cr.max : 5.0);
-    if (!cr.hasData && lo === 0.2 && hi === 5.0) {
-      return ["0.20", "0.50", "1.00", "2.00", "3.00", "5.00+"];
-    }
-    var ticks = [];
-    for (var i = 0; i < 5; i += 1) {
-      var val = lo + ((hi - lo) * i) / 4;
-      ticks.push(val.toFixed(2) + (i === 4 && cr.unboundedMax ? "+" : ""));
-    }
-    return ticks;
-  }
-
-  function buildNumericTicks(range, decimals) {
-    var lo = Number(range.min);
-    var hi = Number(range.max);
-    var ticks = [];
-    for (var i = 0; i < 5; i += 1) {
-      var val = lo + ((hi - lo) * i) / 4;
-      ticks.push(decimals > 0 ? val.toFixed(decimals) : String(Math.round(val)));
-    }
-    return ticks;
   }
 
   function applyHiddenStoreFilters(spec) {
@@ -706,11 +774,6 @@
     var span = maxBound - minBound || 1;
     var leftPct = (((curMin - minBound) / span) * 100).toFixed(2);
     var widthPct = (((curMax - curMin) / span) * 100).toFixed(2);
-    var ticks = (opts.ticks || [])
-      .map(function (t) {
-        return "<span>" + esc(t) + "</span>";
-      })
-      .join("");
 
     return (
       '<div class="wsc-dual-wrap" data-wsc-dual-key="' +
@@ -756,7 +819,6 @@
       esc(opts.label) +
       '">' +
       "</div>" +
-      (ticks ? '<div class="wsc-range-ticks">' + ticks + "</div>" : "") +
       "</div>"
     );
   }
@@ -774,6 +836,14 @@
     var leftPct = ((curMin / totalSteps) * 100).toFixed(2);
     var widthPct = (((curMax - curMin) / totalSteps) * 100).toFixed(2);
     var isChampagne = opts.warmTrack ? " is-warm" : "";
+    // Step notches at every interior grade stop, placed where the thumb centre lands
+    // (the native thumb is 16px wide, so stops run from 8px to 100% - 8px).
+    var stepsHtml = "";
+    for (var s = 1; s < totalSteps; s++) {
+      stepsHtml +=
+        '<span class="wsc-dual-step" style="left:calc(8px + (100% - 16px) * ' +
+        (s / totalSteps).toFixed(4) + ');"></span>';
+    }
 
     var labelsHtml = grades
       .map(function (g, i) {
@@ -782,6 +852,10 @@
         return (
           '<button type="button" class="wsc-grade-tick' +
           (active ? " is-active" : "") +
+          // Centre each label on its stop; the end labels hug the track edges instead.
+          (i > 0 && i < totalSteps
+            ? '" style="left:calc(8px + (100% - 16px) * ' + (i / totalSteps).toFixed(4) + ');'
+            : "") +
           '" data-wsc-grade-pick="' +
           esc(opts.field) +
           '" data-wsc-grade-idx="' +
@@ -810,6 +884,7 @@
       "%;width:" +
       widthPct +
       '%;">&#8203;</span>' +
+      '<span class="wsc-dual-steps" aria-hidden="true">' + stepsHtml + "</span>" +
       '<input type="range" class="wsc-dual-input wsc-dual-input--disc-min" min="0" max="' +
       totalSteps +
       '" step="1" value="' +
@@ -831,56 +906,9 @@
     );
   }
 
+  // Cut, Polish, Symmetry, Fluorescence: two-handle grade range, same control as Color/Clarity.
   function buildSteppedQualityHtml(field, grades, value, label) {
-    var list = grades || [];
-    if (!list.length) return "";
-    if (list.length === 1) {
-      return buildSingleChipHtml(field, list[0], value);
-    }
-    var curIdx = csvToSteppedMaxIdx(list, value);
-    var totalSteps = list.length - 1;
-    var widthPct = ((curIdx / totalSteps) * 100).toFixed(2);
-
-    var labelsHtml = list
-      .map(function (g, i) {
-        var isOn = Boolean(value) && i <= curIdx;
-        return (
-          '<button type="button" class="wsc-grade-tick' +
-          (isOn ? " is-active" : "") +
-          '" data-wsc-step-pick="' +
-          esc(field) +
-          '" data-wsc-step-idx="' +
-          i +
-          '">' +
-          esc(g) +
-          "</button>"
-        );
-      })
-      .join("");
-
-    return (
-      '<div class="wsc-dual-wrap" data-wsc-step-field="' +
-      esc(field) +
-      '" data-wsc-grades="' +
-      esc(list.join(",")) +
-      '">' +
-      '<div class="wsc-dual-slider">' +
-      '<span class="wsc-dual-track" aria-hidden="true">&#8203;</span>' +
-      '<span class="wsc-dual-fill" aria-hidden="true" style="left:0%;width:' +
-      widthPct +
-      '%;">&#8203;</span>' +
-      '<input type="range" class="wsc-dual-input wsc-dual-input--step" min="0" max="' +
-      totalSteps +
-      '" step="1" value="' +
-      curIdx +
-      '" aria-label="' +
-      esc(label) +
-      '">' +
-      "</div>" +
-      '<div class="wsc-grade-ticks">' +
-      labelsHtml +
-      "</div></div>"
-    );
+    return buildDiscreteDualHtml({ field: field, grades: grades || [], value: value, label: label });
   }
 
   function getPricePresetsList(pr) {
@@ -987,7 +1015,7 @@
           '" data-wsc-shape="' +
           esc(shape) +
           '">' +
-          getShapeSvg(shape, 24) +
+          getShapeSvg(shape, 38) +
           "<span>" +
           esc(shape) +
           "</span></button>"
@@ -1081,7 +1109,6 @@
           step: cr.step || 0.05,
           rawMin: state.minCarat,
           rawMax: state.maxCarat,
-          ticks: buildDynamicCaratTicks(cr),
         }) +
         buildCaratPresetsHtml(state, cr) +
         "</div>"
@@ -1187,7 +1214,6 @@
             step: 1,
             rawMin: state.minTable,
             rawMax: state.maxTable,
-            ticks: buildNumericTicks(tr, 0),
           }) +
           "</div>"
       );
@@ -1213,7 +1239,6 @@
             step: 1,
             rawMin: state.minDepth,
             rawMax: state.maxDepth,
-            ticks: buildNumericTicks(dr, 0),
           }) +
           "</div>"
       );
@@ -1241,7 +1266,6 @@
             step: 0.05,
             rawMin: state.minLwRatio,
             rawMax: state.maxLwRatio,
-            ticks: buildNumericTicks(lr, 2),
           }) +
           "</div>"
       );
@@ -1293,18 +1317,9 @@
     }
     if (spec.certificates.length) {
       var certGrid =
-        '<div class="wsc-cert-pill-grid">' +
+        '<div class="wsc-cert-pill-row">' +
         spec.certificates.map(function (lab) {
-          var on = hasCsvToken(state.certificate, lab);
-          return (
-            '<button type="button" class="wsc-cert-chip' +
-            (on ? " is-active" : "") +
-            '" data-wsc-multi="certificate" data-wsc-val="' +
-            esc(lab) +
-            '">' +
-            esc(lab) +
-            "</button>"
-          );
+          return buildCertPillHtml(lab, hasCsvToken(state.certificate, lab), "certificate");
         }).join("") +
         "</div>";
       moreCards.push(
@@ -1331,22 +1346,35 @@
         '" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>' +
         "</button>"
       : "";
+    var chipsHtml = buildActiveChipsHtml(state);
+    var moreOpen = Boolean(moreBtnHtml && uiState.upperMoreOpen);
+    // While More Filters is open, the toggles and then the More Filters button (same look, icon
+    // included) move up into the next free grid cell (e.g. beside Certificate); closed, they sit
+    // in the same order at the right of the bar. The empty head keeps the pills level with the
+    // neighbouring card's options.
+    var actionsHtml = (togglesHtml ? '<div class="wsc-up-toggles">' + togglesHtml + "</div>" : "") + moreBtnHtml;
+    var gridCards = moreOpen
+      ? moreCards.concat(
+          '<div class="wsc-up-card wsc-up-card--sub wsc-up-card--toggles">' +
+            '<div class="wsc-up-card-head" aria-hidden="true"><span class="wsc-up-card-label">&nbsp;</span></div>' +
+            '<div class="wsc-up-card-actions">' + actionsHtml + "</div></div>"
+        )
+      : moreCards;
+    var barHtml = chipsHtml + (moreOpen ? "" : actionsHtml);
     var moreWrapHtml =
-      togglesHtml || moreBtnHtml
+      togglesHtml || moreBtnHtml || chipsHtml
         ? '<div class="wsc-up-more-wrap">' +
           // Expanded filters open above the button row, so the buttons always sit last.
-          (moreBtnHtml && uiState.upperMoreOpen
-            ? '<div class="wsc-up-more-body"><div class="wsc-up-more-grid">' + moreCards.join("") + "</div></div>"
+          (moreOpen
+            ? '<div class="wsc-up-more-body"><div class="wsc-up-more-grid">' + gridCards.join("") + "</div></div>"
             : "") +
-          '<div class="wsc-up-more-bar">' +
-          (togglesHtml ? '<div class="wsc-up-toggles">' + togglesHtml + "</div>" : "") +
-          moreBtnHtml +
-          "</div>" +
+          (barHtml ? '<div class="wsc-up-more-bar">' + barHtml + "</div>" : "") +
           "</div>"
         : "";
 
     return (
-      '<div class="wsc-upper-board">' +
+      // Both rows share the column count so Price lines up with the last row-2 column (e.g. Clarity).
+      '<div class="wsc-upper-board" style="--wsc-row2-cols:' + Math.max(1, row2Cards.length) + '">' +
       '<div class="wsc-up-row-1">' +
       '<div class="wsc-up-card wsc-up-card--shape">' +
       '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Shape</span>' +
@@ -1375,11 +1403,10 @@
         step: pr.step || 250,
         rawMin: state.minPrice,
         rawMax: state.maxPrice,
-        ticks: buildDynamicPriceTicks(pr),
       }) +
       buildPricePresetsHtml(state, pr) +
       "</div></div>" +
-      '<div class="wsc-up-row-2" style="--wsc-row2-cols:' + Math.max(1, row2Cards.length) + '">' +
+      '<div class="wsc-up-row-2">' +
       row2Cards.join("") +
       "</div>" +
       moreWrapHtml +
@@ -1463,7 +1490,6 @@
         step: pr.step || 250,
         rawMin: state.minPrice,
         rawMax: state.maxPrice,
-        ticks: buildDynamicPriceTicks(pr),
       });
 
     var caratHtml =
@@ -1489,7 +1515,6 @@
         step: cr.step || 0.05,
         rawMin: state.minCarat,
         rawMax: state.maxCarat,
-        ticks: buildDynamicCaratTicks(cr),
       });
 
     var colorItems = colourMode === "fancy" ? spec.fancyColors : spec.whiteColors;
@@ -1567,7 +1592,6 @@
         minBound: spec.tableRange.min,
         maxBound: spec.tableRange.max,
         step: 1,
-        ticks: buildNumericTicks(spec.tableRange, 0),
       });
     }
     if (spec.depthRange) {
@@ -1580,7 +1604,6 @@
         minBound: spec.depthRange.min,
         maxBound: spec.depthRange.max,
         step: 1,
-        ticks: buildNumericTicks(spec.depthRange, 0),
       });
     }
     if (spec.lwRatioRange) {
@@ -1593,7 +1616,6 @@
         minBound: spec.lwRatioRange.min,
         maxBound: spec.lwRatioRange.max,
         step: 0.05,
-        ticks: buildNumericTicks(spec.lwRatioRange, 2),
       });
     }
     if (spec.gemTypes && spec.gemTypes.length) {
@@ -1637,14 +1659,16 @@
               step: item.step,
               rawMin: state[item.minKey],
               rawMax: state[item.maxKey],
-              ticks: item.ticks,
             }) +
             "</div>";
         } else {
           body =
-            '<div class="wsc-acc-body"><div class="wsc-cert-pill-grid wsc-cert-pill-grid--side">' +
+            '<div class="wsc-acc-body"><div class="' +
+            (item.id === "certificate" ? "wsc-cert-pill-row" : "wsc-cert-pill-grid wsc-cert-pill-grid--side") +
+            '">' +
             (item.items || CERTIFICATE_LABS).map(function (chip) {
               var on = hasCsvToken(state[item.id], chip);
+              if (item.id === "certificate") return buildCertPillHtml(chip, on, "certificate");
               return (
                 '<button type="button" class="wsc-cert-chip' +
                 (on ? " is-active" : "") +
@@ -1843,46 +1867,6 @@
       });
     });
 
-    // 3. Stepped Quality Sliders (Cut, Polish, Symmetry, Fluorescence)
-    container.querySelectorAll("[data-wsc-step-field]").forEach(function (wrap) {
-      var field = wrap.getAttribute("data-wsc-step-field");
-      var gradesAttr = wrap.getAttribute("data-wsc-grades");
-      var grades = gradesAttr
-        ? gradesAttr.split(",").filter(Boolean)
-        : field === "fluorescence"
-        ? FLUORESCENCE_GRADES
-        : QUALITY_GRADES;
-      var slider = wrap.querySelector(".wsc-dual-input--step");
-      var fill = wrap.querySelector(".wsc-dual-fill");
-      if (!slider || !fill || grades.length < 2) return;
-      var totalSteps = grades.length - 1;
-
-      var syncTicks = function () {
-        var cur = Number(slider.value);
-        fill.style.width = ((cur / totalSteps) * 100).toFixed(2) + "%";
-        wrap.querySelectorAll("[data-wsc-step-idx]").forEach(function (btn) {
-          var idx = Number(btn.getAttribute("data-wsc-step-idx"));
-          btn.classList.toggle("is-active", cur < totalSteps && idx <= cur);
-        });
-      };
-
-      slider.addEventListener("input", syncTicks);
-      slider.addEventListener("change", function () {
-        var patch = { page: 1 };
-        patch[field] = steppedMaxIdxToCsv(grades, Number(slider.value));
-        onChange(patch);
-      });
-
-      wrap.querySelectorAll("[data-wsc-step-pick]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var idx = Number(btn.getAttribute("data-wsc-step-idx"));
-          var currentCsv = steppedMaxIdxToCsv(grades, idx);
-          var patch = { page: 1 };
-          patch[field] = state[field] === currentCsv && currentCsv ? "" : currentCsv;
-          onChange(patch);
-        });
-      });
-    });
   }
 
   var shapeResizeBound = false;
@@ -1902,8 +1886,60 @@
     });
   }
 
+  // Height + fade animation for the upper "More Filters" panel; instant when motion is reduced.
+  function animateMoreBody(container, opening, done) {
+    var body = container.querySelector(".wsc-desktop-only-upper .wsc-up-more-body");
+    var settled = false;
+    var finish = function () {
+      if (settled) return;
+      settled = true;
+      if (body) {
+        body.style.height = "";
+        body.style.overflow = "";
+      }
+      if (done) done();
+    };
+    var reduce =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!body || reduce || typeof body.animate !== "function") {
+      finish();
+      return;
+    }
+    var full = body.scrollHeight;
+    body.style.overflow = "hidden";
+    var frames = opening
+      ? [{ height: "0px", opacity: 0 }, { height: full + "px", opacity: 1 }]
+      : [{ height: full + "px", opacity: 1 }, { height: "0px", opacity: 0 }];
+    var duration = opening ? 280 : 220;
+    var anim = body.animate(frames, {
+      duration: duration,
+      easing: "cubic-bezier(0.2, 0, 0, 1)",
+      fill: opening ? "none" : "forwards",
+    });
+    anim.onfinish = finish;
+    anim.oncancel = finish;
+    // Background tabs can pause animations; never leave the panel stuck half-way.
+    window.setTimeout(finish, duration + 120);
+  }
+
+  // The grade-slider step gaps are painted in the colour of the surface behind the
+  // filters, so they read as blank breaks in the track on any theme background.
+  function syncStepGapColor(container) {
+    if (container.style.getPropertyValue("--wsc-step-gap")) return;
+    var el = container;
+    while (el && el.nodeType === 1) {
+      var bg = window.getComputedStyle(el).backgroundColor;
+      if (bg && bg !== "transparent" && !/rgba\([^)]*,\s*0\)$/.test(bg)) {
+        container.style.setProperty("--wsc-step-gap", bg);
+        return;
+      }
+      el = el.parentElement;
+    }
+  }
+
   function renderFilterBar(container, pageType, state, onChange, cfg, uiState) {
     if (!container) return;
+    syncStepGapColor(container);
     var config = CATEGORY_CONFIGS[pageType] || CATEGORY_CONFIGS.natural;
     var resolvedUi = uiState || {
       layout: (cfg && cfg.customization && cfg.customization.filterLayout) || "upper",
@@ -1920,13 +1956,26 @@
     var layout = resolvedUi.layout === "side" ? "side" : "upper";
     var activeCount = countActiveFilters(state);
 
-    var mobileTrigger =
-      '<button type="button" class="wsc-mobile-filter-toggle" data-wsc-mobile-toggle="1">' +
-      "<span>Filter Diamonds" +
-      (activeCount ? " · " + activeCount + " Active" : "") +
-      "</span><span>" +
-      (resolvedUi.mobileOpen ? "Hide −" : "Show +") +
-      "</span></button>";
+    // Mobile (< 980px): the filters open as a bottom sheet from the results toolbar's filter
+    // button. It starts at 80% height and grows to full screen once its content is scrolled.
+    var prevSheetBody = container.querySelector(".wsc-sheet-body");
+    if (prevSheetBody && resolvedUi.mobileOpen) resolvedUi.mobileSheetScroll = prevSheetBody.scrollTop;
+    if (!resolvedUi.mobileOpen) {
+      resolvedUi.mobileSheetScroll = 0;
+      resolvedUi.mobileSheetFull = false;
+    }
+    var sheetEntering = Boolean(resolvedUi.mobileOpen && resolvedUi.mobileSheetEnter);
+    resolvedUi.mobileSheetEnter = false;
+    var sheetHeadHtml =
+      '<div class="wsc-sheet-head">' +
+      '<span class="wsc-sheet-grip" aria-hidden="true"></span>' +
+      '<div class="wsc-sheet-title">Filters' +
+      (activeCount ? ' <span class="wsc-sheet-count">' + activeCount + "</span>" : "") +
+      "</div>" +
+      (activeCount ? '<button type="button" class="wsc-sheet-reset" data-wsc-reset="1">Reset all</button>' : "") +
+      '<button type="button" class="wsc-sheet-close" data-wsc-sheet-close="1" aria-label="Close filters">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>' +
+      "</button></div>";
 
     var innerMarkup =
       layout === "side"
@@ -1939,31 +1988,79 @@
         : "";
 
     container.innerHTML =
-      mobileTrigger +
+      (resolvedUi.mobileOpen ? '<div class="wsc-sheet-backdrop" data-wsc-sheet-close="1"></div>' : "") +
       '<div class="wsc-filters-panel-box wsc-filters-panel-box--' +
       esc(layout) +
       (resolvedUi.mobileOpen ? " is-mobile-open" : "") +
-      '">' +
+      (resolvedUi.mobileSheetFull ? " is-full" : "") +
+      (sheetEntering ? " is-entering" : "") +
+      '" role="dialog" aria-label="Filters">' +
+      sheetHeadHtml +
+      '<div class="wsc-sheet-body">' +
       (layout === "upper"
         ? '<div class="wsc-desktop-only-upper">' + innerMarkup + "</div>" + mobileSidebarFallback
         : innerMarkup) +
-      "</div>";
+      "</div></div>";
+
+    document.documentElement.classList.toggle("wsc-sheet-lock", Boolean(resolvedUi.mobileOpen));
+    var sheetBox = container.querySelector(".wsc-filters-panel-box");
+    var sheetBody = container.querySelector(".wsc-sheet-body");
+    if (resolvedUi.mobileOpen && sheetBody) {
+      if (resolvedUi.mobileSheetScroll) sheetBody.scrollTop = resolvedUi.mobileSheetScroll;
+      sheetBody.addEventListener("scroll", function () {
+        if (!resolvedUi.mobileSheetFull && sheetBody.scrollTop > 8) {
+          resolvedUi.mobileSheetFull = true;
+          sheetBox.classList.add("is-full");
+        }
+      }, { passive: true });
+    }
+    var closeSheet = function () {
+      if (!resolvedUi.mobileOpen) return;
+      var rerender = function () {
+        resolvedUi.mobileOpen = false;
+        renderFilterBar(container, pageType, state, onChange, cfg, resolvedUi);
+      };
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!sheetBox || reduce) { rerender(); return; }
+      sheetBox.classList.add("is-leaving");
+      var backdrop = container.querySelector(".wsc-sheet-backdrop");
+      if (backdrop) backdrop.classList.add("is-leaving");
+      window.setTimeout(rerender, 220);
+    };
+    container.querySelectorAll("[data-wsc-sheet-close]").forEach(function (el) {
+      el.addEventListener("click", closeSheet);
+    });
+    if (!container.getAttribute("data-wsc-sheet-esc")) {
+      container.setAttribute("data-wsc-sheet-esc", "1");
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape") return;
+        var btn = container.querySelector(".wsc-filters-panel-box.is-mobile-open [data-wsc-sheet-close]");
+        if (btn) btn.click();
+      });
+    }
 
     wireDualAndDiscreteInteractions(container, pageType, state, onChange);
 
-    var mobileBtn = container.querySelector("[data-wsc-mobile-toggle]");
-    if (mobileBtn) {
-      mobileBtn.addEventListener("click", function () {
-        resolvedUi.mobileOpen = !resolvedUi.mobileOpen;
-        renderFilterBar(container, pageType, state, onChange, cfg, resolvedUi);
-      });
-    }
 
     var upperMoreBtn = container.querySelector("[data-wsc-toggle-more]");
     if (upperMoreBtn) {
       upperMoreBtn.addEventListener("click", function () {
-        resolvedUi.upperMoreOpen = !resolvedUi.upperMoreOpen;
-        renderFilterBar(container, pageType, state, onChange, cfg, resolvedUi);
+        if (upperMoreBtn.getAttribute("data-wsc-animating")) return;
+        var rerender = function () {
+          renderFilterBar(container, pageType, state, onChange, cfg, resolvedUi);
+        };
+        if (!resolvedUi.upperMoreOpen) {
+          resolvedUi.upperMoreOpen = true;
+          rerender();
+          animateMoreBody(container, true);
+          return;
+        }
+        // Collapse first, then drop the expanded grid from the markup.
+        upperMoreBtn.setAttribute("data-wsc-animating", "1");
+        animateMoreBody(container, false, function () {
+          resolvedUi.upperMoreOpen = false;
+          rerender();
+        });
       });
     }
 
@@ -2039,6 +2136,21 @@
         var val = btn.getAttribute("data-wsc-val");
         var patch = { page: 1 };
         patch[field] = toggleCsvToken(state[field], val);
+        onChange(patch);
+      });
+    });
+
+    container.querySelectorAll(".wsc-active-chip").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var patch = { page: 1 };
+        var field = btn.getAttribute("data-wsc-chip-field");
+        if (field) {
+          patch[field] = toggleCsvToken(state[field], btn.getAttribute("data-wsc-chip-val"));
+        } else {
+          String(btn.getAttribute("data-wsc-chip-keys") || "").split(",").forEach(function (k) {
+            if (k) patch[k] = "";
+          });
+        }
         onChange(patch);
       });
     });
@@ -2160,6 +2272,7 @@
     resolveFilterSpec: resolveFilterSpec,
     renderCategoryTabs: renderCategoryTabs,
     renderFilterBar: renderFilterBar,
+    countActiveFilters: countActiveFilters,
     TOGGLE_FILTERS: TOGGLE_FILTERS,
   };
 })();

@@ -532,7 +532,7 @@ html.wsc-is-ring-review shopify-accelerated-checkout {
   display: inline-flex;
   align-items: center;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--wsc-btn-radius, 999px);
   border: 1px solid #e5e7eb;
   background: #ffffff;
   color: #374151 !important;
@@ -566,37 +566,171 @@ html.wsc-is-ring-review shopify-accelerated-checkout {
   gap: 24px;
 }
 
-.wsc-mobile-filter-toggle {
-  width: 100%;
-  padding: 12px 16px;
-  border-radius: var(--wsc-radius, 10px);
-  border: 1px solid var(--wsc-secondary-border, #e5e7eb);
-  background: var(--wsc-secondary, #f8f8f8);
-  color: var(--wsc-secondary-text, #1a1a1a);
-  font-size: 12.5px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  margin-bottom: 12px;
-}
-
 .wsc-filters-panel-box {
   display: none;
 }
 
-.wsc-filters-panel-box.is-mobile-open {
-  display: block;
-  margin-bottom: 20px;
+/* ---------- Mobile filter bottom sheet (< 980px) ----------
+   Opens from the toolbar filter button at 80% height and grows to full screen once its
+   content is scrolled. Header: title, Reset all, close. Footer: sticky Apply button. */
+.wsc-sheet-head,
+.wsc-sheet-backdrop { display: none; }
+
+@media (max-width: 979px) {
+  html.wsc-sheet-lock,
+  html.wsc-sheet-lock body { overflow: hidden; }
+
+  .wsc-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 2147482000;
+    background: rgba(17, 24, 39, 0.45);
+    animation: wscSheetFade 0.24s ease;
+  }
+  .wsc-sheet-backdrop.is-leaving { opacity: 0; transition: opacity 0.22s ease; }
+
+  .wsc-filters-panel-box.is-mobile-open {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2147482001;
+    height: 80vh;
+    height: 80dvh;
+    margin: 0;
+    background: var(--wsc-secondary, #ffffff);
+    color: var(--wsc-secondary-text, #111827);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px rgba(17, 24, 39, 0.18);
+    overflow: hidden;
+    transition: height 0.3s cubic-bezier(0.2, 0, 0, 1), border-radius 0.3s ease, transform 0.22s ease;
+  }
+  .wsc-filters-panel-box.is-mobile-open.is-full {
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .wsc-filters-panel-box.is-mobile-open.is-entering { animation: wscSheetUp 0.32s cubic-bezier(0.2, 0, 0, 1); }
+  .wsc-filters-panel-box.is-mobile-open.is-leaving { transform: translateY(100%); }
+
+  .wsc-filters-panel-box.is-mobile-open .wsc-sheet-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    padding: 20px 16px 14px;
+    border-bottom: 1px solid var(--wsc-secondary-border, #ece8e3);
+  }
+  .wsc-sheet-grip {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 38px;
+    height: 4px;
+    margin-left: -19px;
+    border-radius: 999px;
+    background: #d6d1ca;
+    transition: opacity 0.2s ease;
+  }
+  .is-full .wsc-sheet-grip { opacity: 0; }
+  .wsc-sheet-title {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .wsc-sheet-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--wsc-accent, var(--wsc-primary, #1a1a1a));
+    color: var(--wsc-accent-text, #ffffff);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  button.wsc-sheet-reset {
+    margin: 0;
+    padding: 6px 4px;
+    min-height: 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--wsc-secondary-muted, #6b7280);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  button.wsc-sheet-close {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--wsc-secondary-border, #e7e2dc);
+    border-radius: 999px;
+    background: #ffffff;
+    color: #111827;
+    cursor: pointer;
+  }
+
+  .wsc-filters-panel-box.is-mobile-open .wsc-sheet-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .wsc-filters-panel-box.is-mobile-open .wsc-side-board {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 4px 16px 0;
+  }
+  .wsc-filters-panel-box.is-mobile-open .wsc-filter-head-row { display: none; }
+  .wsc-filters-panel-box.is-mobile-open .wsc-filter-sticky-apply {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin: 6px -16px 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--wsc-secondary, #ffffff);
+    border-top: 1px solid var(--wsc-secondary-border, #ece8e3);
+  }
+  .wsc-filters-panel-box.is-mobile-open .wsc-apply-btn { height: 46px; font-size: 14px; }
+}
+
+@keyframes wscSheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes wscSheetFade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wsc-filters-panel-box.is-mobile-open,
+  .wsc-sheet-backdrop { animation: none; transition: none; }
 }
 
 .wsc-desktop-only-upper { display: none; }
 .wsc-mobile-only-side { display: block; }
 
 @media (min-width: 980px) {
-  .wsc-mobile-filter-toggle { display: none; }
   .wsc-filters-panel-box { display: block; }
+  .wsc-mobile-filter-btn { display: none !important; }
   .wsc-desktop-only-upper { display: block; }
   .wsc-mobile-only-side { display: none; }
 
@@ -681,6 +815,25 @@ html.wsc-is-ring-review shopify-accelerated-checkout {
   z-index: 1;
 }
 
+/* Stepper gaps for grade sliders (Color, Clarity, Cut, Polish, Symmetry, Fluorescence).
+   They sit above the fill so each stop shows as a break inside the selected range too. */
+.wsc-dual-steps {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.wsc-dual-step {
+  position: absolute;
+  top: 50%;
+  /* A blank break in the track: painted in the surface colour behind the filters. */
+  width: 4px;
+  height: 8px;
+  background: var(--wsc-step-gap, #ffffff);
+  transform: translate(-50%, -50%);
+}
+
 input[type="range"].wsc-dual-input {
   -webkit-appearance: none;
   appearance: none;
@@ -724,7 +877,6 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   cursor: grab;
 }
 
-.wsc-range-ticks,
 .wsc-grade-ticks {
   display: flex;
   justify-content: space-between;
@@ -745,6 +897,23 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   cursor: pointer;
   white-space: nowrap;
 }
+
+/* Grade labels sit under their slider stops (stepper layout). */
+.wsc-grade-ticks {
+  position: relative;
+  display: block;
+  height: 20px;
+}
+
+.wsc-grade-ticks .wsc-grade-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  line-height: 1.4;
+}
+
+.wsc-grade-ticks .wsc-grade-tick:first-child { left: 0; transform: none; padding-left: 0; }
+.wsc-grade-ticks .wsc-grade-tick:last-child { left: auto; right: 0; transform: none; padding-right: 0; }
 
 .wsc-grade-tick:hover { color: #111827; }
 .wsc-grade-tick.is-active {
@@ -769,19 +938,16 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
 
 /* ---------- UPPER VIEW FILTER BOARD ---------- */
 .wsc-upper-board {
-  background: var(--wsc-secondary, #fafaf9);
-  color: var(--wsc-secondary-text, #111827);
-  border: 1px solid var(--wsc-secondary-border, #e5e7eb);
-  border-radius: calc(var(--wsc-radius, 12px) + 2px);
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+    display: flex;
+    flex-direction: column;
 }
 
+/* Price takes exactly one row-2 column (same width as Clarity); Shape gets the rest. */
 .wsc-up-row-1 {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
+  grid-template-columns:
+    minmax(0, 1fr)
+    calc((100% - (max(var(--wsc-row2-cols, 3), 2) - 1) * 14px) / max(var(--wsc-row2-cols, 3), 2));
   gap: 14px;
 }
 
@@ -795,7 +961,6 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
 .wsc-up-more-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
 }
 
 .wsc-up-more-row-2 {
@@ -812,10 +977,7 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
 }
 
 .wsc-up-card {
-  background: #ffffff;
   color: #111827;
-  border: 1px solid #e5e7eb;
-  border-radius: var(--wsc-radius, 12px);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -882,28 +1044,50 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
 .wsc-up-shape-item {
   min-width: 68px;
   flex: 1 0 68px;
-  padding: 10px 6px;
+  padding: 8px 6px;
   border-radius: var(--wsc-btn-radius, 10px);
-  border: 1px solid #e5e7eb;
-  background: #ffffff;
+  /* Borderless tiles: hover and selection show as a soft tint instead. */
+  border: 1px solid transparent;
+  background: transparent;
   color: #374151;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.wsc-up-shape-item:hover { border-color: #9ca3af; }
+.wsc-up-shape-item .wsc-shape-svg { width: 38px; height: 38px; }
+.wsc-up-shape-item:hover { background: #f5f3f0; }
 .wsc-up-shape-item.is-active {
   background: var(--wsc-secondary, #f5f0e8);
   color: var(--wsc-secondary-text, #111827);
-  border-color: var(--wsc-accent, var(--wsc-primary, #1a1a1a));
   font-weight: 600;
+}
+.wsc-up-shape-item.is-active .wsc-shape-svg { color: var(--wsc-accent, var(--wsc-primary, #1a1a1a)); }
+
+/* Keep theme `button` styles from widening the tiles (larger font, padding, min-height). */
+button.wsc-up-shape-item {
+  box-sizing: border-box;
+  min-height: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* Wide screens: every shape fits in one row, so drop the slider arrows and let tiles
+   share the width. Narrower screens keep the scrollable track with arrows. */
+@media (min-width: 1024px) {
+  .wsc-up-shape-carousel .wsc-up-scroll-btn { display: none; }
+  .wsc-up-shape-track { overflow-x: visible; gap: 4px; }
+  .wsc-up-shape-track .wsc-up-shape-item { flex: 1 1 0; min-width: 0; padding: 8px 2px; }
 }
 
 .wsc-inline-pair {
@@ -1005,6 +1189,52 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   gap: 6px;
 }
 
+/* Certificate filter: rounded pills with the lab logo (or a neutral seal) beside the name. */
+.wsc-cert-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.wsc-cert-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  /* Same footprint as the 360° video / Fast shipping toggle pills. */
+  height: 40px;
+  padding: 0 18px 0 14px;
+  border: 1px solid #d9d9d9;
+  border-radius: var(--wsc-btn-radius, 999px);
+  background: #ffffff;
+  color: #1f2937;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.wsc-cert-filter-pill:hover { border-color: #9ca3af; }
+
+.wsc-cert-filter-pill.is-active {
+  border-color: var(--wsc-primary, #1a1a1a);
+  box-shadow: inset 0 0 0 1px var(--wsc-primary, #1a1a1a);
+  background: var(--wsc-secondary, #f5f5f5);
+}
+
+.wsc-cert-logo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #6b7280;
+}
+
+.wsc-cert-logo img { width: 100%; height: 100%; object-fit: contain; }
+.wsc-cert-logo img { display: block; max-width: 18px; max-height: 18px; }
+.wsc-cert-seal { width: 16px; height: 16px; }
+
 .wsc-cert-pill-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1030,10 +1260,65 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   gap: 10px;
 }
 
+/* Selected-filter chips fill the left of the toggle row; toggles stay right. */
+.wsc-active-chips {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.wsc-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 12px 0 16px;
+  border: none;
+  border-radius: var(--wsc-btn-radius, 999px);
+  background: #f6efe8;
+  background: color-mix(in srgb, var(--wsc-accent, #b5530f) 9%, #ffffff);
+  color: #5c2d0a;
+  color: color-mix(in srgb, var(--wsc-accent, #b5530f) 55%, #000000);
+  font-family: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.wsc-active-chip:hover { background: color-mix(in srgb, var(--wsc-accent, #b5530f) 16%, #ffffff); }
+.wsc-active-chip svg { flex-shrink: 0; opacity: 0.75; }
+
+.wsc-chips-clear {
+  background: none;
+  border: none;
+  padding: 4px 2px;
+  margin-left: 4px;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: #374151;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .wsc-up-toggles {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 10px;
+}
+
+/* Open state: Fast shipping then More Filters, right-aligned in the free grid cell so the
+   More Filters button keeps the same right edge as in the closed bar. */
+.wsc-up-card--toggles { padding-right: 0; }
+.wsc-up-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
 }
 
@@ -1044,7 +1329,7 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   height: 40px;
   padding: 0 18px 0 14px;
   border: 1px solid #d9d9d9;
-  border-radius: 999px;
+  border-radius: var(--wsc-btn-radius, 999px);
   background: #ffffff;
   color: #1f2937;
   font-family: inherit;
@@ -1089,7 +1374,7 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   height: 40px;
   padding: 0 14px 0 16px;
   border: 1px solid #d9d9d9;
-  border-radius: 999px;
+  border-radius: var(--wsc-btn-radius, 999px);
   background: #ffffff;
   color: #1f2937;
   font-family: inherit;
@@ -1099,6 +1384,26 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
 
 .wsc-up-more-head:hover,
 .wsc-up-more-head[aria-expanded="true"] { border-color: var(--wsc-primary, #1a1a1a); }
+
+/* One footprint for every filter pill button (certificate, 360° video, Fast shipping,
+   More Filters). Element+class specificity keeps theme `button` styles (padding,
+   min-height, font size, line height, letter spacing) from inflating any of them. */
+button.wsc-toggle-pill,
+button.wsc-cert-filter-pill,
+button.wsc-up-more-head {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+}
 
 .wsc-up-more-title {
   display: inline-flex;
@@ -1429,27 +1734,113 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   gap: 12px;
 }
 
-.wsc-sort-box { display: flex; align-items: center; gap: 10px; }
-.wsc-sort-label { font-size: 13px; font-weight: 500; color: #374151; white-space: nowrap; }
-.wsc-sort-wrap { position: relative; display: inline-flex; align-items: center; }
-.wsc-sort-select {
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  appearance: none;
-  min-width: 190px;
+/* Sort dropdown: one trigger pill ("Sort by" + current choice) opening a floating menu. */
+.wsc-sort-dd { position: relative; display: inline-flex; }
+button.wsc-sort-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px 0 14px;
   background: #ffffff;
   border: 1px solid #e7e2dc;
-  border-radius: var(--wsc-btn-radius, 6px);
-  padding: 0 36px 0 14px;
+  border-radius: var(--wsc-btn-radius, 8px);
   font-family: inherit;
   font-size: 13px;
-  font-weight: 400;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
   color: #111827;
   cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
-.wsc-sort-select:focus { outline: none; border-color: var(--wsc-primary, #1a1a1a); }
-.wsc-sort-chev { position: absolute; right: 14px; pointer-events: none; color: #374151; }
+button.wsc-sort-trigger:hover { border-color: #b9b3ab; }
+.wsc-sort-dd.is-open button.wsc-sort-trigger,
+button.wsc-sort-trigger:focus-visible {
+  outline: none;
+  border-color: var(--wsc-primary, #1a1a1a);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wsc-primary, #1a1a1a) 10%, transparent);
+}
+.wsc-sort-ico { color: #6b7280; flex-shrink: 0; }
+.wsc-sort-label { color: #6b7280; font-weight: 400; }
+.wsc-sort-value { font-weight: 600; }
+.wsc-sort-chev { color: #6b7280; margin-left: 2px; transition: transform 0.18s ease; }
+.wsc-sort-dd.is-open .wsc-sort-chev { transform: rotate(180deg); }
+
+.wsc-sort-menu {
+  box-sizing: border-box;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 100%;
+  width: max-content;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid #ece8e3;
+  border-radius: calc(var(--wsc-btn-radius, 8px) + 2px);
+  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.12), 0 2px 6px rgba(17, 24, 39, 0.06);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0s linear 0.16s;
+}
+.wsc-sort-dd.is-open .wsc-sort-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0s;
+}
+.wsc-sort-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: max(4px, calc(var(--wsc-btn-radius, 8px) - 2px));
+  font-size: 13px;
+  line-height: 1.3;
+  color: #374151;
+  cursor: pointer;
+  outline: none;
+}
+.wsc-sort-opt:hover,
+.wsc-sort-opt:focus { background: #f5f3f0; color: #111827; }
+.wsc-sort-opt.is-selected { background: var(--wsc-secondary, #f5f0e8); color: var(--wsc-secondary-text, #111827); font-weight: 600; }
+.wsc-sort-check { color: var(--wsc-accent, var(--wsc-primary, #1a1a1a)); flex-shrink: 0; }
+.wsc-sort-sep { height: 1px; margin: 5px 6px; background: #efebe6; list-style: none; }
+.wsc-sort-head { display: none; }
+
+/* Theme list styles (ul padding-left/indent, li margins, bullets) would push the items in
+   from the left; pin the menu so every row spans the full width. */
+.wsc-sort-dd ul.wsc-sort-menu {
+  margin: 0;
+  padding: 6px;
+  padding-inline-start: 6px;
+  list-style: none;
+  text-indent: 0;
+}
+.wsc-sort-dd ul.wsc-sort-menu > li {
+  width: auto;
+  margin: 0;
+  margin-inline-start: 0;
+  list-style: none;
+  text-indent: 0;
+}
+.wsc-sort-dd ul.wsc-sort-menu > li.wsc-sort-sep { margin: 5px 6px; }
+.wsc-sort-dd ul.wsc-sort-menu > li::before,
+.wsc-sort-dd ul.wsc-sort-menu > li::marker { content: none; display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wsc-sort-menu, .wsc-sort-chev { transition: none; }
+}
 
 .wsc-view-tabs {
   display: inline-flex;
@@ -1528,10 +1919,24 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   .wsc-grid--upper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* Phones: grid view keeps 2 cards per row, with a compact card. */
 @media (max-width: 520px) {
   .wsc-grid,
   .wsc-grid--side,
-  .wsc-grid--upper { grid-template-columns: 1fr; }
+  .wsc-grid--upper { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .wsc-grid .wsc-lcard { padding: 10px; }
+  .wsc-grid .wsc-lcard-media { height: auto; aspect-ratio: 1 / 1; margin: -10px -10px 10px; }
+  .wsc-grid .wsc-lcard-title { font-size: 12.5px; }
+  .wsc-grid .wsc-lcard-specs { font-size: 11px; gap: 1px 5px; }
+  .wsc-grid .wsc-lcard-price-row { gap: 2px 6px; margin: 4px 0 10px; }
+  .wsc-grid .wsc-lcard-price { font-size: 14.5px; }
+  .wsc-grid .wsc-lcard-sep { display: none; }
+  .wsc-grid .wsc-lcard-cert { flex-basis: 100%; font-size: 10.5px; }
+  /* Heart and compare share one 26px column, 10px in from the card edge. */
+  .wsc-grid .wsc-lcard-compare { width: 26px; height: 26px; margin-top: -4px; margin-right: 0; }
+  .wsc-grid .wsc-lcard-icons .wsc-icon-circle { width: 26px; height: 26px; }
+  .wsc-grid .wsc-lcard-360 { width: 26px; height: 26px; font-size: 8px; }
+  .wsc-grid .wsc-lcard-choose { padding-left: 6px; padding-right: 6px; font-size: 11.5px; line-height: 1.2; white-space: normal; }
 }
 
 .wsc-lcard {
@@ -1703,14 +2108,126 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   .wsc-lcard-compare { width: 28px; height: 28px; margin-right: -4px; }
 }
 
-@media (max-width: 640px) {
-  .wsc-toolbar { align-items: flex-start; }
-  .wsc-toolbar-controls { width: 100%; gap: 8px; }
-  .wsc-sort-box { flex: 1 1 100%; }
-  .wsc-sort-wrap { flex: 1; }
-  .wsc-sort-select { width: 100%; min-width: 0; }
-  .wsc-compare-btn { padding: 0 14px; }
+/* Toolbar badge (active filters / compare count) and the phone-only filter button. */
+.wsc-mobile-filter-btn { display: none; }
+.wsc-tb-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--wsc-accent, var(--wsc-primary, #1a1a1a));
+  color: var(--wsc-accent-text, #ffffff);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
 }
+.wsc-compare-btn { position: relative; }
+.wsc-compare-btn .wsc-tb-badge { display: none; }
+
+/* Phones/tablets: filter icon on the left and sort, grid, list and compare icon buttons on
+   the right, with the result count on its own line underneath. */
+@media (max-width: 979px) {
+  .wsc-toolbar { flex-wrap: wrap; align-items: center; gap: 10px 6px; }
+  .wsc-toolbar-heading { display: contents; }
+  .wsc-mobile-filter-btn { order: 1; }
+  .wsc-toolbar-controls { order: 2; margin-left: auto; }
+  h1.wsc-toolbar-title { order: 3; flex: 1 1 100%; margin: 0; padding: 0; font-size: 13px; line-height: 1.3; }
+  button.wsc-mobile-filter-btn {
+    position: relative;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #e7e2dc;
+    border-radius: var(--wsc-btn-radius, 8px);
+    background: #ffffff;
+    color: #111827;
+    cursor: pointer;
+  }
+  .wsc-toolbar-controls { flex-wrap: nowrap; gap: 5px; flex-shrink: 0; }
+  .wsc-view-tabs { gap: 5px; }
+  .wsc-view-tab { width: 38px; height: 38px; }
+
+  .wsc-sort-dd button.wsc-sort-trigger { width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .wsc-sort-dd .wsc-sort-label,
+  .wsc-sort-dd .wsc-sort-value,
+  .wsc-sort-dd .wsc-sort-chev { display: none; }
+  .wsc-sort-dd .wsc-sort-ico { width: 17px; height: 17px; color: #111827; }
+  /* Sort options open as a small bottom sheet over a dimmed backdrop. */
+  .wsc-sort-dd.is-open::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 2147482000;
+    background: rgba(17, 24, 39, 0.45);
+    animation: wscSheetFade 0.2s ease;
+  }
+  .wsc-sort-dd ul.wsc-sort-menu {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2147482001;
+    width: auto;
+    min-width: 0;
+    padding: 8px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px rgba(17, 24, 39, 0.18);
+    transform: translateY(100%);
+    transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, visibility 0s linear 0.26s;
+  }
+  .wsc-sort-dd.is-open ul.wsc-sort-menu {
+    transform: translateY(0);
+    transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, visibility 0s;
+  }
+  .wsc-sort-dd ul.wsc-sort-menu > li.wsc-sort-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 4px 8px 12px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #111827;
+  }
+  .wsc-sort-dd ul.wsc-sort-menu > li.wsc-sort-opt { padding: 13px 12px; font-size: 14px; }
+  .wsc-sort-dd button.wsc-sort-close {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #e7e2dc;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #111827;
+    cursor: pointer;
+  }
+
+  .wsc-compare-btn { width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .wsc-compare-btn .wsc-compare-text { display: none; }
+  .wsc-compare-btn .wsc-tb-badge { display: block; }
+}
+
 
 .wsc-lcard-quick {
   position: absolute;
@@ -1739,6 +2256,11 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
 
 @media (max-width: 1240px) {
   .wsc-lcard-quick { width: 28px; height: 28px; }
+}
+
+/* Phones/tablets: no quick-view + button on the cards (tap the card or Details instead). */
+@media (max-width: 979px) {
+  .wsc-lcard .wsc-lcard-quick { display: none; }
 }
 
 /* Diamond Quick View Popup (detail page UI in a modal) */
@@ -1801,12 +2323,40 @@ html.wsc-quickview-open body { overflow: hidden; }
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
 }
-.wsc-lrow-img { max-width: 90%; max-height: 90%; object-fit: contain; }
+/* Photo fills the whole thumbnail box, same as the grid cards. */
+.wsc-lrow-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  border-radius: 0;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wsc-lrow:hover .wsc-lrow-img { transform: scale(1.04); }
 .wsc-lrow-info { flex: 1; min-width: 200px; }
 .wsc-lrow-title { margin: 0; font-size: 14.5px; font-weight: 600; color: #111827; }
 .wsc-lrow-meta { margin: 4px 0 0; font-size: 12px; color: #6b7280; }
 .wsc-lrow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Phones/tablets: text sits beside the photo (filling the space next to it) and the
+   action buttons take a full-width row underneath. */
+@media (max-width: 979px) {
+  .wsc-lrow { align-items: flex-start; gap: 12px 14px; padding: 12px; }
+  .wsc-lrow-media { width: 96px; height: 96px; }
+  .wsc-lrow-info { flex: 1 1 0; min-width: 0; align-self: center; }
+  .wsc-lrow-title { font-size: 13.5px; line-height: 1.3; }
+  .wsc-lrow-meta { font-size: 11.5px; line-height: 1.4; }
+  .wsc-lrow-actions { flex: 1 1 100%; }
+  .wsc-lrow .wsc-lcard-price-row { margin-bottom: 0; }
+  .wsc-lrow .wsc-lcard-sep { display: none; }
+  .wsc-lrow .wsc-lcard-cert { flex-basis: 100%; }
+  /* Choose fills the rest of the button row, or the whole next line when it wraps. */
+  .wsc-lrow-actions .wsc-btn-primary-sm { flex: 1 1 auto; }
+}
 
 .wsc-btn-primary-sm,
 .wsc-btn-outline-sm {
@@ -2241,7 +2791,7 @@ html.wsc-quickview-open body { overflow: hidden; }
 .wsc-skeleton-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .wsc-skeleton-grid.wsc-grid--side { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 979px) { .wsc-skeleton-grid, .wsc-skeleton-grid.wsc-grid--side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .wsc-skeleton-grid, .wsc-skeleton-grid.wsc-grid--side { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .wsc-skeleton-grid, .wsc-skeleton-grid.wsc-grid--side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 
 .wsc-skeleton-card {
   height: 330px;

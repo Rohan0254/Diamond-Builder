@@ -64,7 +64,6 @@
     maxDepth: "",
     minLwRatio: "",
     maxLwRatio: "",
-    hasVideo: "",
     quickShip: "",
     sort: "price_asc",
     page: 1,
@@ -244,6 +243,124 @@
   if (window.WscByor && typeof window.WscByor.applyThemeTokens === "function") {
     window.WscByor.applyThemeTokens(root, cu);
     window.WscByor.applyThemeTokens(document.documentElement, cu);
+  }
+
+  // Sort options for the results toolbar. `value` is the /api/diamonds `sort` param.
+  var SORT_OPTIONS = [
+    { value: "price_asc", label: "Price: Low to High", group: "Price" },
+    { value: "price_desc", label: "Price: High to Low", group: "Price" },
+    { value: "carat_desc", label: "Carat: High to Low", group: "Carat" },
+    { value: "carat_asc", label: "Carat: Low to High", group: "Carat" },
+    { value: "newest", label: "Newest", group: "Other" },
+  ];
+  var SORT_CHECK_SVG =
+    '<svg class="wsc-sort-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="5 12 10 17 19 7"/></svg>';
+
+  function buildSortDropdownHtml(current) {
+    var active = SORT_OPTIONS.filter(function (o) { return o.value === current; })[0] || SORT_OPTIONS[0];
+    var lastGroup = "";
+    var items = SORT_OPTIONS.map(function (o) {
+      var sep = lastGroup && o.group !== lastGroup ? '<li class="wsc-sort-sep" role="separator"></li>' : "";
+      lastGroup = o.group;
+      var on = o.value === active.value;
+      return (
+        sep +
+        '<li role="option" tabindex="-1" class="wsc-sort-opt' + (on ? " is-selected" : "") +
+        '" data-wsc-sort="' + esc(o.value) + '" aria-selected="' + (on ? "true" : "false") + '">' +
+        "<span>" + esc(o.label) + "</span>" + (on ? SORT_CHECK_SVG : "") + "</li>"
+      );
+    }).join("");
+    return (
+      '<div class="wsc-sort-dd">' +
+      '<button type="button" class="wsc-sort-trigger" aria-haspopup="listbox" aria-expanded="false">' +
+      '<svg class="wsc-sort-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>' +
+      '<span class="wsc-sort-label">Sort by</span>' +
+      '<span class="wsc-sort-value">' + esc(active.label) + "</span>" +
+      '<svg class="wsc-sort-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>' +
+      "</button>" +
+      '<ul class="wsc-sort-menu" role="listbox" aria-label="Sort diamonds">' +
+      '<li class="wsc-sort-head" role="presentation"><span>Sort by</span>' +
+      '<button type="button" class="wsc-sort-close" data-wsc-sort-close="1" aria-label="Close sort options">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>' +
+      "</button></li>" +
+      items + "</ul>" +
+      "</div>"
+    );
+  }
+
+  var sortOutsideBound = false;
+
+  function closeSortDropdowns(except) {
+    document.querySelectorAll(".wsc-sort-dd.is-open").forEach(function (dd) {
+      if (dd === except) return;
+      dd.classList.remove("is-open");
+      var t = dd.querySelector(".wsc-sort-trigger");
+      if (t) t.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function wireSortDropdown(root, onPick) {
+    var dd = root.querySelector(".wsc-sort-dd");
+    if (!dd) return;
+    var trigger = dd.querySelector(".wsc-sort-trigger");
+    var opts = Array.prototype.slice.call(dd.querySelectorAll(".wsc-sort-opt"));
+    var setOpen = function (open, focusSelected) {
+      closeSortDropdowns(dd);
+      dd.classList.toggle("is-open", open);
+      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && focusSelected) {
+        var sel = dd.querySelector(".wsc-sort-opt.is-selected") || opts[0];
+        if (sel) sel.focus();
+      }
+    };
+    var pick = function (opt) {
+      setOpen(false);
+      trigger.focus();
+      onPick(opt.getAttribute("data-wsc-sort"));
+    };
+    trigger.addEventListener("click", function () {
+      setOpen(!dd.classList.contains("is-open"), false);
+    });
+    var closeBtn = dd.querySelector("[data-wsc-sort-close]");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", function () {
+        setOpen(false);
+        trigger.focus();
+      });
+    }
+    trigger.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setOpen(true, true);
+      }
+    });
+    opts.forEach(function (opt, i) {
+      opt.addEventListener("click", function () { pick(opt); });
+      opt.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          var next = opts[(i + (e.key === "ArrowDown" ? 1 : opts.length - 1)) % opts.length];
+          next.focus();
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          pick(opt);
+        } else if (e.key === "Escape" || e.key === "Tab") {
+          setOpen(false);
+          if (e.key === "Escape") trigger.focus();
+        }
+      });
+    });
+    if (!sortOutsideBound) {
+      sortOutsideBound = true;
+      document.addEventListener("click", function (e) {
+        // Outside the dropdown, or on its phone backdrop (the .wsc-sort-dd::before overlay).
+        var hit = e.target.closest ? e.target.closest(".wsc-sort-dd") : null;
+        if (!hit || e.target === hit) closeSortDropdowns(null);
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeSortDropdowns(null);
+      });
+    }
   }
 
   function esc(str) {
@@ -1418,24 +1535,14 @@
     var cmpCount = getCompareList().length;
     var hasResults = diamonds.length > 0;
     var showCompareBtn = showCompare && (hasResults || cmpCount > 0);
+    var activeFilterCount = typeof Filters.countActiveFilters === "function" ? Filters.countActiveFilters(state) : 0;
 
     var controlsHtml = "";
     if (hasResults || showCompareBtn) {
       controlsHtml =
         '<div class="wsc-toolbar-controls">' +
         (hasResults
-          ? '<div class="wsc-sort-box">' +
-            '<label for="wsc-sort-select" class="wsc-sort-label">Sort by:</label>' +
-            '<div class="wsc-sort-wrap">' +
-            '<select id="wsc-sort-select" class="wsc-sort-select">' +
-            '<option value="price_asc"' + (state.sort === "price_asc" ? " selected" : "") + ">Price: Low to High</option>" +
-            '<option value="price_desc"' + (state.sort === "price_desc" ? " selected" : "") + ">Price: High to Low</option>" +
-            '<option value="carat_desc"' + (state.sort === "carat_desc" ? " selected" : "") + ">Carat: High to Low</option>" +
-            '<option value="carat_asc"' + (state.sort === "carat_asc" ? " selected" : "") + ">Carat: Low to High</option>" +
-            '<option value="newest"' + (state.sort === "newest" ? " selected" : "") + ">Newest</option>" +
-            "</select>" +
-            '<svg class="wsc-sort-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>' +
-            "</div></div>" +
+          ? buildSortDropdownHtml(state.sort) +
             '<div class="wsc-view-tabs" role="tablist" aria-label="View Mode">' +
             '<button type="button" role="tab" class="wsc-view-tab' +
             (state.viewMode === "grid" ? " wsc-view-tab--active" : "") +
@@ -1449,11 +1556,13 @@
             "</button></div>"
           : "") +
         (showCompareBtn
-          ? '<button type="button" class="wsc-compare-btn" id="wsc-open-compare-drawer">' +
+          ? '<button type="button" class="wsc-compare-btn" id="wsc-open-compare-drawer" aria-label="Compare (' + cmpCount + ')">' +
             ICON_COMPARE +
-            "<span>Compare (" +
+            '<span class="wsc-compare-text">Compare (' +
             cmpCount +
-            ")</span></button>"
+            ")</span>" +
+            (cmpCount ? '<span class="wsc-tb-badge" aria-hidden="true">' + cmpCount + "</span>" : "") +
+            "</button>"
           : "") +
         "</div>";
     }
@@ -1461,6 +1570,12 @@
     var toolbarHtml =
       '<div class="wsc-toolbar">' +
       '<div class="wsc-toolbar-heading">' +
+      // Phones only: opens the filter bottom sheet (hidden from 980px, where filters sit inline).
+      '<button type="button" class="wsc-mobile-filter-btn" data-wsc-open-filters="1" aria-label="Filters' +
+      (activeFilterCount ? " (" + activeFilterCount + " active)" : "") + '">' +
+      '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="10" cy="17" r="2" fill="#fff"/></svg>' +
+      (activeFilterCount ? '<span class="wsc-tb-badge" aria-hidden="true">' + activeFilterCount + "</span>" : "") +
+      "</button>" +
       '<h1 class="wsc-toolbar-title">' +
       esc(total.toLocaleString()) +
       " " +
@@ -1501,15 +1616,23 @@
     viewEl.innerHTML = toolbarHtml + bodyHtml + loadMoreHtml;
     wireImageFallbacks(viewEl);
 
-    var sortEl = document.getElementById("wsc-sort-select");
-    if (sortEl) {
-      sortEl.addEventListener("change", function () {
-        state.sort = sortEl.value;
-        state.page = 1;
-        saveCachedListState(state);
-        fetchDiamonds();
+    var openFiltersBtn = viewEl.querySelector("[data-wsc-open-filters]");
+    if (openFiltersBtn) {
+      openFiltersBtn.addEventListener("click", function () {
+        if (typeof window.__wscRenderFilters !== "function") return;
+        uiState.mobileOpen = true;
+        uiState.mobileSheetEnter = true;
+        window.__wscRenderFilters();
       });
     }
+
+    wireSortDropdown(viewEl, function (value) {
+      if (value === state.sort) return;
+      state.sort = value;
+      state.page = 1;
+      saveCachedListState(state);
+      fetchDiamonds();
+    });
 
     var cmpDrawerBtn = document.getElementById("wsc-open-compare-drawer");
     if (cmpDrawerBtn) {

@@ -217,6 +217,70 @@ function ColorControl({ title, hint, customLabel, presets, value, onChange }) {
   );
 }
 
+/** Lab → logo URL rows for the storefront Certificate filter pills (`customization.certificateLogos`). */
+function CertificateLogosEditor({ value, onChange }) {
+  const [newLab, setNewLab] = useState("");
+  const [newUrl, setNewUrl] = useState("");
+  const logos = value && typeof value === "object" ? value : {};
+  const labs = Object.keys(logos);
+  const readValue = (e) => String(e.currentTarget?.value ?? e.target?.value ?? "");
+
+  const addLogo = () => {
+    const lab = newLab.trim().toUpperCase();
+    if (!lab || !newUrl.trim()) return;
+    onChange({ ...logos, [lab]: newUrl.trim() });
+    setNewLab("");
+    setNewUrl("");
+  };
+
+  return (
+    <s-stack direction="block" gap="small">
+      <div>
+        <s-text fontWeight="semibold" fontSize="small">Certificate logos</s-text>
+        <s-text color="subdued" fontSize="small-100">
+          {" "}— shown on the Certificate filter. Use an https image URL, e.g. from Content → Files.
+        </s-text>
+      </div>
+      {labs.map((lab) => (
+        <s-stack key={lab} direction="inline" gap="small" alignItems="end">
+          <s-url-field
+            label={`${lab} logo URL`}
+            value={logos[lab]}
+            onChange={(e) => onChange({ ...logos, [lab]: readValue(e) })}
+          />
+          <s-button
+            variant="tertiary"
+            icon="delete"
+            accessibilityLabel={`Remove ${lab} logo`}
+            onClick={() => {
+              const next = { ...logos };
+              delete next[lab];
+              onChange(next);
+            }}
+          />
+        </s-stack>
+      ))}
+      <s-stack direction="inline" gap="small" alignItems="end">
+        <s-text-field
+          label="Lab"
+          placeholder="GIA"
+          value={newLab}
+          onChange={(e) => setNewLab(readValue(e))}
+        />
+        <s-url-field
+          label="Logo URL"
+          placeholder="https://cdn.shopify.com/…"
+          value={newUrl}
+          onChange={(e) => setNewUrl(readValue(e))}
+        />
+        <s-button variant="secondary" onClick={addLogo} disabled={!newLab.trim() || !newUrl.trim()}>
+          Add
+        </s-button>
+      </s-stack>
+    </s-stack>
+  );
+}
+
 export default function Customize() {
   const loaderData = useLoaderData();
   const fetcher = useFetcher();
@@ -334,6 +398,16 @@ export default function Customize() {
         "showVerifiedReviews",
       ]) {
         if (typeof input[boolKey] === "boolean") patch[boolKey] = input[boolKey];
+      }
+      // Merge lab logos: { GIA: "https://…" } sets one; an empty string removes it.
+      if (input.certificateLogos && typeof input.certificateLogos === "object") {
+        const merged = { ...(cur.draft.certificateLogos || {}) };
+        for (const [lab, url] of Object.entries(input.certificateLogos)) {
+          const key = String(lab).trim().toUpperCase();
+          if (url) merged[key] = String(url);
+          else delete merged[key];
+        }
+        patch.certificateLogos = merged;
       }
 
       const nextDraft = normalizeCustomization({ ...cur.draft, ...patch }, cur.draft.stripStyle);
@@ -660,6 +734,13 @@ export default function Customize() {
                         onChange={(e) =>
                           updateField("showCompareOnCards", Boolean(e.currentTarget?.checked ?? e.target?.checked))
                         }
+                      />
+
+                      <s-divider />
+
+                      <CertificateLogosEditor
+                        value={draft.certificateLogos}
+                        onChange={(next) => updateField("certificateLogos", next)}
                       />
                     </s-stack>
                   )}

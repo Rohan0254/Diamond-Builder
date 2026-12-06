@@ -15,6 +15,7 @@ import {
   getContrastRatio,
   getContrastTextColor,
   getThemeContrastColors,
+  normalizeCertificateLogos,
   normalizeCustomization,
   normalizeFilterLayout,
   normalizePageWidth,
@@ -118,6 +119,26 @@ test("countCustomizationChanges counts exact number of modified editable fields"
     filterLayout: "side",
   });
   assert.equal(countCustomizationChanges(edited, base), 3);
+});
+
+test("normalizeCertificateLogos keeps valid https lab logos and drops the rest", () => {
+  const logos = normalizeCertificateLogos({
+    " gia ": "https://cdn.shopify.com/s/files/gia.png",
+    IGI: "http://insecure.example/igi.png",
+    GCAL: "not a url",
+    "": "https://cdn.shopify.com/blank.png",
+  });
+  assert.deepEqual(logos, { GIA: "https://cdn.shopify.com/s/files/gia.png" });
+  assert.deepEqual(
+    normalizeCertificateLogos([{ lab: "igi", url: "https://cdn.shopify.com/igi.svg" }]),
+    { IGI: "https://cdn.shopify.com/igi.svg" },
+  );
+  assert.deepEqual(normalizeCertificateLogos(null), {});
+
+  const base = normalizeCustomization(DEFAULT_CUSTOMIZATION);
+  const withLogo = normalizeCustomization({ ...base, certificateLogos: logos });
+  assert.equal(countCustomizationChanges(withLogo, base), 1);
+  assert.equal(countCustomizationChanges(withLogo, normalizeCustomization(withLogo)), 0);
 });
 
 test("storefront categories include Natural Colored Diamonds and normalize cleanly", () => {
