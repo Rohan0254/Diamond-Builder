@@ -107,7 +107,38 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   enable3DViewer: true,
   enableEngraving: false,
   showVerifiedReviews: false,
+  // Lab code (upper-case) → https logo URL, shown on the storefront Certificate filter pills.
+  certificateLogos: Object.freeze({}),
 });
+
+export const MAX_CERTIFICATE_LOGOS = 12;
+const CERT_LAB_PATTERN = /^[A-Z0-9][A-Z0-9 .&-]{0,15}$/;
+
+/**
+ * Normalizes `{ GIA: "https://…" }` (or `[{ lab, url }]`) into a clean lab → https URL map.
+ * Drops blank/invalid entries; keys are trimmed and upper-cased.
+ */
+export function normalizeCertificateLogos(raw) {
+  const entries = Array.isArray(raw)
+    ? raw.map((row) => [row?.lab, row?.url])
+    : raw && typeof raw === "object"
+      ? Object.entries(raw)
+      : [];
+  const out = {};
+  for (const [labRaw, urlRaw] of entries) {
+    if (Object.keys(out).length >= MAX_CERTIFICATE_LOGOS) break;
+    const lab = String(labRaw ?? "").trim().toUpperCase();
+    const url = String(urlRaw ?? "").trim();
+    if (!CERT_LAB_PATTERN.test(lab) || url.length > 500) continue;
+    try {
+      if (new URL(url).protocol !== "https:") continue;
+    } catch {
+      continue;
+    }
+    out[lab] = url;
+  }
+  return out;
+}
 
 const HEX_PATTERN = /^#([0-9a-f]{6})$/i;
 const SHORT_HEX_PATTERN = /^#([0-9a-f]{3})$/i;
@@ -255,6 +286,7 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
       typeof src.showVerifiedReviews === "boolean"
         ? src.showVerifiedReviews
         : DEFAULT_CUSTOMIZATION.showVerifiedReviews,
+    certificateLogos: normalizeCertificateLogos(src.certificateLogos),
   };
 }
 
@@ -264,7 +296,11 @@ export function countCustomizationChanges(draft, saved) {
   const b = normalizeCustomization(saved);
   let count = 0;
   for (const key of Object.keys(DEFAULT_CUSTOMIZATION)) {
-    if (a[key] !== b[key]) count += 1;
+    const differs =
+      a[key] && typeof a[key] === "object"
+        ? JSON.stringify(a[key]) !== JSON.stringify(b[key])
+        : a[key] !== b[key];
+    if (differs) count += 1;
   }
   return count;
 }
