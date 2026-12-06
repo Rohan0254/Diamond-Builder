@@ -38,6 +38,20 @@
     rotationAngle: 0,
     autoSpin: false,
     useInteractive360Fallback: false,
+    hand: {
+      mode: "model",
+      carat: null,
+      diamondId: null,
+      skinTone: 35,
+      skinDrawerOpen: true,
+      ringSize: 6.0,
+      userPhotoUrl: "",
+      userX: 50,
+      userY: 48,
+      userScale: 1,
+      userRotate: 0,
+      fullscreen: false,
+    },
   };
 
   var defaultState = {
@@ -803,6 +817,591 @@
     }
   }
 
+  var HAND_SHAPE_RATIOS = {
+    ROUND: { wFactor: 1.0, aspect: 1.0 },
+    PRINCESS: { wFactor: 0.9, aspect: 1.0 },
+    ASSCHER: { wFactor: 0.88, aspect: 1.0 },
+    CUSHION: { wFactor: 0.92, aspect: 1.08 },
+    OVAL: { wFactor: 0.85, aspect: 1.38 },
+    EMERALD: { wFactor: 0.82, aspect: 1.35 },
+    RADIANT: { wFactor: 0.85, aspect: 1.25 },
+    PEAR: { wFactor: 0.84, aspect: 1.48 },
+    MARQUISE: { wFactor: 0.76, aspect: 1.8 },
+    HEART: { wFactor: 0.96, aspect: 0.94 },
+  };
+
+  function getHandDiamondMm(shape, carat) {
+    var c = Math.max(0.2, Math.min(6.0, Number(carat) || 1));
+    var key = String(shape || "ROUND").trim().toUpperCase();
+    var spec = HAND_SHAPE_RATIOS[key] || HAND_SHAPE_RATIOS.ROUND;
+    var baseRoundMm = 6.5 * Math.cbrt(c);
+    var widthMm = baseRoundMm * spec.wFactor;
+    var lengthMm = widthMm * spec.aspect;
+    return {
+      widthMm: widthMm,
+      lengthMm: lengthMm,
+      label: widthMm.toFixed(1) + " × " + lengthMm.toFixed(1) + " mm",
+    };
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function getSkinToneCssFilter(toneVal) {
+    var t = Math.max(0, Math.min(100, Number(toneVal) || 35));
+    var stops = [
+      { pos: 0, br: 1.13, ct: 0.94, sat: 0.78, sep: 0.0 },
+      { pos: 35, br: 1.0, ct: 1.0, sat: 1.0, sep: 0.0 },
+      { pos: 70, br: 0.76, ct: 1.09, sat: 1.14, sep: 0.14 },
+      { pos: 100, br: 0.52, ct: 1.18, sat: 1.22, sep: 0.24 },
+    ];
+    var s0 = stops[0];
+    var s1 = stops[stops.length - 1];
+    for (var i = 0; i < stops.length - 1; i++) {
+      if (t >= stops[i].pos && t <= stops[i + 1].pos) {
+        s0 = stops[i];
+        s1 = stops[i + 1];
+        break;
+      }
+    }
+    var span = Math.max(1, s1.pos - s0.pos);
+    var k = (t - s0.pos) / span;
+    var br = lerp(s0.br, s1.br, k).toFixed(3);
+    var ct = lerp(s0.ct, s1.ct, k).toFixed(3);
+    var sat = lerp(s0.sat, s1.sat, k).toFixed(3);
+    var sep = lerp(s0.sep, s1.sep, k).toFixed(3);
+    return (
+      "brightness(" + br + ") contrast(" + ct + ") saturate(" + sat + ") sepia(" + sep + ") drop-shadow(0 10px 20px rgba(15,23,42,0.16))"
+    );
+  }
+
+  function getSolitaireBandSvg() {
+    return (
+      '<svg class="wsc-hand-band-svg" viewBox="0 0 120 34" fill="none" aria-hidden="true">' +
+      "<defs>" +
+      '<linearGradient id="wscBandGrad" x1="0%" y1="0%" x2="100%" y2="0%">' +
+      '<stop offset="0%" stop-color="#8E959F"/>' +
+      '<stop offset="22%" stop-color="#E5E9F0"/>' +
+      '<stop offset="50%" stop-color="#FFFFFF"/>' +
+      '<stop offset="78%" stop-color="#D8DEE9"/>' +
+      '<stop offset="100%" stop-color="#7B828D"/>' +
+      "</linearGradient>" +
+      "</defs>" +
+      '<rect x="4" y="10" width="112" height="14" rx="7" fill="url(#wscBandGrad)" stroke="#6B7280" stroke-width="1.2"/>' +
+      '<line x1="12" y1="14" x2="108" y2="14" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.5" stroke-linecap="round"/>' +
+      '<circle cx="60" cy="17" r="10" fill="#D1D5DB" stroke="#6B7280" stroke-width="1"/>' +
+      "</svg>"
+    );
+  }
+
+  function getHandIconSvg(toneHex) {
+    return (
+      '<svg class="wsc-hand-mini-icon" viewBox="0 0 24 24" fill="' +
+      toneHex +
+      '" stroke="rgba(0,0,0,0.22)" stroke-width="0.9" aria-hidden="true">' +
+      '<path d="M18 11.5V6a1 1 0 0 0-2 0v4.5h-1V3.5a1 1 0 0 0-2 0v7h-1V2.5a1 1 0 0 0-2 0v8H9V4.5a1 1 0 0 0-2 0v8.4l-1.7-1.6a1.1 1.1 0 0 0-1.6 1.5l3.8 4.4A5.5 5.5 0 0 0 11.7 19H14a4.5 4.5 0 0 0 4.5-4.5v-3a.5.5 0 0 0-.5 0Z"/>' +
+      "</svg>"
+    );
+  }
+
+  function getHandCanvasDims(stageEl, ringSize, userScale, mode) {
+    var w = stageEl ? stageEl.clientWidth : 340;
+    if (!w || w < 120) w = 340;
+    var fingerWidthRatio = 0.112;
+    var fingerWidthPx = w * fingerWidthRatio;
+    var outerFingerMm = 14.8 + (Math.max(4, Math.min(11, Number(ringSize) || 6)) - 4) * 0.85;
+    var pxPerMm = fingerWidthPx / outerFingerMm;
+    if (mode === "yours") {
+      pxPerMm = pxPerMm * (Number(userScale) || 1);
+      fingerWidthPx = outerFingerMm * pxPerMm;
+    }
+    return { fingerWidthPx: fingerWidthPx, pxPerMm: pxPerMm };
+  }
+
+  function renderOnHandStageHtml(diamond, isFullscreen) {
+    var actualCarat = Math.max(0.2, Math.min(6.0, Number(diamond.carats) || 1));
+    if (uiState.hand.diamondId !== diamond.id) {
+      uiState.hand.diamondId = diamond.id;
+      uiState.hand.carat = actualCarat;
+    }
+    var hs = uiState.hand;
+    var activeCarat = hs.carat != null ? hs.carat : actualCarat;
+    var minC = 0.2;
+    var maxC = 6.0;
+    var sliderPct = ((activeCarat - minC) / (maxC - minC)) * 100;
+    var actualPct = ((actualCarat - minC) / (maxC - minC)) * 100;
+    var isDirty = Math.abs(activeCarat - actualCarat) >= 0.015;
+    var mmInfo = getHandDiamondMm(diamond.shape, activeCarat);
+    var handSrc = cfg.modelHandUrl || "";
+    var ticks = [0.5, 1, 2, 3, 4, 5, 6];
+    var showYourPhoto = hs.mode === "yours" && hs.userPhotoUrl;
+
+    var ringOverlayHtml =
+      '<div class="wsc-hand-ring-anchor" id="' +
+      (isFullscreen ? "wsc-hand-fs-anchor" : "wsc-hand-anchor") +
+      '" style="left:' +
+      (hs.mode === "yours" ? hs.userX : 34.4) +
+      "%;top:" +
+      (hs.mode === "yours" ? hs.userY : 39.2) +
+      "%;transform:translate(-50%,-50%) rotate(" +
+      (hs.mode === "yours" ? hs.userRotate : -2.5) +
+      'deg);">' +
+      '<div class="wsc-hand-band">' +
+      getSolitaireBandSvg() +
+      "</div>" +
+      '<div class="wsc-hand-focus-ring"></div>' +
+      '<div class="wsc-hand-stone">' +
+      Filters.getFacetedDiamondSvg(diamond.shape, "wsc-diamond-svg--full") +
+      "</div>" +
+      "</div>";
+
+    var viewportBodyHtml = "";
+    if (hs.mode === "model") {
+      viewportBodyHtml =
+        '<div class="wsc-hand-canvas" data-wsc-hand-canvas>' +
+        (handSrc
+          ? '<img class="wsc-hand-photo" src="' +
+            esc(handSrc) +
+            '" alt="Model hand preview" draggable="false" style="filter:' +
+            esc(getSkinToneCssFilter(hs.skinTone)) +
+            ';" />'
+          : '<div class="wsc-hand-fallback-bg"></div>') +
+        ringOverlayHtml +
+        "</div>";
+    } else if (showYourPhoto) {
+      viewportBodyHtml =
+        '<div class="wsc-hand-canvas wsc-hand-canvas--yours" data-wsc-hand-canvas>' +
+        '<img class="wsc-hand-photo wsc-hand-photo--user" src="' +
+        esc(hs.userPhotoUrl) +
+        '" alt="Your hand preview" draggable="false" />' +
+        ringOverlayHtml +
+        '<div class="wsc-hand-drag-pill">Drag ring onto your ring finger</div>' +
+        "</div>";
+    } else {
+      viewportBodyHtml =
+        '<div class="wsc-hand-upload-card">' +
+        '<div class="wsc-hand-upload-icon">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="28" height="28"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' +
+        "</div>" +
+        "<h4>Try on Your Own Hand</h4>" +
+        "<p>Upload a top-down photo of your left hand or use your camera, then drag &amp; calibrate the ring to your finger.</p>" +
+        '<div class="wsc-hand-upload-actions">' +
+        '<label class="wsc-btn-primary-sm wsc-hand-file-lbl">Upload Photo<input type="file" accept="image/*" class="wsc-hand-file-input" data-wsc-hand-file /></label>' +
+        '<button type="button" class="wsc-btn-outline-sm" data-wsc-hand-cam>Use Camera</button>' +
+        "</div>" +
+        '<div class="wsc-hand-cam-wrap" data-wsc-hand-cam-wrap hidden>' +
+        '<video class="wsc-hand-cam-video" autoplay playsinline muted data-wsc-hand-cam-video></video>' +
+        '<div class="wsc-hand-cam-btns">' +
+        '<button type="button" class="wsc-btn-primary-sm" data-wsc-hand-snap>Capture Photo</button>' +
+        '<button type="button" class="wsc-btn-outline-sm" data-wsc-hand-cam-stop>Cancel</button>' +
+        "</div></div></div>";
+    }
+
+    var skinControlHtml =
+      hs.mode === "model"
+        ? '<div class="wsc-hand-skin-wrap">' +
+          '<button type="button" class="wsc-hand-skin-toggle" data-wsc-skin-toggle aria-expanded="' +
+          (hs.skinDrawerOpen ? "true" : "false") +
+          '" title="Adjust skin tone">' +
+          getHandIconSvg("#E2B99B") +
+          '<span class="wsc-hand-chevron">' +
+          (hs.skinDrawerOpen ? "&#9652;" : "&#9662;") +
+          "</span></button>" +
+          (hs.skinDrawerOpen
+            ? '<div class="wsc-hand-skin-drawer">' +
+              getHandIconSvg("#F5D8C3") +
+              '<div class="wsc-hand-skin-track-wrap">' +
+              '<input type="range" min="0" max="100" step="1" value="' +
+              hs.skinTone +
+              '" class="wsc-hand-skin-slider" data-wsc-skin-slider aria-label="Model skin tone" />' +
+              "</div>" +
+              getHandIconSvg("#5A3625") +
+              "</div>"
+            : "") +
+          "</div>"
+        : "";
+
+    var yourToolsHtml =
+      showYourPhoto
+        ? '<div class="wsc-hand-your-tools">' +
+          '<label class="wsc-hand-tool-item"><span>Rotate</span><input type="range" min="-45" max="45" step="1" value="' +
+          hs.userRotate +
+          '" data-wsc-hand-rotate /></label>' +
+          '<label class="wsc-hand-tool-item"><span>Calibrate</span><input type="range" min="0.5" max="2.0" step="0.05" value="' +
+          hs.userScale +
+          '" data-wsc-hand-scale /></label>' +
+          '<label class="wsc-hand-tool-btn">Change<input type="file" accept="image/*" class="wsc-hand-file-input" data-wsc-hand-file /></label>' +
+          "</div>"
+        : "";
+
+    return (
+      '<div class="wsc-pdp-stage wsc-pdp-stage--hand' +
+      (isFullscreen ? " is-fullscreen" : "") +
+      '" data-wsc-hand-root>' +
+      '<div class="wsc-hand-viewport">' +
+      '<div class="wsc-hand-mode-pill" role="tablist" aria-label="Hand preview mode">' +
+      '<button type="button" class="wsc-hand-mode-btn' +
+      (hs.mode === "model" ? " is-active" : "") +
+      '" data-wsc-hand-mode="model">Model hand</button>' +
+      '<button type="button" class="wsc-hand-mode-btn' +
+      (hs.mode === "yours" ? " is-active" : "") +
+      '" data-wsc-hand-mode="yours">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' +
+      "Your hand</button>" +
+      "</div>" +
+      skinControlHtml +
+      viewportBodyHtml +
+      '<button type="button" class="wsc-hand-expand-btn" data-wsc-hand-expand title="' +
+      (isFullscreen ? "Exit fullscreen" : "Expand preview") +
+      '" aria-label="' +
+      (isFullscreen ? "Exit fullscreen" : "Expand preview") +
+      '">' +
+      (isFullscreen
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>') +
+      "</button>" +
+      yourToolsHtml +
+      "</div>" +
+      '<div class="wsc-hand-controls">' +
+      '<div class="wsc-hand-slider-box">' +
+      '<div class="wsc-hand-tooltip" data-wsc-carat-tooltip style="left:' +
+      sliderPct.toFixed(2) +
+      '%;">' +
+      '<span data-wsc-carat-label>' +
+      activeCarat.toFixed(2) +
+      " ct</span>" +
+      '<span class="wsc-hand-mm" data-wsc-carat-mm>' +
+      esc(mmInfo.label) +
+      "</span>" +
+      '<button type="button" class="wsc-hand-reset-btn' +
+      (isDirty ? "" : " is-hidden") +
+      '" data-wsc-carat-reset title="Reset to stone weight (' +
+      actualCarat.toFixed(2) +
+      ' ct)" aria-label="Reset carat">&#8634;</button>' +
+      "</div>" +
+      '<div class="wsc-hand-track-wrap">' +
+      '<span class="wsc-hand-actual-marker" style="left:' +
+      actualPct.toFixed(2) +
+      '%;" title="Selected stone: ' +
+      actualCarat.toFixed(2) +
+      ' ct"></span>' +
+      '<input type="range" min="' +
+      minC +
+      '" max="' +
+      maxC +
+      '" step="0.01" value="' +
+      activeCarat.toFixed(2) +
+      '" class="wsc-hand-carat-slider" data-wsc-carat-slider aria-label="Preview carat size" />' +
+      "</div>" +
+      '<div class="wsc-hand-ticks">' +
+      ticks
+        .map(function (tk) {
+          var p = ((tk - minC) / (maxC - minC)) * 100;
+          return '<span style="left:' + p.toFixed(2) + '%;">' + tk + "</span>";
+        })
+        .join("") +
+      "</div>" +
+      "</div>" +
+      "</div>" +
+      "</div>"
+    );
+  }
+
+  function wireOnHandStage(diamond, scopeEl) {
+    var rootEl = (scopeEl || document).querySelector("[data-wsc-hand-root]");
+    if (!rootEl) return;
+
+    var actualCarat = Math.max(0.2, Math.min(6.0, Number(diamond.carats) || 1));
+    var hs = uiState.hand;
+    var minC = 0.2;
+    var maxC = 6.0;
+    var camStream = null;
+
+    function stopCam() {
+      if (camStream) {
+        camStream.getTracks().forEach(function (tr) {
+          tr.stop();
+        });
+        camStream = null;
+      }
+    }
+
+    function syncVisualSizes() {
+      var canvasEl = rootEl.querySelector("[data-wsc-hand-canvas]");
+      var anchor = rootEl.querySelector(".wsc-hand-ring-anchor");
+      if (!canvasEl || !anchor) return;
+      var activeCarat = hs.carat != null ? hs.carat : actualCarat;
+      var dims = getHandCanvasDims(canvasEl, hs.ringSize, hs.userScale, hs.mode);
+      var mm = getHandDiamondMm(diamond.shape, activeCarat);
+      var stoneW = Math.max(8, mm.widthMm * dims.pxPerMm);
+      var stoneH = Math.max(8, mm.lengthMm * dims.pxPerMm);
+      var bandEl = anchor.querySelector(".wsc-hand-band");
+      var stoneEl = anchor.querySelector(".wsc-hand-stone");
+      var focusEl = anchor.querySelector(".wsc-hand-focus-ring");
+      if (bandEl) {
+        bandEl.style.width = Math.max(22, dims.fingerWidthPx).toFixed(1) + "px";
+      }
+      if (stoneEl) {
+        stoneEl.style.width = stoneW.toFixed(1) + "px";
+        stoneEl.style.height = stoneH.toFixed(1) + "px";
+      }
+      if (focusEl) {
+        var ringDiameter = Math.max(stoneW, stoneH) + 14;
+        focusEl.style.width = ringDiameter.toFixed(1) + "px";
+        focusEl.style.height = ringDiameter.toFixed(1) + "px";
+      }
+      if (hs.mode === "yours") {
+        anchor.style.left = hs.userX + "%";
+        anchor.style.top = hs.userY + "%";
+        anchor.style.transform = "translate(-50%,-50%) rotate(" + hs.userRotate + "deg)";
+      }
+    }
+
+    syncVisualSizes();
+    var imgEl = rootEl.querySelector(".wsc-hand-photo");
+    if (imgEl && !imgEl.complete) {
+      imgEl.addEventListener("load", syncVisualSizes);
+    }
+    if (typeof window.ResizeObserver === "function") {
+      var canvasObserve = rootEl.querySelector("[data-wsc-hand-canvas]");
+      if (canvasObserve) {
+        var ro = new window.ResizeObserver(syncVisualSizes);
+        ro.observe(canvasObserve);
+      }
+    }
+
+    var caratSlider = rootEl.querySelector("[data-wsc-carat-slider]");
+    var tooltip = rootEl.querySelector("[data-wsc-carat-tooltip]");
+    var caratLbl = rootEl.querySelector("[data-wsc-carat-label]");
+    var caratMm = rootEl.querySelector("[data-wsc-carat-mm]");
+    var resetBtn = rootEl.querySelector("[data-wsc-carat-reset]");
+
+    function updateCaratUi(val) {
+      var c = Math.max(minC, Math.min(maxC, Number(val) || actualCarat));
+      hs.carat = c;
+      var pct = ((c - minC) / (maxC - minC)) * 100;
+      var mm = getHandDiamondMm(diamond.shape, c);
+      if (caratSlider) caratSlider.value = c.toFixed(2);
+      if (tooltip) tooltip.style.left = pct.toFixed(2) + "%";
+      if (caratLbl) caratLbl.textContent = c.toFixed(2) + " ct";
+      if (caratMm) caratMm.textContent = mm.label;
+      if (resetBtn) {
+        resetBtn.classList.toggle("is-hidden", Math.abs(c - actualCarat) < 0.015);
+      }
+      syncVisualSizes();
+    }
+
+    if (caratSlider) {
+      caratSlider.addEventListener("input", function () {
+        updateCaratUi(caratSlider.value);
+      });
+    }
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        updateCaratUi(actualCarat);
+      });
+    }
+
+    var skinSlider = rootEl.querySelector("[data-wsc-skin-slider]");
+    if (skinSlider) {
+      skinSlider.addEventListener("input", function () {
+        hs.skinTone = Number(skinSlider.value);
+        var photo = rootEl.querySelector(".wsc-hand-photo");
+        if (photo) photo.style.filter = getSkinToneCssFilter(hs.skinTone);
+      });
+    }
+
+    var skinToggle = rootEl.querySelector("[data-wsc-skin-toggle]");
+    if (skinToggle) {
+      skinToggle.addEventListener("click", function () {
+        hs.skinDrawerOpen = !hs.skinDrawerOpen;
+        rerenderCurrentContainer();
+      });
+    }
+
+    function rerenderCurrentContainer() {
+      stopCam();
+      var fsModal = document.getElementById("wsc-hand-fullscreen-modal");
+      if (fsModal) {
+        var body = fsModal.querySelector(".wsc-hand-fs-body");
+        if (body) {
+          body.innerHTML = renderOnHandStageHtml(diamond, true);
+          wireOnHandStage(diamond, body);
+        }
+      }
+      if (!fsModal || scopeEl !== fsModal.querySelector(".wsc-hand-fs-body")) {
+        renderDetailView(diamond, false);
+      }
+    }
+
+    rootEl.querySelectorAll("[data-wsc-hand-mode]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        hs.mode = btn.getAttribute("data-wsc-hand-mode") === "yours" ? "yours" : "model";
+        rerenderCurrentContainer();
+      });
+    });
+
+    rootEl.querySelectorAll("[data-wsc-hand-file]").forEach(function (inp) {
+      inp.addEventListener("change", function () {
+        var file = inp.files && inp.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          hs.userPhotoUrl = String((ev.target && ev.target.result) || "");
+          hs.userX = 50;
+          hs.userY = 48;
+          rerenderCurrentContainer();
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    var camBtn = rootEl.querySelector("[data-wsc-hand-cam]");
+    var camWrap = rootEl.querySelector("[data-wsc-hand-cam-wrap]");
+    var camVideo = rootEl.querySelector("[data-wsc-hand-cam-video]");
+    var snapBtn = rootEl.querySelector("[data-wsc-hand-snap]");
+    var stopCamBtn = rootEl.querySelector("[data-wsc-hand-cam-stop]");
+
+    if (camBtn && camWrap && camVideo && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      camBtn.addEventListener("click", function () {
+        camWrap.hidden = false;
+        navigator.mediaDevices
+          .getUserMedia({ video: { facingMode: "environment" }, audio: false })
+          .then(function (stream) {
+            camStream = stream;
+            camVideo.srcObject = stream;
+          })
+          .catch(function () {
+            camWrap.hidden = true;
+            window.alert("Camera permission unavailable. Please upload a hand photo instead.");
+          });
+      });
+    } else if (camBtn) {
+      camBtn.hidden = true;
+    }
+
+    if (snapBtn && camVideo) {
+      snapBtn.addEventListener("click", function () {
+        var c = document.createElement("canvas");
+        c.width = camVideo.videoWidth || 800;
+        c.height = camVideo.videoHeight || 800;
+        var ctx = c.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(camVideo, 0, 0, c.width, c.height);
+          hs.userPhotoUrl = c.toDataURL("image/jpeg", 0.9);
+          hs.userX = 50;
+          hs.userY = 48;
+        }
+        rerenderCurrentContainer();
+      });
+    }
+
+    if (stopCamBtn && camWrap) {
+      stopCamBtn.addEventListener("click", function () {
+        stopCam();
+        camWrap.hidden = true;
+      });
+    }
+
+    var rotInp = rootEl.querySelector("[data-wsc-hand-rotate]");
+    if (rotInp) {
+      rotInp.addEventListener("input", function () {
+        hs.userRotate = Number(rotInp.value) || 0;
+        syncVisualSizes();
+      });
+    }
+
+    var scaleInp = rootEl.querySelector("[data-wsc-hand-scale]");
+    if (scaleInp) {
+      scaleInp.addEventListener("input", function () {
+        hs.userScale = Number(scaleInp.value) || 1;
+        syncVisualSizes();
+      });
+    }
+
+    if (hs.mode === "yours" && hs.userPhotoUrl) {
+      var canvasArea = rootEl.querySelector("[data-wsc-hand-canvas]");
+      var dragAnchor = rootEl.querySelector(".wsc-hand-ring-anchor");
+      if (canvasArea && dragAnchor) {
+        var draggingRing = false;
+        var moveRing = function (clientX, clientY) {
+          var rect = canvasArea.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          hs.userX = Math.max(8, Math.min(92, ((clientX - rect.left) / rect.width) * 100));
+          hs.userY = Math.max(8, Math.min(92, ((clientY - rect.top) / rect.height) * 100));
+          syncVisualSizes();
+        };
+        dragAnchor.addEventListener("mousedown", function (e) {
+          e.preventDefault();
+          draggingRing = true;
+        });
+        window.addEventListener("mousemove", function (e) {
+          if (draggingRing) moveRing(e.clientX, e.clientY);
+        });
+        window.addEventListener("mouseup", function () {
+          draggingRing = false;
+        });
+        dragAnchor.addEventListener(
+          "touchstart",
+          function () {
+            draggingRing = true;
+          },
+          { passive: true },
+        );
+        window.addEventListener(
+          "touchmove",
+          function (e) {
+            if (draggingRing && e.touches && e.touches[0]) {
+              moveRing(e.touches[0].clientX, e.touches[0].clientY);
+            }
+          },
+          { passive: true },
+        );
+        window.addEventListener("touchend", function () {
+          draggingRing = false;
+        });
+      }
+    }
+
+    var expandBtn = rootEl.querySelector("[data-wsc-hand-expand]");
+    if (expandBtn) {
+      expandBtn.addEventListener("click", function () {
+        var existing = document.getElementById("wsc-hand-fullscreen-modal");
+        if (existing) {
+          stopCam();
+          existing.remove();
+          renderDetailView(diamond, false);
+          return;
+        }
+        var backdrop = document.createElement("div");
+        backdrop.id = "wsc-hand-fullscreen-modal";
+        backdrop.className = "wsc-popup-backdrop wsc-hand-fs-backdrop";
+        if (window.WscByor && window.WscByor.applyThemeTokens) {
+          window.WscByor.applyThemeTokens(backdrop, cu);
+        }
+        backdrop.innerHTML =
+          '<div class="wsc-popup wsc-hand-fs-box" role="dialog" aria-modal="true" aria-label="On-Hand Visualizer">' +
+          '<div class="wsc-hand-fs-head">' +
+          "<strong>On-Hand Size Visualizer</strong>" +
+          '<button type="button" class="wsc-popup-close" aria-label="Close">&times;</button>' +
+          "</div>" +
+          '<div class="wsc-hand-fs-body">' +
+          renderOnHandStageHtml(diamond, true) +
+          "</div></div>";
+        backdrop.addEventListener("click", function (e) {
+          if (e.target === backdrop || e.target.closest(".wsc-popup-close")) {
+            stopCam();
+            backdrop.remove();
+            renderDetailView(diamond, false);
+          }
+        });
+        document.body.appendChild(backdrop);
+        wireOnHandStage(diamond, backdrop.querySelector(".wsc-hand-fs-body"));
+      });
+    }
+  }
+
   function renderDetailStageHtml(diamond) {
     var allow3D = cu.enable3DViewer !== false;
     var activeTab = !allow3D && uiState.pdpTab === "360" ? "hd" : uiState.pdpTab;
@@ -872,27 +1471,7 @@
       );
     }
 
-    var caratNum = Math.max(0.25, Number(diamond.carats) || 1);
-    var pxSize = Math.min(48, Math.max(22, Math.round(20 + caratNum * 12)));
-    return (
-      '<div class="wsc-pdp-stage wsc-pdp-stage--hand">' +
-      '<span class="wsc-pdp-badge wsc-pdp-badge--float">On-Hand Scale · Size 6.0</span>' +
-      '<div class="wsc-hand-wrap">' +
-      '<svg class="wsc-hand-svg" viewBox="0 0 200 240" fill="none">' +
-      '<path d="M56 235 L56 128 C56 118 72 118 72 128 L72 68 C72 56 90 56 90 68 L90 48 C90 36 108 36 108 48 L108 62 C108 50 126 50 126 62 L126 96 C126 86 144 88 144 100 L144 235 Z" fill="#EFEAE4" stroke="#D6CFC7" stroke-width="1.5"/>' +
-      '<rect x="72" y="136" width="18" height="4" rx="2" fill="#D1D5DB" stroke="#6B7280" stroke-width="0.6"/>' +
-      "</svg>" +
-      '<div class="wsc-hand-stone" style="width:' +
-      pxSize +
-      "px;height:" +
-      pxSize +
-      'px;">' +
-      Filters.getFacetedDiamondSvg(diamond.shape, "wsc-diamond-svg--full") +
-      "</div></div>" +
-      '<p class="wsc-pdp-caption">' +
-      esc((diamond.carats != null ? diamond.carats + "ct " : "") + (diamond.shape || "Diamond")) +
-      " shown to scale on a US 6.0 hand</p></div>"
-    );
+    return renderOnHandStageHtml(diamond, false);
   }
 
   function build4CsScaleHtml(diamond) {
@@ -1155,6 +1734,8 @@
     wireImageFallbacks(host);
     if (activeTab === "360" && (!diamond.video || uiState.useInteractive360Fallback)) {
       wire360Stage(diamond);
+    } else if (activeTab === "hand") {
+      wireOnHandStage(diamond, host);
     }
 
     host.querySelectorAll("[data-wsc-pdp-tab]").forEach(function (tabBtn) {

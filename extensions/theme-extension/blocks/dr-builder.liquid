@@ -20,6 +20,7 @@
       setting: {{ wsc_setting | json }},
       appUrlOverride: {{ block.settings.app_url | strip | json }},
       shop: {{ shop.permanent_domain | json }},
+      modelHandUrl: {{ 'model-hand.png' | asset_url | json }},
       currency: {{ cart.currency.iso_code | default: shop.currency | json }},
       template: {{ template.name | json }},
       collectionId: {% if template.name == 'collection' %}{{ collection.id | json }}{% else %}""{% endif %},
