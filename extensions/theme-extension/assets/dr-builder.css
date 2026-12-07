@@ -2647,30 +2647,42 @@ html.wsc-quickview-open body { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 2px 2.5px rgba(35, 18, 8, 0.44));
 }
 
-.wsc-hand-band-svg {
+.wsc-hand-band-svg,
+.wsc-hand-band-img {
   width: 100%;
   height: auto;
   display: block;
+  pointer-events: none;
+}
+
+.wsc-hand-basket {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.12) 70%, transparent 100%);
+  pointer-events: none;
 }
 
 .wsc-hand-focus-ring {
   position: absolute;
-  top: 50%;
+  top: 32%;
   left: 50%;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06);
   pointer-events: none;
   transition: width 0.08s ease-out, height 0.08s ease-out;
 }
 
 .wsc-hand-stone {
   position: absolute;
-  top: 50%;
+  top: 32%;
   left: 50%;
   transform: translate(-50%, -50%);
   display: flex;
@@ -2678,14 +2690,24 @@ html.wsc-quickview-open body { overflow: hidden; }
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.38));
+  filter: drop-shadow(0 2px 3.5px rgba(0, 0, 0, 0.36));
   transition: width 0.06s ease-out, height 0.06s ease-out;
 }
 
-.wsc-hand-stone svg {
+.wsc-hand-diamond-img,
+.wsc-hand-stone svg.wsc-diamond-svg--full {
   width: 100%;
   height: 100%;
+  object-fit: contain;
   display: block;
+}
+
+.wsc-hand-prongs-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 /* Top-Left Mode Toggle */
@@ -2845,6 +2867,37 @@ button.wsc-hand-expand-btn {
 
 button.wsc-hand-expand-btn:hover {
   background: rgba(15, 23, 42, 0.8);
+}
+
+/* Bottom-Right Ring Size Pill */
+.wsc-hand-size-pill {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.wsc-hand-size-select {
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f172a;
+  cursor: pointer;
+  outline: none;
+  padding: 0;
 }
 
 /* Bottom Carat Size Bar */

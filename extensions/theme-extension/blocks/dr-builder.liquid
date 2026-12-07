@@ -20,6 +20,16 @@
       setting: {{ wsc_setting | json }},
       shop: {{ shop.permanent_domain | json }},
       modelHandUrl: {{ 'model-hand.png' | asset_url | json }},
+      ringBandUrl: {{ 'ring-band.png' | asset_url | json }},
+      handDiamondUrls: {
+        round: {{ 'diamond-round.png' | asset_url | json }},
+        emerald: {{ 'diamond-emerald.png' | asset_url | json }},
+        oval: {{ 'diamond-oval.png' | asset_url | json }},
+        princess: {{ 'diamond-princess.png' | asset_url | json }},
+        pear: {{ 'diamond-pear.png' | asset_url | json }},
+        cushion: {{ 'diamond-cushion.png' | asset_url | json }},
+        marquise: {{ 'diamond-marquise.png' | asset_url | json }}
+      },
       currency: {{ cart.currency.iso_code | default: shop.currency | json }},
       template: {{ template.name | json }},
       collectionId: {% if template.name == 'collection' %}{{ collection.id | json }}{% else %}""{% endif %},

@@ -878,19 +878,217 @@
 
   function getSolitaireBandSvg() {
     return (
-      '<svg class="wsc-hand-band-svg" viewBox="0 0 120 34" fill="none" aria-hidden="true">' +
+      '<svg class="wsc-hand-band-svg" viewBox="0 0 100 22" fill="none" aria-hidden="true">' +
       "<defs>" +
-      '<linearGradient id="wscBandGrad" x1="0%" y1="0%" x2="100%" y2="0%">' +
-      '<stop offset="0%" stop-color="#8E959F"/>' +
-      '<stop offset="22%" stop-color="#E5E9F0"/>' +
-      '<stop offset="50%" stop-color="#FFFFFF"/>' +
-      '<stop offset="78%" stop-color="#D8DEE9"/>' +
-      '<stop offset="100%" stop-color="#7B828D"/>' +
+      '<linearGradient id="wscBandWrap" x1="0%" y1="0%" x2="100%" y2="0%">' +
+      '<stop offset="0%" stop-color="#1e2430"/>' +
+      '<stop offset="8%" stop-color="#475569"/>' +
+      '<stop offset="22%" stop-color="#cbd5e1"/>' +
+      '<stop offset="46%" stop-color="#ffffff"/>' +
+      '<stop offset="56%" stop-color="#f8fafc"/>' +
+      '<stop offset="78%" stop-color="#cbd5e1"/>' +
+      '<stop offset="92%" stop-color="#475569"/>' +
+      '<stop offset="100%" stop-color="#1e2430"/>' +
+      "</linearGradient>" +
+      '<linearGradient id="wscBandBevel" x1="0%" y1="0%" x2="0%" y2="100%">' +
+      '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.8"/>' +
+      '<stop offset="35%" stop-color="#ffffff" stop-opacity="0.0"/>' +
+      '<stop offset="75%" stop-color="#0f172a" stop-opacity="0.25"/>' +
+      '<stop offset="100%" stop-color="#020617" stop-opacity="0.65"/>' +
       "</linearGradient>" +
       "</defs>" +
-      '<rect x="4" y="10" width="112" height="14" rx="7" fill="url(#wscBandGrad)" stroke="#6B7280" stroke-width="1.2"/>' +
-      '<line x1="12" y1="14" x2="108" y2="14" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.5" stroke-linecap="round"/>' +
-      '<circle cx="60" cy="17" r="10" fill="#D1D5DB" stroke="#6B7280" stroke-width="1"/>' +
+      '<path d="M 1.5 9.2 C 18 6.8, 82 6.8, 98.5 9.2 C 99.6 11.4, 99.6 13.8, 98.5 15.6 C 82 13.6, 18 13.6, 1.5 15.6 C 0.4 13.8, 0.4 11.4, 1.5 9.2 Z" fill="url(#wscBandWrap)"/>' +
+      '<path d="M 1.5 9.2 C 18 6.8, 82 6.8, 98.5 9.2 C 99.6 11.4, 99.6 13.8, 98.5 15.6 C 82 13.6, 18 13.6, 1.5 15.6 C 0.4 13.8, 0.4 11.4, 1.5 9.2 Z" fill="url(#wscBandBevel)"/>' +
+      '<path d="M 8 9.8 Q 50 7.7 92 9.8" stroke="#ffffff" stroke-opacity="0.72" stroke-width="0.75" stroke-linecap="round"/>' +
+      "</svg>"
+    );
+  }
+
+  var handSvgSeq = 0;
+
+  function getPhotorealDiamondSvg(shape) {
+    handSvgSeq += 1;
+    var s = String(shape || "ROUND").trim().toUpperCase();
+    var uid = "ph_" + s.toLowerCase() + "_" + handSvgSeq;
+    var defs =
+      "<defs>" +
+      '<radialGradient id="' + uid + '_g" cx="42%" cy="38%" r="65%">' +
+      '<stop offset="0%" stop-color="#ffffff"/>' +
+      '<stop offset="45%" stop-color="#e2e8f0"/>' +
+      '<stop offset="82%" stop-color="#94a3b8"/>' +
+      '<stop offset="100%" stop-color="#475569"/>' +
+      "</radialGradient>" +
+      '<linearGradient id="' + uid + '_t" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>' +
+      '<stop offset="55%" stop-color="#f1f5f9" stop-opacity="0.82"/>' +
+      '<stop offset="100%" stop-color="#cbd5e1" stop-opacity="0.92"/>' +
+      "</linearGradient>" +
+      "</defs>";
+
+    var inner = "";
+    if (s === "EMERALD" || s === "ASSCHER") {
+      var oct =
+        s === "ASSCHER"
+          ? "24,4 76,4 96,24 96,76 76,96 24,96 4,76 4,24"
+          : "22,4 78,4 96,22 96,78 78,96 22,96 4,78 4,22";
+      inner =
+        '<polygon points="' + oct + '" fill="url(#' + uid + '_g)"/>' +
+        '<polygon points="22,4 78,4 70,13 30,13" fill="#ffffff"/>' +
+        '<polygon points="78,4 96,22 87,30 70,13" fill="#334155"/>' +
+        '<polygon points="96,22 96,78 87,70 87,30" fill="#cbd5e1"/>' +
+        '<polygon points="96,78 78,96 70,87 87,70" fill="#1e293b"/>' +
+        '<polygon points="78,96 22,96 30,87 70,87" fill="#64748b"/>' +
+        '<polygon points="22,96 4,78 13,70 30,87" fill="#f8fafc"/>' +
+        '<polygon points="4,78 4,22 13,30 13,70" fill="#475569"/>' +
+        '<polygon points="4,22 22,4 30,13 13,30" fill="#e2e8f0"/>' +
+        '<polygon points="30,13 70,13 87,30 87,70 70,87 30,87 13,70 13,30" fill="#f1f5f9"/>' +
+        '<polygon points="30,13 70,13 64,21 36,21" fill="#475569" opacity="0.85"/>' +
+        '<polygon points="70,13 87,30 79,36 64,21" fill="#ffffff"/>' +
+        '<polygon points="87,30 87,70 79,64 79,36" fill="#334155" opacity="0.85"/>' +
+        '<polygon points="87,70 70,87 64,79 79,64" fill="#e2e8f0"/>' +
+        '<polygon points="70,87 30,87 36,79 64,79" fill="#1e293b" opacity="0.8"/>' +
+        '<polygon points="30,87 13,70 21,64 36,79" fill="#94a3b8"/>' +
+        '<polygon points="13,70 13,30 21,36 21,64" fill="#ffffff"/>' +
+        '<polygon points="13,30 30,13 36,21 21,36" fill="#334155" opacity="0.75"/>' +
+        '<polygon points="36,21 64,21 79,36 79,64 64,79 36,79 21,64 21,36" fill="url(#' + uid + '_t)"/>' +
+        '<rect x="33" y="31" width="34" height="38" rx="2" fill="#ffffff" fill-opacity="0.7"/>' +
+        '<line x1="33" y1="36" x2="67" y2="36" stroke="#94a3b8" stroke-width="0.8" opacity="0.5"/>' +
+        '<line x1="33" y1="64" x2="67" y2="64" stroke="#64748b" stroke-width="0.8" opacity="0.5"/>' +
+        '<polygon points="' + oct + '" fill="none" stroke="#94a3b8" stroke-width="0.8" opacity="0.6"/>';
+    } else if (s === "PRINCESS" || s === "RADIANT" || s === "CUSHION") {
+      var rx = s === "CUSHION" ? 20 : s === "RADIANT" ? 10 : 2;
+      inner =
+        '<rect x="4" y="4" width="92" height="92" rx="' + rx + '" fill="url(#' + uid + '_g)"/>' +
+        '<polygon points="4,4 50,4 36,30 30,36" fill="#ffffff"/>' +
+        '<polygon points="50,4 96,4 70,36 64,30" fill="#334155" opacity="0.8"/>' +
+        '<polygon points="96,4 96,50 70,50 70,36" fill="#e2e8f0"/>' +
+        '<polygon points="96,50 96,96 64,70 70,64" fill="#1e293b" opacity="0.85"/>' +
+        '<polygon points="96,96 50,96 50,70 64,70" fill="#f8fafc"/>' +
+        '<polygon points="50,96 4,96 30,64 36,70" fill="#475569" opacity="0.8"/>' +
+        '<polygon points="4,96 4,50 30,50 30,64" fill="#cbd5e1"/>' +
+        '<polygon points="4,50 4,4 30,36 30,50" fill="#334155" opacity="0.65"/>' +
+        '<polygon points="50,14 68,32 86,50 68,68 50,86 32,68 14,50 32,32" fill="url(#' + uid + '_t)"/>' +
+        '<polygon points="50,14 62,38 50,50 38,38" fill="#ffffff" opacity="0.9"/>' +
+        '<polygon points="86,50 62,62 50,50 62,38" fill="#475569" opacity="0.45"/>' +
+        '<polygon points="50,86 38,62 50,50 62,62" fill="#f1f5f9" opacity="0.9"/>' +
+        '<polygon points="14,50 38,38 50,50 38,62" fill="#334155" opacity="0.4"/>' +
+        '<rect x="4" y="4" width="92" height="92" rx="' + rx + '" fill="none" stroke="#94a3b8" stroke-width="0.8" opacity="0.6"/>';
+    } else if (s === "OVAL" || s === "PEAR" || s === "MARQUISE" || s === "HEART") {
+      var clipShape =
+        s === "PEAR"
+          ? '<path d="M50 4 C72 28 94 48 94 68 A44 30 0 1 1 6 68 C6 48 28 28 50 4 Z" fill="url(#' + uid + '_g)"/>'
+          : s === "MARQUISE"
+            ? '<path d="M50 3 C80 24 94 40 94 50 C94 60 80 76 50 97 C20 76 6 60 6 50 C6 40 20 24 50 3 Z" fill="url(#' + uid + '_g)"/>'
+            : s === "HEART"
+              ? '<path d="M50 94 C14 68 4 46 4 28 A23 23 0 0 1 50 22 A23 23 0 0 1 96 28 C96 46 86 68 50 94 Z" fill="url(#' + uid + '_g)"/>'
+              : '<ellipse cx="50" cy="50" rx="46" ry="46" fill="url(#' + uid + '_g)"/>';
+      inner =
+        clipShape +
+        '<polygon points="50,6 68,26 50,36 32,26" fill="#ffffff"/>' +
+        '<polygon points="68,26 92,50 70,54 50,36" fill="#334155" opacity="0.72"/>' +
+        '<polygon points="92,50 72,82 58,68 70,54" fill="#cbd5e1"/>' +
+        '<polygon points="72,82 50,94 50,74 58,68" fill="#1e293b" opacity="0.75"/>' +
+        '<polygon points="50,94 28,82 42,68 50,74" fill="#f8fafc"/>' +
+        '<polygon points="28,82 8,50 30,54 42,68" fill="#475569" opacity="0.7"/>' +
+        '<polygon points="8,50 32,26 50,36 30,54" fill="#e2e8f0"/>' +
+        '<polygon points="50,24 66,36 74,50 66,64 50,76 34,64 26,50 34,36" fill="url(#' + uid + '_t)"/>' +
+        '<polygon points="50,24 58,42 50,50 42,42" fill="#ffffff"/>' +
+        '<polygon points="74,50 58,58 50,50 58,42" fill="#64748b" opacity="0.4"/>';
+    } else {
+      var segs = "";
+      for (var i = 0; i < 8; i++) {
+        var a1 = (i * 45 * Math.PI) / 180;
+        var a2 = ((i * 45 + 22.5) * Math.PI) / 180;
+        var a3 = (((i + 1) * 45) * Math.PI) / 180;
+        var x1 = (50 + 46 * Math.cos(a1)).toFixed(1);
+        var y1 = (50 + 46 * Math.sin(a1)).toFixed(1);
+        var x2 = (50 + 46 * Math.cos(a2)).toFixed(1);
+        var y2 = (50 + 46 * Math.sin(a2)).toFixed(1);
+        var x3 = (50 + 46 * Math.cos(a3)).toFixed(1);
+        var y3 = (50 + 46 * Math.sin(a3)).toFixed(1);
+        var mx = (50 + 26 * Math.cos(a2)).toFixed(1);
+        var my = (50 + 26 * Math.sin(a2)).toFixed(1);
+        var c1 = i % 2 === 0 ? "#ffffff" : "#334155";
+        var c2 = i % 2 === 0 ? "#475569" : "#e2e8f0";
+        segs +=
+          '<polygon points="50,50 ' + x1 + "," + y1 + " " + mx + "," + my + '" fill="' + c1 + '" opacity="0.85"/>' +
+          '<polygon points="50,50 ' + mx + "," + my + " " + x2 + "," + y2 + '" fill="' + c2 + '" opacity="0.82"/>' +
+          '<polygon points="' + x1 + "," + y1 + " " + x2 + "," + y2 + " " + mx + "," + my + '" fill="#f8fafc" opacity="0.75"/>' +
+          '<polygon points="' + x2 + "," + y2 + " " + x3 + "," + y3 + " " + mx + "," + my + '" fill="#1e293b" opacity="0.58"/>';
+      }
+      inner =
+        '<circle cx="50" cy="50" r="46" fill="url(#' + uid + '_g)"/>' +
+        segs +
+        '<polygon points="50,23 61,28 72,39 77,50 72,61 61,72 50,77 39,72 28,61 23,50 28,39 39,28" fill="url(#' + uid + '_t)"/>' +
+        '<polygon points="50,23 58,42 77,50 58,58 50,77 42,58 23,50 42,42" fill="#ffffff" opacity="0.65"/>' +
+        '<circle cx="50" cy="50" r="46" fill="none" stroke="#94a3b8" stroke-width="0.7" opacity="0.6"/>';
+    }
+
+    return (
+      '<svg class="wsc-diamond-svg wsc-diamond-svg--full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+      defs +
+      inner +
+      "</svg>"
+    );
+  }
+
+  function getRingProngsSvg(shape) {
+    var s = String(shape || "ROUND").trim().toUpperCase();
+    var isCorner4 =
+      s === "PRINCESS" || s === "EMERALD" || s === "RADIANT" || s === "CUSHION" || s === "ASSCHER";
+    var pts = isCorner4
+      ? [
+          [14, 14],
+          [86, 14],
+          [86, 86],
+          [14, 86],
+        ]
+      : s === "PEAR"
+        ? [
+            [50, 6],
+            [86, 48],
+            [76, 86],
+            [24, 86],
+            [14, 48],
+          ]
+        : s === "MARQUISE"
+          ? [
+              [50, 5],
+              [82, 36],
+              [82, 64],
+              [50, 95],
+              [18, 64],
+              [18, 36],
+            ]
+          : [
+              [26, 14],
+              [74, 14],
+              [91, 50],
+              [74, 86],
+              [26, 86],
+              [9, 50],
+            ];
+    var claws = pts
+      .map(function (pt) {
+        return (
+          '<circle cx="' +
+          pt[0] +
+          '" cy="' +
+          pt[1] +
+          '" r="2.9" fill="url(#wscProngGrad)"/>'
+        );
+      })
+      .join("");
+    return (
+      '<svg class="wsc-hand-prongs-svg" viewBox="0 0 100 100" fill="none" aria-hidden="true">' +
+      "<defs>" +
+      '<radialGradient id="wscProngGrad" cx="35%" cy="30%" r="70%">' +
+      '<stop offset="0%" stop-color="#ffffff"/>' +
+      '<stop offset="60%" stop-color="#cbd5e1"/>' +
+      '<stop offset="100%" stop-color="#475569"/>' +
+      "</radialGradient>" +
+      "</defs>" +
+      claws +
       "</svg>"
     );
   }
@@ -908,7 +1106,7 @@
   function getHandCanvasDims(stageEl, ringSize, userScale, mode) {
     var w = stageEl ? stageEl.clientWidth : 340;
     if (!w || w < 120) w = 340;
-    var fingerWidthRatio = 0.112;
+    var fingerWidthRatio = 0.116;
     var fingerWidthPx = w * fingerWidthRatio;
     var outerFingerMm = 14.8 + (Math.max(4, Math.min(11, Number(ringSize) || 6)) - 4) * 0.85;
     var pxPerMm = fingerWidthPx / outerFingerMm;
@@ -917,6 +1115,42 @@
       fingerWidthPx = outerFingerMm * pxPerMm;
     }
     return { fingerWidthPx: fingerWidthPx, pxPerMm: pxPerMm };
+  }
+
+  function getHandBandHtml() {
+    if (cfg.ringBandUrl) {
+      return (
+        '<img class="wsc-hand-band-img" src="' +
+        esc(cfg.ringBandUrl) +
+        '" alt="" draggable="false" />'
+      );
+    }
+    return getSolitaireBandSvg();
+  }
+
+  function getHandDiamondVisualHtml(shape) {
+    var urls = cfg.handDiamondUrls || {};
+    var s = String(shape || "ROUND").trim().toUpperCase();
+    var map = {
+      ROUND: urls.round,
+      EMERALD: urls.emerald,
+      OVAL: urls.oval,
+      PRINCESS: urls.princess,
+      ASSCHER: urls.princess,
+      RADIANT: urls.emerald,
+      PEAR: urls.pear,
+      CUSHION: urls.cushion,
+      MARQUISE: urls.marquise,
+    };
+    var url = map[s];
+    if (url) {
+      return (
+        '<img class="wsc-hand-diamond-img" src="' +
+        esc(url) +
+        '" alt="" draggable="false" />'
+      );
+    }
+    return getPhotorealDiamondSvg(shape);
   }
 
   function renderOnHandStageHtml(diamond, isFullscreen) {
@@ -941,18 +1175,20 @@
       '<div class="wsc-hand-ring-anchor" id="' +
       (isFullscreen ? "wsc-hand-fs-anchor" : "wsc-hand-anchor") +
       '" style="left:' +
-      (hs.mode === "yours" ? hs.userX : 34.4) +
+      (hs.mode === "yours" ? hs.userX : 35.15) +
       "%;top:" +
-      (hs.mode === "yours" ? hs.userY : 39.2) +
+      (hs.mode === "yours" ? hs.userY : 38.2) +
       "%;transform:translate(-50%,-50%) rotate(" +
-      (hs.mode === "yours" ? hs.userRotate : -2.5) +
+      (hs.mode === "yours" ? hs.userRotate : -1.5) +
       'deg);">' +
       '<div class="wsc-hand-band">' +
-      getSolitaireBandSvg() +
+      getHandBandHtml() +
       "</div>" +
       '<div class="wsc-hand-focus-ring"></div>' +
+      '<div class="wsc-hand-basket"></div>' +
       '<div class="wsc-hand-stone">' +
-      Filters.getFacetedDiamondSvg(diamond.shape, "wsc-diamond-svg--full") +
+      getHandDiamondVisualHtml(diamond.shape) +
+      getRingProngsSvg(diamond.shape) +
       "</div>" +
       "</div>";
 
@@ -1035,6 +1271,19 @@
           "</div>"
         : "";
 
+    var ringSizes = [4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5];
+    var ringSizeHtml =
+      '<label class="wsc-hand-size-pill" title="Adjust US Ring Size">' +
+      "<span>Ring Size</span>" +
+      '<select class="wsc-hand-size-select" data-wsc-ring-size aria-label="US Ring Size">' +
+      ringSizes
+        .map(function (sz) {
+          var sel = Math.abs(sz - (Number(hs.ringSize) || 6)) < 0.1 ? " selected" : "";
+          return '<option value="' + sz + '"' + sel + ">US " + sz.toFixed(1) + "</option>";
+        })
+        .join("") +
+      "</select></label>";
+
     return (
       '<div class="wsc-pdp-stage wsc-pdp-stage--hand' +
       (isFullscreen ? " is-fullscreen" : "") +
@@ -1061,6 +1310,7 @@
         ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></svg>'
         : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>') +
       "</button>" +
+      (hs.mode === "model" ? ringSizeHtml : "") +
       yourToolsHtml +
       "</div>" +
       '<div class="wsc-hand-controls">' +
@@ -1138,9 +1388,14 @@
       var stoneH = Math.max(8, mm.lengthMm * dims.pxPerMm);
       var bandEl = anchor.querySelector(".wsc-hand-band");
       var stoneEl = anchor.querySelector(".wsc-hand-stone");
+      var basketEl = anchor.querySelector(".wsc-hand-basket");
       var focusEl = anchor.querySelector(".wsc-hand-focus-ring");
       if (bandEl) {
-        bandEl.style.width = Math.max(22, dims.fingerWidthPx).toFixed(1) + "px";
+        bandEl.style.width = Math.max(22, dims.fingerWidthPx * 1.04).toFixed(1) + "px";
+      }
+      if (basketEl) {
+        basketEl.style.width = (stoneW * 0.86).toFixed(1) + "px";
+        basketEl.style.height = (stoneH * 0.86).toFixed(1) + "px";
       }
       if (stoneEl) {
         stoneEl.style.width = stoneW.toFixed(1) + "px";
@@ -1209,6 +1464,14 @@
         hs.skinTone = Number(skinSlider.value);
         var photo = rootEl.querySelector(".wsc-hand-photo");
         if (photo) photo.style.filter = getSkinToneCssFilter(hs.skinTone);
+      });
+    }
+
+    var ringSizeSel = rootEl.querySelector("[data-wsc-ring-size]");
+    if (ringSizeSel) {
+      ringSizeSel.addEventListener("change", function () {
+        hs.ringSize = Number(ringSizeSel.value) || 6.0;
+        syncVisualSizes();
       });
     }
 
