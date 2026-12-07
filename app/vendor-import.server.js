@@ -203,6 +203,19 @@ export function analyzeAndNormalizeCsv({
       sample: Boolean(vendor?.sample),
     });
 
+    if (mapping.unmappedHeaders?.length > 0) {
+      const customFields = {};
+      for (const rawHeader of mapping.unmappedHeaders) {
+        const val = String(rawRow[rawHeader] ?? "").trim();
+        if (!val) continue;
+        const cleanKey = rawHeader.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
+        if (cleanKey) customFields[cleanKey] = val;
+      }
+      if (Object.keys(customFields).length > 0) {
+        result.data.customFields = customFields;
+      }
+    }
+
     if (mode === "merge_update" && result.data.stockId) {
       // Partial updates only require stockId + at least 1 mapped updatable field when matching existing docs
       const partialData = { stockId: result.data.stockId, stoneKey: result.data.stoneKey };

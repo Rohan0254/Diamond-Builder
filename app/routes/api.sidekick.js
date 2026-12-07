@@ -168,6 +168,7 @@ export async function loader({ request }) {
         },
         stoneCenter: {
           pricingConfig: setting.pricingConfig,
+          filterConfig: setting.filterConfig,
           vendorMode: setting.vendorConfig?.mode || "all",
         },
         customization: setting.customization,

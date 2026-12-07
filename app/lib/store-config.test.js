@@ -10,6 +10,7 @@ import {
   normalizePricingConfig,
   normalizeRingCollections,
   normalizeVendorConfig,
+  resolveFilterConfigForCategory,
   resolveScopedVendorsForShop,
 } from "./store-config.js";
 import { DEFAULT_STONE_TYPES } from "./stone-types.js";
@@ -85,6 +86,55 @@ test("normalizeFilterConfig and getVisibleStoreFilterChips hide filters and comp
   assert.equal(chips.shownChips.length, 4);
   assert.ok(chips.extraCount > 0);
   assert.equal(chips.activeFilters.some((f) => f.key === "fluorescence"), false);
+
+  // Shape icons normalization
+  const iconCfg = normalizeFilterConfig({
+    shapeIcons: {
+      Round: "https://cdn.shopify.com/round.svg",
+      Bad: "javascript:alert(1)",
+    },
+  });
+  assert.equal(iconCfg.shapeIcons.Round, "https://cdn.shopify.com/round.svg");
+  assert.equal(iconCfg.shapeIcons.Bad, undefined);
+
+  // Per-category filterConfig resolution
+  const catFilterCfg = resolveFilterConfigForCategory(
+    {
+      hiddenFilters: ["table"],
+      maxDeliveryDays: 15,
+      byCategory: {
+        gemstones: {
+          hiddenFilters: ["fluorescence"],
+          maxDeliveryDays: 5,
+          minCarat: 0.5,
+          allowedShapes: ["Round", "Oval"],
+        },
+      },
+    },
+    "gemstones",
+  );
+  assert.deepEqual(catFilterCfg.hiddenFilters, ["table", "fluorescence"]);
+  assert.equal(catFilterCfg.maxDeliveryDays, 5);
+  assert.equal(catFilterCfg.minCarat, 0.5);
+  assert.deepEqual(catFilterCfg.allowedShapes, ["Round", "Oval"]);
+
+  // Range bounds, allowedValues, and custom CSV attributes
+  const customFilterCfg = resolveFilterConfigForCategory(
+    {
+      minTable: 52,
+      maxTable: 65,
+      allowedValues: { clarity: ["FL", "IF", "VVS1"] },
+      customAttributes: [
+        { label: "Origin", csvColumn: "mine_origin", type: "select", stoneKey: "natural", values: ["Canada", "Botswana"] },
+      ],
+    },
+    "natural",
+  );
+  assert.equal(customFilterCfg.minTable, 52);
+  assert.equal(customFilterCfg.maxTable, 65);
+  assert.deepEqual(customFilterCfg.allowedValues.clarity, ["FL", "IF", "VVS1"]);
+  assert.equal(customFilterCfg.customAttributes.length, 1);
+  assert.equal(customFilterCfg.customAttributes[0].key, "mine_origin");
 });
 
 test("applyStorePricing computes read-time markup and rounding modes without mutating input", () => {

@@ -168,10 +168,69 @@
     return "Round";
   }
 
+  var shapeIconConfig = {
+    shapeIcons: {},
+  };
+
+  function setShapeIconConfig(filterCfg) {
+    if (!filterCfg || typeof filterCfg !== "object") return;
+    shapeIconConfig = {
+      shapeIcons:
+        filterCfg.shapeIcons && typeof filterCfg.shapeIcons === "object"
+          ? filterCfg.shapeIcons
+          : {},
+    };
+  }
+
+  if (
+    typeof window !== "undefined" &&
+    window.__WSC_DR_CONFIG__ &&
+    window.__WSC_DR_CONFIG__.setting &&
+    window.__WSC_DR_CONFIG__.setting.filterConfig
+  ) {
+    setShapeIconConfig(window.__WSC_DR_CONFIG__.setting.filterConfig);
+  }
+
+  function lookupShapeKey(map, shape, norm) {
+    if (!map || typeof map !== "object") return undefined;
+    if (map[shape] !== undefined && map[shape] !== null && map[shape] !== "") return map[shape];
+    if (map[norm] !== undefined && map[norm] !== null && map[norm] !== "") return map[norm];
+    var target = String(shape || "").trim().toLowerCase();
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length; i += 1) {
+      if (keys[i].toLowerCase() === target && map[keys[i]] !== undefined && map[keys[i]] !== null && map[keys[i]] !== "") {
+        return map[keys[i]];
+      }
+    }
+    return undefined;
+  }
+
   function getShapeSvg(shape, size, className) {
     var s = size || 22;
     var cls = className ? "wsc-shape-svg " + className : "wsc-shape-svg";
     var norm = normalizeShapeName(shape);
+
+    // 1. Per-shape custom icon URL / data URI
+    var customUrl = lookupShapeKey(shapeIconConfig.shapeIcons, shape, norm);
+    if (customUrl) {
+      return (
+        '<img class="' +
+        cls +
+        ' wsc-shape-img" src="' +
+        esc(customUrl) +
+        '" alt="" width="' +
+        s +
+        '" height="' +
+        s +
+        '" style="width:' +
+        s +
+        "px;height:" +
+        s +
+        'px;object-fit:contain;display:inline-block;flex-shrink:0;" loading="lazy" />'
+      );
+    }
+
+    // 2. Built-in SVG icons
     var faceted = FACETED_SHAPE_ICONS[norm];
     if (faceted) {
       return (
@@ -676,13 +735,25 @@
     );
   }
 
-  function applyHiddenStoreFilters(spec) {
+  function applyHiddenStoreFilters(spec, pageType) {
     var rootCfg = window.__WSC_DR_CONFIG__;
     var fc = rootCfg && rootCfg.setting && rootCfg.setting.filterConfig;
-    var hiddenList = fc && Array.isArray(fc.hiddenFilters) ? fc.hiddenFilters : [];
+    var catKey = pageType === "naturalColored" ? "natural_colored" : pageType;
+    var catRule =
+      fc && fc.byCategory && typeof fc.byCategory === "object"
+        ? fc.byCategory[catKey] || fc.byCategory[pageType] || null
+        : null;
+    var hiddenList =
+      catRule && Array.isArray(catRule.hiddenFilters) && catRule.hiddenFilters.length
+        ? catRule.hiddenFilters
+        : fc && Array.isArray(fc.hiddenFilters)
+          ? fc.hiddenFilters
+          : [];
     if (!hiddenList.length) return spec;
     var hidden = new Set(hiddenList);
     if (hidden.has("shapes") || hidden.has("shape")) spec.shapes = [];
+    if (hidden.has("price")) spec.priceRange = null;
+    if (hidden.has("carat")) spec.caratRange = null;
     if (hidden.has("color")) {
       spec.colorMode = "none";
       spec.whiteColors = [];
@@ -732,7 +803,7 @@
         depthRange: f.depthRange || null,
         lwRatioRange: f.lwRatioRange || null,
         toggles: TOGGLE_FILTERS.slice(),
-      });
+      }, pageType);
     }
 
     var isGemstone = pageType === "gemstones";
@@ -760,7 +831,7 @@
       depthRange: isGemstone ? null : { min: 50, max: 80, step: 1, unboundedMax: false, hasData: false },
       lwRatioRange: { min: 0.8, max: 3.0, step: 0.05, unboundedMax: false, hasData: false },
       toggles: TOGGLE_FILTERS.slice(),
-    });
+    }, pageType);
   }
 
   function buildDualRangeHtml(opts) {
@@ -1023,33 +1094,35 @@
       })
       .join("");
 
-    var priceInputs =
-      '<div class="wsc-inline-pair">' +
-      '<div class="wsc-inline-box"><span>$</span><input type="text" inputmode="numeric" data-wsc-num="minPrice" value="' +
-      esc(formatPriceInputVal(state.minPrice)) +
-      '" placeholder="' +
-      esc(String(Math.round(pr.min || 0))) +
-      '" aria-label="Minimum price"></div>' +
-      '<span class="wsc-inline-dash">-</span>' +
-      '<div class="wsc-inline-box"><span>$</span><input type="text" inputmode="numeric" data-wsc-num="maxPrice" value="' +
-      esc(formatPriceInputVal(state.maxPrice)) +
-      '" placeholder="' +
-      esc(formatPriceInputVal(pr.max) + (pr.unboundedMax ? "+" : "")) +
-      '" aria-label="Maximum price"></div></div>';
+    var priceInputs = pr
+      ? '<div class="wsc-inline-pair">' +
+        '<div class="wsc-inline-box"><span>$</span><input type="text" inputmode="numeric" data-wsc-num="minPrice" value="' +
+        esc(formatPriceInputVal(state.minPrice)) +
+        '" placeholder="' +
+        esc(String(Math.round(pr.min || 0))) +
+        '" aria-label="Minimum price"></div>' +
+        '<span class="wsc-inline-dash">-</span>' +
+        '<div class="wsc-inline-box"><span>$</span><input type="text" inputmode="numeric" data-wsc-num="maxPrice" value="' +
+        esc(formatPriceInputVal(state.maxPrice)) +
+        '" placeholder="' +
+        esc(formatPriceInputVal(pr.max) + (pr.unboundedMax ? "+" : "")) +
+        '" aria-label="Maximum price"></div></div>'
+      : "";
 
-    var caratInputs =
-      '<div class="wsc-inline-pair">' +
-      '<div class="wsc-inline-box wsc-inline-box--carat"><input type="text" inputmode="decimal" data-wsc-num="minCarat" value="' +
-      esc(formatCaratInputVal(state.minCarat)) +
-      '" placeholder="' +
-      esc(Number(cr.min).toFixed(2)) +
-      '" aria-label="Minimum carat"></div>' +
-      '<span class="wsc-inline-dash">-</span>' +
-      '<div class="wsc-inline-box wsc-inline-box--carat"><input type="text" inputmode="decimal" data-wsc-num="maxCarat" value="' +
-      esc(formatCaratInputVal(state.maxCarat)) +
-      '" placeholder="' +
-      esc(Number(cr.max).toFixed(2) + (cr.unboundedMax ? "+" : "")) +
-      '" aria-label="Maximum carat"></div></div>';
+    var caratInputs = cr
+      ? '<div class="wsc-inline-pair">' +
+        '<div class="wsc-inline-box wsc-inline-box--carat"><input type="text" inputmode="decimal" data-wsc-num="minCarat" value="' +
+        esc(formatCaratInputVal(state.minCarat)) +
+        '" placeholder="' +
+        esc(Number(cr.min).toFixed(2)) +
+        '" aria-label="Minimum carat"></div>' +
+        '<span class="wsc-inline-dash">-</span>' +
+        '<div class="wsc-inline-box wsc-inline-box--carat"><input type="text" inputmode="decimal" data-wsc-num="maxCarat" value="' +
+        esc(formatCaratInputVal(state.maxCarat)) +
+        '" placeholder="' +
+        esc(Number(cr.max).toFixed(2) + (cr.unboundedMax ? "+" : "")) +
+        '" aria-label="Maximum carat"></div></div>'
+      : "";
 
     var colourBody = "";
     var colourSwitch = "";
@@ -1093,26 +1166,67 @@
       }
     }
 
-    var row2Cards = [];
-    row2Cards.push(
-      '<div class="wsc-up-card">' +
-        '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Carat (ct)</span>' +
-        caratInputs +
+    var shapeCard = spec.shapes.length
+      ? '<div class="wsc-up-card wsc-up-card--shape">' +
+        '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Shape</span>' +
+        (state.shape
+          ? '<button type="button" class="wsc-sec-clear" data-wsc-clear-field="shape">Clear</button>'
+          : "") +
+        "</div>" +
+        '<div class="wsc-up-shape-carousel">' +
+        '<button type="button" class="wsc-up-scroll-btn" data-wsc-scroll-shapes="-1" aria-label="Scroll shapes left">&lsaquo;</button>' +
+        '<div class="wsc-up-shape-track" id="wsc-up-shape-track">' +
+        shapeTiles +
+        "</div>" +
+        '<button type="button" class="wsc-up-scroll-btn" data-wsc-scroll-shapes="1" aria-label="Scroll shapes right">&rsaquo;</button>' +
+        "</div></div>"
+      : "";
+
+    var priceCard = pr
+      ? '<div class="wsc-up-card">' +
+        '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Price (USD)</span>' +
+        priceInputs +
         "</div>" +
         buildDualRangeHtml({
-          key: "carat",
-          label: "Carat",
-          minKey: "minCarat",
-          maxKey: "maxCarat",
-          minBound: cr.min,
-          maxBound: cr.max,
-          step: cr.step || 0.05,
-          rawMin: state.minCarat,
-          rawMax: state.maxCarat,
+          key: "price",
+          label: "Price",
+          minKey: "minPrice",
+          maxKey: "maxPrice",
+          minBound: pr.min,
+          maxBound: pr.max,
+          step: pr.step || 250,
+          rawMin: state.minPrice,
+          rawMax: state.maxPrice,
         }) +
-        buildCaratPresetsHtml(state, cr) +
+        buildPricePresetsHtml(state, pr) +
         "</div>"
-    );
+      : "";
+
+    var row2Cards = [];
+    if (!shapeCard && priceCard) {
+      row2Cards.push(priceCard);
+    }
+    if (cr) {
+      row2Cards.push(
+        '<div class="wsc-up-card">' +
+          '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Carat (ct)</span>' +
+          caratInputs +
+          "</div>" +
+          buildDualRangeHtml({
+            key: "carat",
+            label: "Carat",
+            minKey: "minCarat",
+            maxKey: "maxCarat",
+            minBound: cr.min,
+            maxBound: cr.max,
+            step: cr.step || 0.05,
+            rawMin: state.minCarat,
+            rawMax: state.maxCarat,
+          }) +
+          buildCaratPresetsHtml(state, cr) +
+          "</div>"
+      );
+    }
 
     if (spec.colorMode !== "none") {
       row2Cards.push(
@@ -1372,43 +1486,23 @@
           "</div>"
         : "";
 
+    var row1Html = shapeCard
+      ? '<div class="wsc-up-row-1"' +
+        (!priceCard ? ' style="grid-template-columns:minmax(0,1fr)"' : "") +
+        ">" +
+        shapeCard +
+        priceCard +
+        "</div>"
+      : "";
+    var row2Html = row2Cards.length
+      ? '<div class="wsc-up-row-2">' + row2Cards.join("") + "</div>"
+      : "";
+
     return (
       // Both rows share the column count so Price lines up with the last row-2 column (e.g. Clarity).
       '<div class="wsc-upper-board" style="--wsc-row2-cols:' + Math.max(1, row2Cards.length) + '">' +
-      '<div class="wsc-up-row-1">' +
-      '<div class="wsc-up-card wsc-up-card--shape">' +
-      '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Shape</span>' +
-      (state.shape
-        ? '<button type="button" class="wsc-sec-clear" data-wsc-clear-field="shape">Clear</button>'
-        : "") +
-      "</div>" +
-      '<div class="wsc-up-shape-carousel">' +
-      '<button type="button" class="wsc-up-scroll-btn" data-wsc-scroll-shapes="-1" aria-label="Scroll shapes left">&lsaquo;</button>' +
-      '<div class="wsc-up-shape-track" id="wsc-up-shape-track">' +
-      shapeTiles +
-      "</div>" +
-      '<button type="button" class="wsc-up-scroll-btn" data-wsc-scroll-shapes="1" aria-label="Scroll shapes right">&rsaquo;</button>' +
-      "</div></div>" +
-      '<div class="wsc-up-card">' +
-      '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Price (USD)</span>' +
-      priceInputs +
-      "</div>" +
-      buildDualRangeHtml({
-        key: "price",
-        label: "Price",
-        minKey: "minPrice",
-        maxKey: "maxPrice",
-        minBound: pr.min,
-        maxBound: pr.max,
-        step: pr.step || 250,
-        rawMin: state.minPrice,
-        rawMax: state.maxPrice,
-      }) +
-      buildPricePresetsHtml(state, pr) +
-      "</div></div>" +
-      '<div class="wsc-up-row-2">' +
-      row2Cards.join("") +
-      "</div>" +
+      row1Html +
+      row2Html +
       moreWrapHtml +
       "</div>"
     );
@@ -1467,55 +1561,57 @@
       })
       .join("");
 
-    var priceHtml =
-      '<div class="wsc-num-pair">' +
-      '<div class="wsc-currency-box"><span>$</span><input type="text" inputmode="numeric" class="wsc-currency-input" data-wsc-num="minPrice" value="' +
-      esc(formatPriceInputVal(state.minPrice)) +
-      '" placeholder="' +
-      esc(String(Math.round(pr.min || 0))) +
-      '" aria-label="Minimum price"></div>' +
-      '<span class="wsc-range-sep">-</span>' +
-      '<div class="wsc-currency-box"><span>$</span><input type="text" inputmode="numeric" class="wsc-currency-input" data-wsc-num="maxPrice" value="' +
-      esc(formatPriceInputVal(state.maxPrice)) +
-      '" placeholder="' +
-      esc(formatPriceInputVal(pr.max) + (pr.unboundedMax ? "+" : "")) +
-      '" aria-label="Maximum price"></div></div>' +
-      buildDualRangeHtml({
-        key: "price",
-        label: "Price",
-        minKey: "minPrice",
-        maxKey: "maxPrice",
-        minBound: pr.min,
-        maxBound: pr.max,
-        step: pr.step || 250,
-        rawMin: state.minPrice,
-        rawMax: state.maxPrice,
-      });
+    var priceHtml = pr
+      ? '<div class="wsc-num-pair">' +
+        '<div class="wsc-currency-box"><span>$</span><input type="text" inputmode="numeric" class="wsc-currency-input" data-wsc-num="minPrice" value="' +
+        esc(formatPriceInputVal(state.minPrice)) +
+        '" placeholder="' +
+        esc(String(Math.round(pr.min || 0))) +
+        '" aria-label="Minimum price"></div>' +
+        '<span class="wsc-range-sep">-</span>' +
+        '<div class="wsc-currency-box"><span>$</span><input type="text" inputmode="numeric" class="wsc-currency-input" data-wsc-num="maxPrice" value="' +
+        esc(formatPriceInputVal(state.maxPrice)) +
+        '" placeholder="' +
+        esc(formatPriceInputVal(pr.max) + (pr.unboundedMax ? "+" : "")) +
+        '" aria-label="Maximum price"></div></div>' +
+        buildDualRangeHtml({
+          key: "price",
+          label: "Price",
+          minKey: "minPrice",
+          maxKey: "maxPrice",
+          minBound: pr.min,
+          maxBound: pr.max,
+          step: pr.step || 250,
+          rawMin: state.minPrice,
+          rawMax: state.maxPrice,
+        })
+      : "";
 
-    var caratHtml =
-      '<div class="wsc-num-pair">' +
-      '<input type="text" inputmode="decimal" class="wsc-num-input" data-wsc-num="minCarat" value="' +
-      esc(formatCaratInputVal(state.minCarat)) +
-      '" placeholder="' +
-      esc(Number(cr.min).toFixed(2)) +
-      '" aria-label="Minimum carat">' +
-      '<span class="wsc-range-sep">-</span>' +
-      '<input type="text" inputmode="decimal" class="wsc-num-input" data-wsc-num="maxCarat" value="' +
-      esc(formatCaratInputVal(state.maxCarat)) +
-      '" placeholder="' +
-      esc(Number(cr.max).toFixed(2) + (cr.unboundedMax ? "+" : "")) +
-      '" aria-label="Maximum carat"></div>' +
-      buildDualRangeHtml({
-        key: "carat",
-        label: "Carat",
-        minKey: "minCarat",
-        maxKey: "maxCarat",
-        minBound: cr.min,
-        maxBound: cr.max,
-        step: cr.step || 0.05,
-        rawMin: state.minCarat,
-        rawMax: state.maxCarat,
-      });
+    var caratHtml = cr
+      ? '<div class="wsc-num-pair">' +
+        '<input type="text" inputmode="decimal" class="wsc-num-input" data-wsc-num="minCarat" value="' +
+        esc(formatCaratInputVal(state.minCarat)) +
+        '" placeholder="' +
+        esc(Number(cr.min).toFixed(2)) +
+        '" aria-label="Minimum carat">' +
+        '<span class="wsc-range-sep">-</span>' +
+        '<input type="text" inputmode="decimal" class="wsc-num-input" data-wsc-num="maxCarat" value="' +
+        esc(formatCaratInputVal(state.maxCarat)) +
+        '" placeholder="' +
+        esc(Number(cr.max).toFixed(2) + (cr.unboundedMax ? "+" : "")) +
+        '" aria-label="Maximum carat"></div>' +
+        buildDualRangeHtml({
+          key: "carat",
+          label: "Carat",
+          minKey: "minCarat",
+          maxKey: "maxCarat",
+          minBound: cr.min,
+          maxBound: cr.max,
+          step: cr.step || 0.05,
+          rawMin: state.minCarat,
+          rawMax: state.maxCarat,
+        })
+      : "";
 
     var colorItems = colourMode === "fancy" ? spec.fancyColors : spec.whiteColors;
     var colorScrollHtml =
@@ -1714,9 +1810,15 @@
       "</div>" +
       '<button type="button" class="wsc-reset-btn" data-wsc-reset="1">Reset All &#8635;</button>' +
       "</div>" +
-      buildSideSectionHtml("shape", "Shape", '<div class="wsc-shape-grid wsc-shape-grid--side">' + shapeTiles + "</div>", !uiState.closedSections.has("shape"), state.shape ? "shape" : "") +
-      buildSideSectionHtml("price", "Price (USD)", priceHtml, !uiState.closedSections.has("price")) +
-      buildSideSectionHtml("carat", "Carat (ct)", caratHtml, !uiState.closedSections.has("carat")) +
+      (spec.shapes.length
+        ? buildSideSectionHtml("shape", "Shape", '<div class="wsc-shape-grid wsc-shape-grid--side">' + shapeTiles + "</div>", !uiState.closedSections.has("shape"), state.shape ? "shape" : "")
+        : "") +
+      (priceHtml
+        ? buildSideSectionHtml("price", "Price (USD)", priceHtml, !uiState.closedSections.has("price"))
+        : "") +
+      (caratHtml
+        ? buildSideSectionHtml("carat", "Carat (ct)", caratHtml, !uiState.closedSections.has("carat"))
+        : "") +
       (colorScrollHtml
         ? buildSideSectionHtml("colour", "Color", colorScrollHtml, !uiState.closedSections.has("colour"), state.color ? "color" : "")
         : "") +
@@ -2268,6 +2370,7 @@
     COMMON_SHAPES: COMMON_SHAPES,
     esc: esc,
     getShapeSvg: getShapeSvg,
+    setShapeIconConfig: setShapeIconConfig,
     getFacetedDiamondSvg: getFacetedDiamondSvg,
     resolveFilterSpec: resolveFilterSpec,
     renderCategoryTabs: renderCategoryTabs,

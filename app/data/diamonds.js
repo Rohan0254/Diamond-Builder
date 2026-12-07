@@ -8,7 +8,7 @@ import {
 } from "../lib/stone-types.js";
 import {
   applyStorePricing,
-  normalizeFilterConfig,
+  resolveFilterConfigForCategory,
   resolveScopedVendorsForShop,
 } from "../lib/store-config.js";
 import { getStoneTypes } from "../stone-types.server.js";
@@ -124,25 +124,62 @@ function enrichFacetsWithStoneConfig(facets, raw, stoneConfig) {
   };
 }
 
+function clampFacetRange(range, minBound, maxBound) {
+  if (!range || (minBound == null && maxBound == null)) return range;
+  const min = minBound != null ? Math.max(Number(range.min ?? 0), minBound) : range.min;
+  const max = maxBound != null ? Math.min(Number(range.max ?? maxBound), maxBound) : range.max;
+  return { ...range, min, max: max < min ? min : max };
+}
+
+function filterFacetList(list, allowed) {
+  if (!Array.isArray(list) || !Array.isArray(allowed) || allowed.length === 0) return list;
+  const set = new Set(allowed.map((s) => String(s).trim().toLowerCase()));
+  return list.filter((item) => set.has(String(item).trim().toLowerCase()));
+}
+
 function applyStoreFilterVisibilityToFacets(facets, filterConfig) {
-  if (!facets || !filterConfig?.hiddenFilters?.length) return facets;
-  const hidden = new Set(filterConfig.hiddenFilters);
+  if (!facets || !filterConfig) return facets;
+  const hidden = new Set(filterConfig.hiddenFilters || []);
+  const av = filterConfig.allowedValues || {};
   return {
     ...facets,
-    ...(hidden.has("shapes") ? { shapes: [] } : {}),
-    ...(hidden.has("color") ? { colorMode: "none", whiteColors: [], fancyColors: [] } : {}),
-    ...(hidden.has("clarity") ? { clarities: [] } : {}),
-    ...(hidden.has("cut") ? { cuts: [] } : {}),
-    ...(hidden.has("polish") ? { polishes: [] } : {}),
-    ...(hidden.has("symmetry") ? { symmetries: [] } : {}),
-    ...(hidden.has("fluorescence") ? { fluorescences: [] } : {}),
-    ...(hidden.has("certificate") ? { certificates: [] } : {}),
-    ...(hidden.has("gemType") ? { gemTypes: [] } : {}),
-    ...(hidden.has("intensity") ? { intensities: [] } : {}),
-    ...(hidden.has("treatment") ? { treatments: [] } : {}),
-    ...(hidden.has("table") ? { tableRange: null } : {}),
-    ...(hidden.has("depth") ? { depthRange: null } : {}),
-    ...(hidden.has("lwRatio") ? { lwRatioRange: null } : {}),
+    shapes:
+      hidden.has("shapes") || hidden.has("shape")
+        ? []
+        : filterFacetList(facets.shapes, av.shapes || filterConfig.allowedShapes),
+    ...(hidden.has("color")
+      ? { colorMode: "none", whiteColors: [], fancyColors: [] }
+      : {
+          whiteColors: filterFacetList(facets.whiteColors, av.color),
+          fancyColors: filterFacetList(facets.fancyColors, av.color),
+        }),
+    clarities: hidden.has("clarity") ? [] : filterFacetList(facets.clarities, av.clarity),
+    cuts: hidden.has("cut") ? [] : filterFacetList(facets.cuts, av.cut),
+    polishes: hidden.has("polish") ? [] : filterFacetList(facets.polishes, av.polish),
+    symmetries: hidden.has("symmetry") ? [] : filterFacetList(facets.symmetries, av.symmetry),
+    fluorescences: hidden.has("fluorescence") ? [] : filterFacetList(facets.fluorescences, av.fluorescence),
+    certificates: hidden.has("certificate")
+      ? []
+      : filterFacetList(facets.certificates, av.certificate || filterConfig.allowedCertificates),
+    gemTypes: hidden.has("gemType") ? [] : filterFacetList(facets.gemTypes, av.gemType),
+    intensities: hidden.has("intensity") ? [] : filterFacetList(facets.intensities, av.intensity),
+    treatments: hidden.has("treatment") ? [] : filterFacetList(facets.treatments, av.treatment),
+    priceRange: hidden.has("price")
+      ? null
+      : clampFacetRange(facets.priceRange, filterConfig.minPrice, filterConfig.maxPrice),
+    caratRange: hidden.has("carat")
+      ? null
+      : clampFacetRange(facets.caratRange, filterConfig.minCarat, filterConfig.maxCarat),
+    tableRange: hidden.has("table")
+      ? null
+      : clampFacetRange(facets.tableRange, filterConfig.minTable, filterConfig.maxTable),
+    depthRange: hidden.has("depth")
+      ? null
+      : clampFacetRange(facets.depthRange, filterConfig.minDepth, filterConfig.maxDepth),
+    lwRatioRange: hidden.has("lwRatio")
+      ? null
+      : clampFacetRange(facets.lwRatioRange, filterConfig.minLwRatio, filterConfig.maxLwRatio),
+    customAttributes: filterConfig.customAttributes || [],
   };
 }
 
@@ -303,7 +340,11 @@ export async function queryDiamonds({
 
   const stoneTypes = await getStoneTypes({ includeInactive: true });
   const stoneConfig = resolveStoneType(pageType || category || "natural", stoneTypes);
-  const filterCfg = normalizeFilterConfig(storeSetting?.filterConfig, stoneTypes);
+  const filterCfg = resolveFilterConfigForCategory(
+    storeSetting?.filterConfig,
+    stoneConfig.stoneKey,
+    stoneTypes,
+  );
   const normalizedShop = String(shop || "").trim().toLowerCase();
 
   const supportsVendorOwnerShop = hasVendorField("ownerShop");
@@ -358,21 +399,24 @@ export async function queryDiamonds({
     status: 1,
   };
 
-  const shapeFilter = buildMultiOrExactFilter(shape);
+  const av = filterCfg.allowedValues || {};
+  const shapeFilter = buildMultiOrExactFilter(
+    shape || ((filterCfg.allowedShapes?.length ? filterCfg.allowedShapes : av.shapes)?.join(",") || ""),
+  );
   if (shapeFilter) where.shape = shapeFilter;
-  const cutFilter = buildMultiOrExactFilter(cut);
+  const cutFilter = buildMultiOrExactFilter(cut || av.cut?.join(",") || "");
   if (cutFilter) where.cut = cutFilter;
-  const polishFilter = buildMultiOrExactFilter(polish);
+  const polishFilter = buildMultiOrExactFilter(polish || av.polish?.join(",") || "");
   if (polishFilter) where.polish = polishFilter;
-  const symmFilter = buildMultiOrExactFilter(symmetry);
+  const symmFilter = buildMultiOrExactFilter(symmetry || av.symmetry?.join(",") || "");
   if (symmFilter) where.symmetry = symmFilter;
-  const floFilter = buildMultiOrExactFilter(fluorescence);
+  const floFilter = buildMultiOrExactFilter(fluorescence || av.fluorescence?.join(",") || "");
   if (floFilter) where.fluorescence = floFilter;
-  const gemTypeFilter = buildMultiOrExactFilter(gemType);
+  const gemTypeFilter = buildMultiOrExactFilter(gemType || av.gemType?.join(",") || "");
   if (gemTypeFilter) where.gemType = gemTypeFilter;
-  const intensityFilter = buildMultiOrExactFilter(intensity);
+  const intensityFilter = buildMultiOrExactFilter(intensity || av.intensity?.join(",") || "");
   if (intensityFilter) where.intensity = intensityFilter;
-  const treatmentFilter = buildMultiOrExactFilter(treatment);
+  const treatmentFilter = buildMultiOrExactFilter(treatment || av.treatment?.join(",") || "");
   if (treatmentFilter) where.treatment = treatmentFilter;
   if (quickShip === true || quickShip === "true" || quickShip === "1") {
     where.maxDeliveryDays = { lte: filterCfg.maxDeliveryDays ? Math.min(4, filterCfg.maxDeliveryDays) : 4 };
@@ -384,7 +428,7 @@ export async function queryDiamonds({
     where.AND = [...(where.AND || []), { video: { not: null } }, { NOT: { video: "" } }];
   }
 
-  const colorFilter = buildColorFilter(color);
+  const colorFilter = buildColorFilter(color || av.color?.join(",") || "");
   if (colorFilter) {
     if (colorFilter.OR) {
       where.AND = [...(where.AND || []), { OR: colorFilter.OR }];
@@ -392,9 +436,14 @@ export async function queryDiamonds({
       where.color = colorFilter;
     }
   }
-  const clarityFilter = buildMultiOrExactFilter(clarity);
+  const clarityFilter = buildMultiOrExactFilter(clarity || av.clarity?.join(",") || "");
   if (clarityFilter) where.clarity = clarityFilter;
-  const certFilter = buildCertificateFilter(certificate);
+  const certFilter = buildCertificateFilter(
+    certificate ||
+      ((filterCfg.allowedCertificates?.length
+        ? filterCfg.allowedCertificates
+        : av.certificate)?.join(",") || ""),
+  );
   if (certFilter) {
     if (certFilter.OR) {
       where.AND = [...(where.AND || []), { OR: certFilter.OR }];
@@ -403,20 +452,16 @@ export async function queryDiamonds({
     }
   }
 
-  const effectiveMaxCarat =
-    filterCfg.maxCarat && maxCarat > 0
-      ? Math.min(filterCfg.maxCarat, maxCarat)
-      : filterCfg.maxCarat || maxCarat;
-  const effectiveMaxPrice =
-    filterCfg.maxPrice && maxPrice > 0
-      ? Math.min(filterCfg.maxPrice, maxPrice)
-      : filterCfg.maxPrice || maxPrice;
+  const clampMin = (reqMin, cfgMin) =>
+    cfgMin && reqMin > 0 ? Math.max(cfgMin, reqMin) : cfgMin || reqMin;
+  const clampMax = (reqMax, cfgMax) =>
+    cfgMax && reqMax > 0 ? Math.min(cfgMax, reqMax) : cfgMax || reqMax;
 
-  applyNumericRange(where, "carats", minCarat, effectiveMaxCarat);
-  applyNumericRange(where, "price", minPrice, effectiveMaxPrice);
-  applyNumericRange(where, "table", minTable, maxTable);
-  applyNumericRange(where, "depth", minDepth, maxDepth);
-  applyNumericRange(where, "lwRatio", minLwRatio, maxLwRatio);
+  applyNumericRange(where, "carats", clampMin(minCarat, filterCfg.minCarat), clampMax(maxCarat, filterCfg.maxCarat));
+  applyNumericRange(where, "price", clampMin(minPrice, filterCfg.minPrice), clampMax(maxPrice, filterCfg.maxPrice));
+  applyNumericRange(where, "table", clampMin(minTable, filterCfg.minTable), clampMax(maxTable, filterCfg.maxTable));
+  applyNumericRange(where, "depth", clampMin(minDepth, filterCfg.minDepth), clampMax(maxDepth, filterCfg.maxDepth));
+  applyNumericRange(where, "lwRatio", clampMin(minLwRatio, filterCfg.minLwRatio), clampMax(maxLwRatio, filterCfg.maxLwRatio));
 
   const effectiveSort = sort || filterCfg.defaultSort || "price_asc";
   let orderBy = [{ price: "asc" }, { id: "asc" }];

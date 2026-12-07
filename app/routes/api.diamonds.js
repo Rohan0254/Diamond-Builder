@@ -1,5 +1,8 @@
 import { getDiamondById, queryDiamonds } from "../data/diamonds.js";
 import { getStoreSetting } from "../data/store-setting.js";
+import { resolveStoneType } from "../lib/stone-types.js";
+import { resolveFilterConfigForCategory } from "../lib/store-config.js";
+import { getStoneTypes } from "../stone-types.server.js";
 
 const HEADERS = {
   "Content-Type": "application/json",
@@ -53,10 +56,21 @@ export async function loader({ request }) {
       storeSetting = await getStoreSetting(shop);
     }
 
+    let resolvedFilterConfig = storeSetting?.filterConfig;
+    if (storeSetting) {
+      const stoneTypes = await getStoneTypes({ includeInactive: true });
+      const stoneCfg = resolveStoneType(pageType || "natural", stoneTypes);
+      resolvedFilterConfig = resolveFilterConfigForCategory(
+        storeSetting.filterConfig,
+        stoneCfg.stoneKey,
+        stoneTypes,
+      );
+    }
+
     const storefrontMeta = storeSetting
       ? {
           enabledCategories: storeSetting.enabledCategories,
-          filterConfig: storeSetting.filterConfig,
+          filterConfig: resolvedFilterConfig,
           pages: Object.fromEntries(
             Object.entries(storeSetting.pages || {}).map(([k, v]) => [k, v?.url || ""]),
           ),
