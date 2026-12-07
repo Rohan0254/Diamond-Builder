@@ -1,5 +1,18 @@
 # Diamond Builder Changelog
 
+## 2026-12-07 — Interactive On-Hand Ring & Diamond Size Visualizer
+- **Photorealistic Hand, Band & Diamond Assets (`extensions/theme-extension/assets/`, `extensions/theme-extension/blocks/dr-builder.liquid`)**:
+  - Added transparent studio PNG assets: `model-hand.png`, `ring-band.png` (shallow wrap-around platinum solitaire arch), and shape-specific top-down diamonds (`diamond-round.png`, `diamond-emerald.png`, `diamond-oval.png`, `diamond-princess.png`, `diamond-pear.png`, `diamond-cushion.png`, `diamond-marquise.png`).
+  - Exposed `modelHandUrl`, `ringBandUrl`, and `handDiamondUrls` via `asset_url` inside `window.__WSC_DR_CONFIG__` in `dr-builder.liquid`.
+- **Interactive On-Hand Visualizer (`extensions/theme-extension/assets/diamond-view.js`, `dr-builder.css`)**:
+  - Replaced the static SVG hand in the Diamond Details **On-Hand** tab with `renderOnHandStageHtml` and `wireOnHandStage`.
+  - **Model Hand Mode**: Anchors the platinum band (`1.04×` finger width at `left: 35.15%`, `top: 38.2%`) with metallic claw prongs (`getRingProngsSvg`) and a subtle focus ring. Scales the stone proportionally to real-world millimeter dimensions (`getHandDiamondMm`: $6.5 \times \sqrt[3]{\text{Carat}}$ with shape aspect ratios in `HAND_SHAPE_RATIOS`).
+  - **Skin Tone Drawer (Top-Right)**: Collapsible vertical gradient slider (`0–100`) applying `getSkinToneCssFilter` directly to the transparent `model-hand.png` without darkening the studio backdrop.
+  - **Carat Size Slider (Bottom)**: Range `0.2` to `6.0` ct (`step="0.01"`) with ticks (`0.5, 1, 2, 3, 4, 5, 6`), a hollow diamond marker at the stone's actual carat weight, a live floating badge showing carat & millimeter size, and a **Reset (`↺`)** button.
+  - **US Ring Size Selector (Bottom-Right)**: `US 4.0`–`US 10.5` selector recalculating `pxPerMm` dynamically (`getHandCanvasDims`).
+  - **Your Hand Mode (Top-Left Toggle)**: Supports photo upload or live camera capture (`getUserMedia`), pointer drag-to-position, and **Rotate** (`-45°` to `45°`) + **Calibrate** (`0.5×` to `2.0×`) controls.
+  - **Expand / Fullscreen (Bottom-Left)**: Opens a synced lightbox modal (`#wsc-hand-fullscreen-modal`).
+
 ## 2026-12-06 — Stone Center, Markup Modal, Multi-Collection BYOR & Page Width
 - **Merchant Stone Center (`app/routes/app.stone-center.jsx`, `app/routes/app.jsx`, `app/data/store-setting.js`, `app/lib/store-config.js`)**:
   - Added **Stone Center** (`/app/stone-center`) to `<s-app-nav>` using Built for Shopify Polaris Web Components and `<SaveBar>`.

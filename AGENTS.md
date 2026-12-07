@@ -39,4 +39,5 @@ For BYOR product work, follow the merchant and customer journey in [BYOR-REQUIRE
 
 - Whenever a new feature implementation passes verification (`npm test`, ESLint, and production build), update `CHANGELOG.md` (and any relevant project `.md` rules/architecture docs) to document the verified changes cleanly.
 - For **Stone Center**, read-time retail pricing (`byVendor` → `byCategory` → Store Default), multi-collection BYOR strip (`ringCollections`), page draft/publish sync, and storefront `pageWidth` centering, follow [DIAMOND_BUILDER_ARCHITECTURE.md §10](./DIAMOND_BUILDER_ARCHITECTURE.md#10-stone-center-read-time-markup--storefront-setup).
+- For the **On-Hand Ring & Diamond Size Visualizer**, keep `dr-builder.liquid` limited to exposing `asset_url` values (`modelHandUrl`, `ringBandUrl`, `handDiamondUrls`) inside `window.__WSC_DR_CONFIG__`, and keep all carat millimeter scaling, skin-tone blending, ring-size calibration, and "Your hand" upload/camera/drag logic in `extensions/theme-extension/assets/diamond-view.js` and `dr-builder.css`.
 
