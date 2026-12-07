@@ -420,6 +420,7 @@ export async function updateMerchantStoneCenterConfig({
   shop,
   vendorConfig,
   pricingConfig,
+  filterConfig,
 }) {
   const domain = normalizeShop(shop);
   if (!domain) throw new Error("Missing shop domain.");
@@ -428,6 +429,7 @@ export async function updateMerchantStoneCenterConfig({
   const patch = {};
   if (vendorConfig !== undefined) patch.vendorConfig = normalizeVendorConfig(vendorConfig);
   if (pricingConfig !== undefined) patch.pricingConfig = normalizePricingConfig(pricingConfig);
+  if (filterConfig !== undefined) patch.filterConfig = normalizeFilterConfig(filterConfig);
 
   if (Object.keys(patch).length > 0) {
     const canPrismaWrite = Object.keys(patch).every((k) => hasStoreSettingField(k));

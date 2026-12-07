@@ -61,8 +61,10 @@
       "properties": {
         "stoneKey": { "type": "string" },
         "marginPercent": { "type": "number" },
-        "roundoff": { "type": "string", "enum": ["none", "nearest_1", "nearest_5", "nearest_10", "dot99"] },
-        "enableSample": { "type": "boolean" }
+        "roundoff": { "type": "string", "enum": ["none", "nearest_1", "nearest_5", "nearest_10", "nearest_50", "nearest_100", "dot99", "ceil"] },
+        "enableSample": { "type": "boolean" },
+        "defaultSort": { "type": "string", "enum": ["price_asc", "price_desc", "carat_desc", "carat_asc", "newest"] },
+        "maxDeliveryDays": { "type": "integer" }
       }
     }
   }

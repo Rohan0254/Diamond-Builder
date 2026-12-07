@@ -171,22 +171,56 @@
       detail: (pm.detail && pm.detail.url) || "",
     };
     c.pageType = "";
-    if (tpl === "page" && c.pageId) {
-      var curPid = String(c.pageId);
-      [
+    if (tpl === "page") {
+      var curPid = String(c.pageId || "");
+      var curPath = String((window.location && window.location.pathname) || "")
+        .toLowerCase()
+        .replace(/\/+$/, "");
+      var pageKeys = [
         "natural",
         "lab",
         "gemstones",
         "colored",
         "naturalColored",
         "detail",
-      ].some(function (k) {
-        if (pm[k] && String(pm[k].numericId || "") === curPid) {
-          c.pageType = k;
-          return true;
-        }
-        return false;
-      });
+      ];
+      if (curPid) {
+        pageKeys.some(function (k) {
+          if (pm[k] && String(pm[k].numericId || "") === curPid) {
+            c.pageType = k;
+            return true;
+          }
+          return false;
+        });
+      }
+      if (!c.pageType && curPath) {
+        var defaultHandles = {
+          natural: "/pages/natural-diamonds",
+          lab: "/pages/lab-grown-diamonds",
+          gemstones: "/pages/gemstones",
+          colored: "/pages/colored-diamonds",
+          naturalColored: "/pages/natural-colored-diamonds",
+          detail: "/pages/diamond-detail",
+        };
+        pageKeys.some(function (k) {
+          var metaUrl = String((pm[k] && pm[k].url) || "")
+            .toLowerCase()
+            .replace(/\/+$/, "");
+          var metaHandle =
+            pm[k] && pm[k].handle
+              ? "/pages/" + String(pm[k].handle).toLowerCase().replace(/^\/+|\/+$/g, "")
+              : "";
+          if (
+            (metaUrl && curPath === metaUrl) ||
+            (metaHandle && curPath === metaHandle) ||
+            curPath === defaultHandles[k]
+          ) {
+            c.pageType = k;
+            return true;
+          }
+          return false;
+        });
+      }
     }
     c.isCart = tpl === "cart";
     c.isDiamondProduct = Boolean(

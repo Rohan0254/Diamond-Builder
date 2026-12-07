@@ -102,11 +102,43 @@ function canonicalFilterKey(rawKey) {
  * Dynamically derives the full catalog of filterable fields from DB StoneTypeConfig
  * records (primaryFilters + moreFilters) without hardcoding per-category arrays.
  */
+const FEED_CENTER_ALLOWED_BY_CATEGORY = {
+  natural: new Set([
+    "shapes", "price", "carat", "cut", "color", "clarity",
+    "certificate", "polish", "symmetry", "fluorescence",
+    "table", "depth", "lwRatio", "quickShip",
+  ]),
+  lab: new Set([
+    "shapes", "price", "carat", "cut", "color", "clarity",
+    "certificate", "polish", "symmetry", "fluorescence",
+    "table", "depth", "lwRatio", "quickShip",
+  ]),
+  colored: new Set([
+    "shapes", "price", "carat", "color", "intensity", "clarity", "quickShip",
+  ]),
+  natural_colored: new Set([
+    "shapes", "price", "carat", "color", "intensity", "clarity", "quickShip",
+  ]),
+  gemstones: new Set([
+    "shapes", "gemType", "color", "price", "carat", "quickShip",
+  ]),
+};
+
 export function buildStoreFilterCatalog(stoneTypes = DEFAULT_STONE_TYPES) {
-  const list = Array.isArray(stoneTypes) && stoneTypes.length > 0 ? stoneTypes : DEFAULT_STONE_TYPES;
+  const hasFilterDefs =
+    Array.isArray(stoneTypes) &&
+    stoneTypes.some(
+      (st) =>
+        st &&
+        ((Array.isArray(st.primaryFilters) && st.primaryFilters.length > 0) ||
+          (Array.isArray(st.moreFilters) && st.moreFilters.length > 0)),
+    );
+  const list = hasFilterDefs ? stoneTypes : DEFAULT_STONE_TYPES;
   const seen = new Map();
 
   for (const st of list) {
+    const stoneKey = String(st.stoneKey || "").trim();
+    const allowedSet = FEED_CENTER_ALLOWED_BY_CATEGORY[stoneKey] || null;
     const groups = [
       ...(Array.isArray(st.primaryFilters) ? st.primaryFilters : []),
       ...(Array.isArray(st.moreFilters) ? st.moreFilters : []),
@@ -114,11 +146,19 @@ export function buildStoreFilterCatalog(stoneTypes = DEFAULT_STONE_TYPES) {
     for (const item of groups) {
       if (!item || !item.key) continue;
       const key = canonicalFilterKey(item.key);
+      if (key === "treatment") continue;
+      if (allowedSet && !allowedSet.has(key)) continue;
       if (!seen.has(key)) {
         seen.set(key, {
           key,
           label: String(item.label || key),
+          categories: stoneKey ? [stoneKey] : [],
         });
+      } else if (stoneKey) {
+        const entry = seen.get(key);
+        if (!entry.categories.includes(stoneKey)) {
+          entry.categories.push(stoneKey);
+        }
       }
     }
   }
@@ -245,8 +285,36 @@ export function groupVendorsByProvider(
   return Array.from(map.values());
 }
 
+function sanitizeIconUrl(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  if (/^https:\/\//i.test(s)) {
+    return s.length <= 4096 ? s : "";
+  }
+  if (/^data:image\/(svg\+xml|png|jpeg|webp);/i.test(s)) {
+    return s.length <= 250000 ? s : "";
+  }
+  return "";
+}
+
+function normalizeShapeIcons(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const key = String(k || "").trim();
+    const url = sanitizeIconUrl(v);
+    if (key && url) out[key] = url;
+  }
+  return out;
+}
+
 export function normalizeFilterConfig(raw, stoneTypes = DEFAULT_STONE_TYPES) {
-  const catalogKeys = new Set(buildStoreFilterCatalog(stoneTypes).map((f) => f.key));
+  const catalog = buildStoreFilterCatalog(stoneTypes);
+  const catalogKeys = new Set(
+    (catalog.length > 0 ? catalog : buildStoreFilterCatalog(DEFAULT_STONE_TYPES)).map(
+      (f) => f.key,
+    ),
+  );
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
 
   const hiddenFilters = Array.isArray(src.hiddenFilters)
@@ -261,12 +329,178 @@ export function normalizeFilterConfig(raw, stoneTypes = DEFAULT_STONE_TYPES) {
     return Number.isFinite(n) && n > 0 ? n : null;
   };
 
+  const cleanStrList = (arr) =>
+    Array.isArray(arr)
+      ? [...new Set(arr.map((s) => String(s || "").trim()).filter(Boolean))]
+      : [];
+
+  const normalizeAllowedValuesMap = (rawAllowed) => {
+    const out = {};
+    if (!rawAllowed || typeof rawAllowed !== "object" || Array.isArray(rawAllowed)) return out;
+    for (const [k, list] of Object.entries(rawAllowed)) {
+      const ck = canonicalFilterKey(k);
+      const cleaned = cleanStrList(list);
+      if (ck && cleaned.length > 0) out[ck] = cleaned;
+    }
+    return out;
+  };
+
+  const normalizeCustomAttributes = (rawAttrs) => {
+    if (!Array.isArray(rawAttrs)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of rawAttrs) {
+      if (!item || typeof item !== "object") continue;
+      const label = String(item.label || "").trim().slice(0, 48);
+      const csvColumn = String(item.csvColumn || item.key || label).trim().slice(0, 64);
+      const key = csvColumn.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
+      if (!key || !label || seen.has(key)) continue;
+      seen.add(key);
+      const type = item.type === "range" || item.type === "text" ? item.type : "select";
+      const stoneKey = String(item.stoneKey || "all").trim() || "all";
+      const values = cleanStrList(
+        Array.isArray(item.values)
+          ? item.values
+          : String(item.values || "")
+              .split(",")
+              .map((s) => s.trim()),
+      );
+      out.push({ key, label, csvColumn, type, stoneKey, values });
+      if (out.length >= 20) break;
+    }
+    return out;
+  };
+
+  const byCategory = {};
+  if (src.byCategory && typeof src.byCategory === "object" && !Array.isArray(src.byCategory)) {
+    for (const [rawKey, catRaw] of Object.entries(src.byCategory)) {
+      const key = String(rawKey || "").trim();
+      if (!key || !catRaw || typeof catRaw !== "object") continue;
+      const catHidden = Array.isArray(catRaw.hiddenFilters)
+        ? [...new Set(catRaw.hiddenFilters.map(canonicalFilterKey).filter((k) => catalogKeys.has(k)))]
+        : [];
+      const catSort = VALID_SORT_SET.has(catRaw.defaultSort) ? catRaw.defaultSort : null;
+      const minPrice = toPosNumOrNull(catRaw.minPrice);
+      const maxPrice = toPosNumOrNull(catRaw.maxPrice);
+      const minCarat = toPosNumOrNull(catRaw.minCarat);
+      const maxCarat = toPosNumOrNull(catRaw.maxCarat);
+      const minLwRatio = toPosNumOrNull(catRaw.minLwRatio);
+      const maxLwRatio = toPosNumOrNull(catRaw.maxLwRatio);
+      const minTable = toPosNumOrNull(catRaw.minTable);
+      const maxTable = toPosNumOrNull(catRaw.maxTable);
+      const minDepth = toPosNumOrNull(catRaw.minDepth);
+      const maxDepth = toPosNumOrNull(catRaw.maxDepth);
+      const maxDeliveryDays = toPosNumOrNull(catRaw.maxDeliveryDays);
+      const allowedValues = normalizeAllowedValuesMap(catRaw.allowedValues);
+      const allowedShapes = cleanStrList(catRaw.allowedShapes || allowedValues.shapes);
+      const allowedCertificates = cleanStrList(catRaw.allowedCertificates || allowedValues.certificate);
+      if (allowedShapes.length) allowedValues.shapes = allowedShapes;
+      if (allowedCertificates.length) allowedValues.certificate = allowedCertificates;
+      if (
+        catHidden.length ||
+        catSort ||
+        minPrice != null ||
+        maxPrice != null ||
+        minCarat != null ||
+        maxCarat != null ||
+        minLwRatio != null ||
+        maxLwRatio != null ||
+        minTable != null ||
+        maxTable != null ||
+        minDepth != null ||
+        maxDepth != null ||
+        maxDeliveryDays != null ||
+        Object.keys(allowedValues).length > 0
+      ) {
+        byCategory[key] = {
+          hiddenFilters: catHidden,
+          defaultSort: catSort,
+          minPrice,
+          maxPrice,
+          minCarat,
+          maxCarat,
+          minLwRatio,
+          maxLwRatio,
+          minTable,
+          maxTable,
+          minDepth,
+          maxDepth,
+          maxDeliveryDays,
+          allowedShapes,
+          allowedCertificates,
+          allowedValues,
+        };
+      }
+    }
+  }
+
+  const rootAllowedValues = normalizeAllowedValuesMap(src.allowedValues);
+
   return {
     hiddenFilters,
     defaultSort,
+    minPrice: toPosNumOrNull(src.minPrice),
     maxPrice: toPosNumOrNull(src.maxPrice),
+    minCarat: toPosNumOrNull(src.minCarat),
     maxCarat: toPosNumOrNull(src.maxCarat),
+    minLwRatio: toPosNumOrNull(src.minLwRatio),
+    maxLwRatio: toPosNumOrNull(src.maxLwRatio),
+    minTable: toPosNumOrNull(src.minTable),
+    maxTable: toPosNumOrNull(src.maxTable),
+    minDepth: toPosNumOrNull(src.minDepth),
+    maxDepth: toPosNumOrNull(src.maxDepth),
     maxDeliveryDays: toPosNumOrNull(src.maxDeliveryDays),
+    allowedValues: rootAllowedValues,
+    customAttributes: normalizeCustomAttributes(src.customAttributes),
+    shapeIcons: normalizeShapeIcons(src.shapeIcons),
+    byCategory,
+  };
+}
+
+/**
+ * Resolves effective filterConfig for a given `stoneKey`, merging per-category
+ * overrides on top of store-wide defaults.
+ */
+export function resolveFilterConfigForCategory(filterConfig, stoneKey, stoneTypes = DEFAULT_STONE_TYPES) {
+  const base = normalizeFilterConfig(filterConfig, stoneTypes);
+  const cat = stoneKey ? base.byCategory?.[stoneKey] : null;
+  const mergedAllowed = {
+    ...base.allowedValues,
+    ...(cat?.allowedValues || {}),
+  };
+  const customAttributes = (base.customAttributes || []).filter(
+    (a) => a.stoneKey === "all" || a.stoneKey === stoneKey,
+  );
+  if (!cat) {
+    return {
+      ...base,
+      allowedValues: mergedAllowed,
+      allowedShapes: mergedAllowed.shapes || [],
+      allowedCertificates: mergedAllowed.certificate || [],
+      customAttributes,
+    };
+  }
+  return {
+    ...base,
+    hiddenFilters: [...new Set([...base.hiddenFilters, ...(cat.hiddenFilters || [])])],
+    defaultSort: cat.defaultSort || base.defaultSort,
+    minPrice: cat.minPrice ?? base.minPrice,
+    maxPrice: cat.maxPrice ?? base.maxPrice,
+    minCarat: cat.minCarat ?? base.minCarat,
+    maxCarat: cat.maxCarat ?? base.maxCarat,
+    minLwRatio: cat.minLwRatio ?? base.minLwRatio,
+    maxLwRatio: cat.maxLwRatio ?? base.maxLwRatio,
+    minTable: cat.minTable ?? base.minTable,
+    maxTable: cat.maxTable ?? base.maxTable,
+    minDepth: cat.minDepth ?? base.minDepth,
+    maxDepth: cat.maxDepth ?? base.maxDepth,
+    maxDeliveryDays: cat.maxDeliveryDays ?? base.maxDeliveryDays,
+    allowedValues: mergedAllowed,
+    allowedShapes: cat.allowedShapes?.length ? cat.allowedShapes : mergedAllowed.shapes || [],
+    allowedCertificates: cat.allowedCertificates?.length
+      ? cat.allowedCertificates
+      : mergedAllowed.certificate || [],
+    customAttributes,
   };
 }
 

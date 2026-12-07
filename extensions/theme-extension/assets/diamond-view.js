@@ -2723,6 +2723,9 @@
           if (data.storefrontMeta.filterConfig) {
             cfg.setting = cfg.setting || {};
             cfg.setting.filterConfig = data.storefrontMeta.filterConfig;
+            if (typeof Filters.setShapeIconConfig === "function") {
+              Filters.setShapeIconConfig(data.storefrontMeta.filterConfig);
+            }
             if (data.storefrontMeta.filterConfig.defaultSort && !readStorage(LIST_STATE_PREFIX + reqPageType, null)) {
               state.sort = data.storefrontMeta.filterConfig.defaultSort;
             }
