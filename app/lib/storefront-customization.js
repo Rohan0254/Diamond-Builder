@@ -93,6 +93,25 @@ export const PAGE_WIDTH_OPTIONS = Object.freeze([
   { id: "full", label: "Full Width (100%)", cssValue: "100%" },
 ]);
 
+export const DIAMOND_STRUCTURE_VIEW_OPTIONS = Object.freeze([
+  { id: "3d", label: "3D Interactive Structure" },
+  { id: "2d", label: "2D Top & Side Diagrams" },
+]);
+
+export const DIAMOND_3D_STYLE_OPTIONS = Object.freeze([
+  { id: "crystal", label: "Luxury Crystal Glass" },
+  { id: "dark_polish", label: "Dark Obsidian Polish" },
+  { id: "polish", label: "Brilliant Polish" },
+  { id: "blueprint", label: "Blueprint Wireframe" },
+]);
+
+export const DIAMOND_2D_STYLE_OPTIONS = Object.freeze([
+  { id: "blueprint", label: "GIA Blueprint" },
+  { id: "minimal", label: "Luxury Minimalist" },
+  { id: "crystal", label: "Crystal Shaded 2D" },
+  { id: "obsidian", label: "Dark Obsidian" },
+]);
+
 export const DEFAULT_CUSTOMIZATION = Object.freeze({
   primaryColor: "#1A1A1A",
   secondaryColor: "#F5F5F5",
@@ -105,6 +124,9 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   pageWidth: "1280",
   showCompareOnCards: false,
   enable3DViewer: true,
+  diamondStructureView: "3d",
+  diamond3dStyle: "crystal",
+  diamond2dStyle: "blueprint",
   enableEngraving: false,
   showVerifiedReviews: false,
   // Lab code (upper-case) → https logo URL, shown on the storefront Certificate filter pills.
@@ -242,6 +264,28 @@ export function resolvePageWidthCss(value) {
   return PAGE_WIDTH_OPTIONS.find((opt) => opt.id === key)?.cssValue || "1280px";
 }
 
+/** Normalizes Diamond Structure view mode (`2d` or `3d`). */
+export function normalizeDiamondStructureView(value) {
+  const clean = String(value || "").trim().toLowerCase();
+  if (clean === "2d" || clean === "3d") return clean;
+  return DEFAULT_CUSTOMIZATION.diamondStructureView;
+}
+
+/** Normalizes 3D Diamond visual style preset (`crystal`, `dark_polish`, `polish`, `blueprint`). */
+export function normalizeDiamond3dStyle(value) {
+  const clean = String(value || "").trim().toLowerCase();
+  if (clean === "glass") return "crystal";
+  if (DIAMOND_3D_STYLE_OPTIONS.some((opt) => opt.id === clean)) return clean;
+  return DEFAULT_CUSTOMIZATION.diamond3dStyle;
+}
+
+/** Normalizes 2D Diamond visual style preset (`blueprint`, `minimal`, `crystal`, `obsidian`). */
+export function normalizeDiamond2dStyle(value) {
+  const clean = String(value || "").trim().toLowerCase();
+  if (DIAMOND_2D_STYLE_OPTIONS.some((opt) => opt.id === clean)) return clean;
+  return DEFAULT_CUSTOMIZATION.diamond2dStyle;
+}
+
 /** Normalizes the full Storefront Customization payload against safe defaults. */
 export function normalizeCustomization(raw, fallbackStripStyle = "1") {
   const src = raw && typeof raw === "object" ? raw : {};
@@ -278,6 +322,9 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
       typeof src.enable3DViewer === "boolean"
         ? src.enable3DViewer
         : DEFAULT_CUSTOMIZATION.enable3DViewer,
+    diamondStructureView: normalizeDiamondStructureView(src.diamondStructureView),
+    diamond3dStyle: normalizeDiamond3dStyle(src.diamond3dStyle),
+    diamond2dStyle: normalizeDiamond2dStyle(src.diamond2dStyle),
     enableEngraving:
       typeof src.enableEngraving === "boolean"
         ? src.enableEngraving

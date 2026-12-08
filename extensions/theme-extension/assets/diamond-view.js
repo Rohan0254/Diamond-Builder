@@ -13,6 +13,7 @@
   var loadMoreObserver = null;
   var spinTimer = null;
   var activeDragCleanup = null;
+  var active3DCleanup = null;
   var facetsByCategory = {};
   var detailHost = null;
 
@@ -1117,11 +1118,21 @@
     return { fingerWidthPx: fingerWidthPx, pxPerMm: pxPerMm };
   }
 
+  function resolveExtAssetUrl(filename) {
+    var el = document.querySelector(
+      'script[src*="diamond-view.js"], script[src*="byor-strip.js"], link[href*="dr-builder.css"]'
+    );
+    var raw = el ? (el.getAttribute("src") || el.getAttribute("href") || "") : "";
+    var base = raw.replace(/[^/?#]+(\?.*)?$/, "");
+    return base ? base + filename : "";
+  }
+
   function getHandBandHtml() {
-    if (cfg.ringBandUrl) {
+    var bandUrl = cfg.ringBandUrl || resolveExtAssetUrl("detail-onhand-ring-band.png");
+    if (bandUrl) {
       return (
         '<img class="wsc-hand-band-img" src="' +
-        esc(cfg.ringBandUrl) +
+        esc(bandUrl) +
         '" alt="" draggable="false" />'
       );
     }
@@ -1131,18 +1142,18 @@
   function getHandDiamondVisualHtml(shape) {
     var urls = cfg.handDiamondUrls || {};
     var s = String(shape || "ROUND").trim().toUpperCase();
-    var map = {
-      ROUND: urls.round,
-      EMERALD: urls.emerald,
-      OVAL: urls.oval,
-      PRINCESS: urls.princess,
-      ASSCHER: urls.princess,
-      RADIANT: urls.emerald,
-      PEAR: urls.pear,
-      CUSHION: urls.cushion,
-      MARQUISE: urls.marquise,
+    var fileMap = {
+      ROUND: urls.round || resolveExtAssetUrl("detail-onhand-diamond-round.png"),
+      EMERALD: urls.emerald || resolveExtAssetUrl("detail-onhand-diamond-emerald.png"),
+      OVAL: urls.oval || resolveExtAssetUrl("detail-onhand-diamond-oval.png"),
+      PRINCESS: urls.princess || resolveExtAssetUrl("detail-onhand-diamond-princess.png"),
+      ASSCHER: urls.princess || resolveExtAssetUrl("detail-onhand-diamond-princess.png"),
+      RADIANT: urls.emerald || resolveExtAssetUrl("detail-onhand-diamond-emerald.png"),
+      PEAR: urls.pear || resolveExtAssetUrl("detail-onhand-diamond-pear.png"),
+      CUSHION: urls.cushion || resolveExtAssetUrl("detail-onhand-diamond-cushion.png"),
+      MARQUISE: urls.marquise || resolveExtAssetUrl("detail-onhand-diamond-marquise.png"),
     };
-    var url = map[s];
+    var url = fileMap[s];
     if (url) {
       return (
         '<img class="wsc-hand-diamond-img" src="' +
@@ -1167,7 +1178,7 @@
     var actualPct = ((actualCarat - minC) / (maxC - minC)) * 100;
     var isDirty = Math.abs(activeCarat - actualCarat) >= 0.015;
     var mmInfo = getHandDiamondMm(diamond.shape, activeCarat);
-    var handSrc = cfg.modelHandUrl || "";
+    var handSrc = cfg.modelHandUrl || resolveExtAssetUrl("detail-onhand-model.png");
     var ticks = [0.5, 1, 2, 3, 4, 5, 6];
     var showYourPhoto = hs.mode === "yours" && hs.userPhotoUrl;
 
@@ -1721,6 +1732,14 @@
       );
     }
 
+    if (activeTab === "structure3d") {
+      return '<div id="wsc-pdp-3d-host" class="wsc-pdp-stage wsc-pdp-stage--3d"></div>';
+    }
+
+    if (activeTab === "top2d" || activeTab === "side2d") {
+      return '<div id="wsc-pdp-2d-host" class="wsc-pdp-stage wsc-pdp-stage--diagram"></div>';
+    }
+
     if (activeTab === "hd") {
       return (
         '<div class="wsc-pdp-stage wsc-pdp-stage--hd">' +
@@ -1811,8 +1830,81 @@
     );
   }
 
+  function activateDetailMediaStage(host, diamond) {
+    stop360Loop();
+    if (typeof active3DCleanup === "function") {
+      active3DCleanup();
+      active3DCleanup = null;
+    }
+    var mediaCol = host ? host.querySelector(".wsc-pdp-media-col") : null;
+    if (mediaCol) wireImageFallbacks(mediaCol);
+    else wireImageFallbacks(host);
+
+    var allow3D = cu.enable3DViewer !== false;
+    var activeTab = !allow3D && uiState.pdpTab === "360" ? "hd" : uiState.pdpTab;
+    if (activeTab === "360" && (!diamond.video || uiState.useInteractive360Fallback)) {
+      wire360Stage(diamond);
+    } else if (activeTab === "hand") {
+      wireOnHandStage(diamond, host);
+    } else if (activeTab === "structure3d" && window.WscDiamondStructure) {
+      var host3d = host.querySelector("#wsc-pdp-3d-host");
+      if (host3d) {
+        active3DCleanup = window.WscDiamondStructure.mount3DStage(host3d, diamond, {
+          style: cu.diamond3dStyle || "crystal",
+        });
+      }
+    } else if ((activeTab === "top2d" || activeTab === "side2d") && window.WscDiamondStructure) {
+      var host2d = host.querySelector("#wsc-pdp-2d-host");
+      if (host2d && typeof window.WscDiamondStructure.mount2DStage === "function") {
+        active3DCleanup = window.WscDiamondStructure.mount2DStage(host2d, diamond, {
+          view: activeTab === "side2d" ? "side" : "top",
+          style: cu.diamond2dStyle || "blueprint",
+        });
+      }
+    }
+
+    host.querySelectorAll("[data-wsc-360-mode]").forEach(function (modeBtn) {
+      modeBtn.addEventListener("click", function () {
+        uiState.useInteractive360Fallback =
+          modeBtn.getAttribute("data-wsc-360-mode") === "interactive";
+        swapDetailMediaStage(host, diamond);
+      });
+    });
+  }
+
+  function swapDetailMediaStage(host, diamond) {
+    var mediaCol = host ? host.querySelector(".wsc-pdp-media-col") : null;
+    if (!mediaCol) {
+      renderDetailView(diamond, false);
+      return;
+    }
+    var currentStage = mediaCol.querySelector(".wsc-pdp-stage");
+    if (!currentStage) {
+      renderDetailView(diamond, false);
+      return;
+    }
+    var tmp = document.createElement("div");
+    tmp.innerHTML = renderDetailStageHtml(diamond);
+    var nextStage = tmp.firstElementChild;
+    if (!nextStage) {
+      renderDetailView(diamond, false);
+      return;
+    }
+    currentStage.replaceWith(nextStage);
+    var allow3D = cu.enable3DViewer !== false;
+    var activeTab = !allow3D && uiState.pdpTab === "360" ? "hd" : uiState.pdpTab;
+    mediaCol.querySelectorAll("[data-wsc-pdp-tab]").forEach(function (btn) {
+      btn.classList.toggle("is-active", btn.getAttribute("data-wsc-pdp-tab") === activeTab);
+    });
+    activateDetailMediaStage(host, diamond);
+  }
+
   function renderDetailView(diamond, isHydrating, targetEl) {
     stop360Loop();
+    if (typeof active3DCleanup === "function") {
+      active3DCleanup();
+      active3DCleanup = null;
+    }
     var host = targetEl || detailHost || root;
     detailHost = host;
     var inPopup = host !== root;
@@ -1862,7 +1954,32 @@
     viewTabs.push(
       '<button type="button" class="wsc-pdp-tab' +
         (activeTab === "hd" ? " is-active" : "") +
-        '" data-wsc-pdp-tab="hd">HD Photo</button>',
+        '" data-wsc-pdp-tab="hd">HD Photo</button>'
+    );
+    var structSupported = Boolean(
+      allow3D &&
+      window.WscDiamondStructure &&
+      window.WscDiamondStructure.isSupportedForStone(diamond)
+    );
+    if (structSupported) {
+      if ((cu.diamondStructureView || "3d") === "2d") {
+        viewTabs.push(
+          '<button type="button" class="wsc-pdp-tab' +
+            (activeTab === "top2d" ? " is-active" : "") +
+            '" data-wsc-pdp-tab="top2d">Top View</button>',
+          '<button type="button" class="wsc-pdp-tab' +
+            (activeTab === "side2d" ? " is-active" : "") +
+            '" data-wsc-pdp-tab="side2d">Side View</button>'
+        );
+      } else {
+        viewTabs.push(
+          '<button type="button" class="wsc-pdp-tab' +
+            (activeTab === "structure3d" ? " is-active" : "") +
+            '" data-wsc-pdp-tab="structure3d">3D Structure</button>'
+        );
+      }
+    }
+    viewTabs.push(
       '<button type="button" class="wsc-pdp-tab' +
         (activeTab === "hand" ? " is-active" : "") +
         '" data-wsc-pdp-tab="hand">On-Hand</button>',
@@ -1994,25 +2111,14 @@
         .join("") +
       "</div></section></div>";
 
-    wireImageFallbacks(host);
-    if (activeTab === "360" && (!diamond.video || uiState.useInteractive360Fallback)) {
-      wire360Stage(diamond);
-    } else if (activeTab === "hand") {
-      wireOnHandStage(diamond, host);
-    }
+    activateDetailMediaStage(host, diamond);
 
     host.querySelectorAll("[data-wsc-pdp-tab]").forEach(function (tabBtn) {
       tabBtn.addEventListener("click", function () {
-        uiState.pdpTab = tabBtn.getAttribute("data-wsc-pdp-tab");
-        renderDetailView(diamond, false);
-      });
-    });
-
-    host.querySelectorAll("[data-wsc-360-mode]").forEach(function (modeBtn) {
-      modeBtn.addEventListener("click", function () {
-        uiState.useInteractive360Fallback =
-          modeBtn.getAttribute("data-wsc-360-mode") === "interactive";
-        renderDetailView(diamond, false);
+        var nextTab = tabBtn.getAttribute("data-wsc-pdp-tab");
+        if (!nextTab || nextTab === uiState.pdpTab) return;
+        uiState.pdpTab = nextTab;
+        swapDetailMediaStage(host, diamond);
       });
     });
 

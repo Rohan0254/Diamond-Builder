@@ -75,6 +75,19 @@
       filterLayout: src.filterLayout === "side" ? "side" : "upper",
       showCompareOnCards: src.showCompareOnCards === true,
       enable3DViewer: src.enable3DViewer !== false,
+      diamondStructureView: src.diamondStructureView === "2d" ? "2d" : "3d",
+      diamond3dStyle:
+        src.diamond3dStyle === "dark_polish" ||
+        src.diamond3dStyle === "polish" ||
+        src.diamond3dStyle === "blueprint"
+          ? src.diamond3dStyle
+          : "crystal",
+      diamond2dStyle:
+        src.diamond2dStyle === "minimal" ||
+        src.diamond2dStyle === "crystal" ||
+        src.diamond2dStyle === "obsidian"
+          ? src.diamond2dStyle
+          : "blueprint",
       enableEngraving: src.enableEngraving === true,
       showVerifiedReviews: src.showVerifiedReviews === true,
     };

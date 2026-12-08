@@ -14,6 +14,9 @@ import { BYOR_STRIP_STYLES, resolveStripStyleInput } from "../lib/byor-strips.js
 import {
   ACCENT_COLOR_PRESETS,
   DEFAULT_CUSTOMIZATION,
+  DIAMOND_2D_STYLE_OPTIONS,
+  DIAMOND_3D_STYLE_OPTIONS,
+  DIAMOND_STRUCTURE_VIEW_OPTIONS,
   PAGE_FEATURE_OPTIONS,
   PRIMARY_COLOR_PRESETS,
   RADIUS_OPTIONS,
@@ -22,6 +25,9 @@ import {
   countCustomizationChanges,
   getThemeContrastColors,
   normalizeCustomization,
+  normalizeDiamond2dStyle,
+  normalizeDiamond3dStyle,
+  normalizeDiamondStructureView,
   normalizeFilterLayout,
   normalizePageWidth,
   PAGE_WIDTH_OPTIONS,
@@ -388,6 +394,15 @@ export default function Customize() {
       }
       if (input.pageWidth !== undefined) {
         patch.pageWidth = normalizePageWidth(input.pageWidth);
+      }
+      if (input.diamondStructureView !== undefined) {
+        patch.diamondStructureView = normalizeDiamondStructureView(input.diamondStructureView);
+      }
+      if (input.diamond3dStyle !== undefined) {
+        patch.diamond3dStyle = normalizeDiamond3dStyle(input.diamond3dStyle);
+      }
+      if (input.diamond2dStyle !== undefined) {
+        patch.diamond2dStyle = normalizeDiamond2dStyle(input.diamond2dStyle);
       }
       for (const boolKey of [
         "stickyBar",
@@ -758,6 +773,70 @@ export default function Customize() {
                           }
                         />
                       ))}
+
+                      {draft.enable3DViewer !== false && (
+                        <>
+                          <s-divider />
+                          <s-select
+                            label="Diamond Structure View (Detail Page)"
+                            value={draft.diamondStructureView || "3d"}
+                            onChange={(e) =>
+                              updateField(
+                                "diamondStructureView",
+                                normalizeDiamondStructureView(
+                                  e.currentTarget?.value ?? e.target?.value,
+                                ),
+                              )
+                            }
+                          >
+                            {DIAMOND_STRUCTURE_VIEW_OPTIONS.map((opt) => (
+                              <s-option key={opt.id} value={opt.id}>
+                                {opt.label}
+                              </s-option>
+                            ))}
+                          </s-select>
+
+                          {(draft.diamondStructureView || "3d") === "3d" ? (
+                            <s-select
+                              label="3D Diamond Visual Style"
+                              value={draft.diamond3dStyle || "crystal"}
+                              onChange={(e) =>
+                                updateField(
+                                  "diamond3dStyle",
+                                  normalizeDiamond3dStyle(
+                                    e.currentTarget?.value ?? e.target?.value,
+                                  ),
+                                )
+                              }
+                            >
+                              {DIAMOND_3D_STYLE_OPTIONS.map((opt) => (
+                                <s-option key={opt.id} value={opt.id}>
+                                  {opt.label}
+                                </s-option>
+                              ))}
+                            </s-select>
+                          ) : (
+                            <s-select
+                              label="2D Diagram Visual Style"
+                              value={draft.diamond2dStyle || "blueprint"}
+                              onChange={(e) =>
+                                updateField(
+                                  "diamond2dStyle",
+                                  normalizeDiamond2dStyle(
+                                    e.currentTarget?.value ?? e.target?.value,
+                                  ),
+                                )
+                              }
+                            >
+                              {DIAMOND_2D_STYLE_OPTIONS.map((opt) => (
+                                <s-option key={opt.id} value={opt.id}>
+                                  {opt.label}
+                                </s-option>
+                              ))}
+                            </s-select>
+                          )}
+                        </>
+                      )}
                     </s-stack>
                   )}
 

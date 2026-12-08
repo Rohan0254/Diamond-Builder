@@ -17,6 +17,9 @@ import {
   getThemeContrastColors,
   normalizeCertificateLogos,
   normalizeCustomization,
+  normalizeDiamond2dStyle,
+  normalizeDiamond3dStyle,
+  normalizeDiamondStructureView,
   normalizeFilterLayout,
   normalizePageWidth,
   resolvePageWidthCss,
@@ -168,6 +171,37 @@ test("Sidekick action and data tool inputSchemas stay strictly under 1 KB and in
   const searchTool = dataTools.find((t) => t.name === "search_diamonds");
   assert.ok(searchTool?.inputSchema?.properties?.category?.enum?.includes("naturalColored"));
   assert.ok(searchTool?.inputSchema?.properties?.category?.enum?.includes("gemstones"));
+});
+
+test("diamondStructureView and diamond3dStyle normalize valid values and fall back safely", () => {
+  assert.equal(normalizeDiamondStructureView("2D"), "2d");
+  assert.equal(normalizeDiamondStructureView("3d"), "3d");
+  assert.equal(normalizeDiamondStructureView("invalid"), "3d");
+
+  assert.equal(normalizeDiamond3dStyle("dark_polish"), "dark_polish");
+  assert.equal(normalizeDiamond3dStyle("glass"), "crystal");
+  assert.equal(normalizeDiamond3dStyle("CRYSTAL"), "crystal");
+  assert.equal(normalizeDiamond3dStyle("polish"), "polish");
+  assert.equal(normalizeDiamond3dStyle("blueprint"), "blueprint");
+  assert.equal(normalizeDiamond3dStyle("unknown"), "crystal");
+
+  assert.equal(normalizeDiamond2dStyle("MINIMAL"), "minimal");
+  assert.equal(normalizeDiamond2dStyle("crystal"), "crystal");
+  assert.equal(normalizeDiamond2dStyle("obsidian"), "obsidian");
+  assert.equal(normalizeDiamond2dStyle("blueprint"), "blueprint");
+  assert.equal(normalizeDiamond2dStyle("unknown"), "blueprint");
+
+  const base = normalizeCustomization(DEFAULT_CUSTOMIZATION);
+  const edited = normalizeCustomization({
+    ...base,
+    diamondStructureView: "2d",
+    diamond3dStyle: "dark_polish",
+    diamond2dStyle: "obsidian",
+  });
+  assert.equal(edited.diamondStructureView, "2d");
+  assert.equal(edited.diamond3dStyle, "dark_polish");
+  assert.equal(edited.diamond2dStyle, "obsidian");
+  assert.equal(countCustomizationChanges(edited, base), 3);
 });
 
 test("stone filter schemas configure gemstones distinctly and fall back cleanly when count is 0", () => {

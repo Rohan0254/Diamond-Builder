@@ -3479,3 +3479,387 @@ button.wsc-hand-reset-btn.is-hidden {
 @media (max-width: 768px) {
   .wsc-popup-options { grid-template-columns: 1fr; }
 }
+
+/* 2D & 3D Diamond Structure Stage inside Detail Page Media Panel */
+.wsc-pdp-stage--diagram {
+  padding: 0;
+  background: transparent;
+  min-height: 320px;
+}
+.wsc-2d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+}
+.wsc-pdp-diagram-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wsc-pdp-stage--3d {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+  background: transparent;
+}
+.wsc-3d-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  background: transparent;
+}
+.wsc-3d-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--wsc-secondary-border, #e5e7eb);
+  background: transparent;
+}
+.wsc-3d-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 2px;
+}
+.wsc-3d-pill,
+.wsc-3d-mini-btn,
+.wsc-3d-chip {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.wsc-3d-pill.is-active,
+.wsc-3d-mini-btn.is-active,
+.wsc-3d-chip.is-active {
+  background: var(--wsc-primary, #1a1a1a);
+  color: var(--wsc-primary-text, #ffffff);
+}
+.wsc-3d-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wsc-3d-mini-btn {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+.wsc-3d-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 270px;
+  background-color: transparent;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+.wsc-3d-viewport:active { cursor: grabbing; }
+.wsc-3d-viewport.is-dark-polish {
+  background-color: #0e1117;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+}
+.wsc-3d-shell.is-dark-polish .wsc-3d-hud-lw,
+.wsc-3d-shell.is-dark-polish .wsc-3d-hud-hint {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: #252b3b;
+  color: #e2e8f0;
+}
+.wsc-3d-canvas { display: block; width: 100%; height: 100%; }
+.wsc-3d-dim-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wsc-3d-attr-callout {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: 240px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(4px);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 10px;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+.wsc-3d-callout-title {
+  font-size: 11.5px;
+  color: #0f172a;
+  line-height: 1.3;
+}
+.wsc-3d-callout-desc {
+  font-size: 10px;
+  color: #475569;
+  margin-top: 2px;
+  line-height: 1.3;
+}
+.wsc-3d-zoom-stack {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.wsc-3d-zoom-btn {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.wsc-3d-zoom-btn:hover { border-color: var(--wsc-primary, #1a1a1a); }
+.wsc-3d-hud-lw {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: #0f172a;
+  pointer-events: none;
+}
+.wsc-3d-hud-hint {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: #64748b;
+  pointer-events: none;
+}
+.wsc-3d-anatomy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--wsc-secondary-border, #e5e7eb);
+  background: transparent;
+}
+.wsc-3d-anatomy-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  margin-right: 4px;
+}
+.wsc-3d-chip {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+/* Interactive 2D Diamond Structure Studio */
+.wsc-2d-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 410px;
+  background: transparent;
+  color: inherit;
+}
+.wsc-2d-shell.is-dark {
+  background: #0b0e14;
+  color: #e2e8f0;
+}
+.wsc-2d-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.wsc-2d-shell.is-dark .wsc-2d-toolbar {
+  background: #101520;
+  border-bottom-color: #1e293b;
+}
+.wsc-2d-style-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+}
+.wsc-2d-shell.is-dark .wsc-2d-style-badge {
+  color: #cbd5e1;
+}
+.wsc-2d-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wsc-2d-toggle {
+  appearance: none;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.wsc-2d-toggle:hover {
+  border-color: #64748b;
+  color: #0f172a;
+}
+.wsc-2d-toggle.is-active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+.wsc-2d-shell.is-dark .wsc-2d-toggle {
+  background: #151b28;
+  border-color: #334155;
+  color: #94a3b8;
+}
+.wsc-2d-shell.is-dark .wsc-2d-toggle.is-active {
+  background: #38bdf8;
+  border-color: #38bdf8;
+  color: #0b0e14;
+}
+.wsc-2d-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  min-height: 320px;
+}
+.wsc-2d-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  user-select: none;
+}
+.wsc-2d-part {
+  cursor: pointer;
+  transition: fill 0.18s ease, stroke 0.18s ease, filter 0.18s ease;
+}
+.wsc-2d-part.is-highlighted {
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.72));
+}
+@keyframes wsc2dRayFlow {
+  0% { stroke-dashoffset: 240; }
+  100% { stroke-dashoffset: 0; }
+}
+.wsc-2d-ray {
+  stroke-dasharray: 10 7;
+  animation: wsc2dRayFlow 2.6s linear infinite;
+}
+.wsc-2d-footer {
+  padding: 8px 12px;
+  border-top: 1px solid var(--wsc-secondary-border, #e2e8f0);
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wsc-2d-shell.is-dark .wsc-2d-footer {
+  background: #101520;
+  border-top-color: #1e293b;
+}
+.wsc-2d-anatomy-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wsc-2d-anatomy-pill {
+  appearance: none;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wsc-2d-anatomy-pill:hover,
+.wsc-2d-anatomy-pill.is-active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+.wsc-2d-pill-val {
+  font-size: 10px;
+  opacity: 0.78;
+}
+.wsc-2d-shell.is-dark .wsc-2d-anatomy-pill {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+.wsc-2d-shell.is-dark .wsc-2d-anatomy-pill:hover,
+.wsc-2d-shell.is-dark .wsc-2d-anatomy-pill.is-active {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+.wsc-2d-tooltip {
+  font-size: 11px;
+  line-height: 18px;
+  height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #475569;
+}
+.wsc-2d-shell.is-dark .wsc-2d-tooltip {
+  color: #94a3b8;
+}
