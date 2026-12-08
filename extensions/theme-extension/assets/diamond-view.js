@@ -36,8 +36,11 @@
     totalCount: null,
     facets: null,
     pdpTab: cu.enable3DViewer !== false ? "360" : "hd",
-    rotationAngle: 0,
-    autoSpin: false,
+    rotationAngle: 24,
+    pitchAngle: 32,
+    zoom3d: 1,
+    light3d: "studio",
+    autoSpin: true,
     useInteractive360Fallback: false,
     hand: {
       mode: "model",
@@ -46,12 +49,7 @@
       skinTone: 35,
       skinDrawerOpen: true,
       ringSize: 6.0,
-      userPhotoUrl: "",
-      userX: 50,
-      userY: 48,
-      userScale: 1,
-      userRotate: 0,
-      fullscreen: false,
+      ringFocus: false,
     },
   };
 
@@ -713,6 +711,7 @@
 
   function stop360Loop() {
     if (spinTimer) {
+      window.cancelAnimationFrame(spinTimer);
       window.clearInterval(spinTimer);
       spinTimer = null;
     }
@@ -722,52 +721,473 @@
     }
   }
 
-  function update360Visual(angle) {
-    uiState.rotationAngle = angle;
-    var el = document.getElementById("wsc-pdp-rotatable");
-    var ind = document.getElementById("wsc-pdp-angle");
-    var sheen = document.getElementById("wsc-pdp-sheen");
-    var normDeg = Math.round(((angle % 360) + 360) % 360);
-    if (el) {
-      var scaleX = (0.82 + 0.18 * Math.abs(Math.cos((angle * Math.PI) / 180))).toFixed(3);
-      el.style.transform = "rotate(" + angle + "deg) scaleX(" + scaleX + ")";
+  function getStone3DPalette(diamond) {
+    var col = String(diamond.color || diamond.colore || diamond.gemType || "").toLowerCase();
+    var cat = String(diamond.category || "").toLowerCase();
+    var combined = col + " " + cat;
+    if (/pink|rose|ruby|red|garnet/.test(combined)) {
+      return { r: 248, g: 186, b: 206, deepR: 138, deepG: 32, deepB: 68, isColored: true };
     }
-    if (ind) ind.textContent = normDeg + "°";
-    if (sheen) {
-      var pos = (normDeg / 360) * 100;
-      sheen.style.background =
-        "radial-gradient(circle at " + pos + "% 30%, rgba(255,255,255,0.92), transparent 62%)";
+    if (/blue|sapphire|aqua/.test(combined)) {
+      return { r: 175, g: 215, b: 252, deepR: 26, deepG: 72, deepB: 152, isColored: true };
+    }
+    if (/green|emerald/.test(combined) && !/cut/.test(col)) {
+      if (/emerald|green/.test(col) || /gemstone/.test(cat)) {
+        return { r: 156, g: 232, b: 190, deepR: 14, deepG: 104, deepB: 62, isColored: true };
+      }
+    }
+    if (/yellow|canary|citrine|gold/.test(combined)) {
+      return { r: 254, g: 236, b: 142, deepR: 172, deepG: 120, deepB: 14, isColored: true };
+    }
+    if (/purple|violet|amethyst/.test(combined)) {
+      return { r: 216, g: 184, b: 250, deepR: 92, deepG: 42, deepB: 148, isColored: true };
+    }
+    if (/brown|champagne|cognac/.test(combined)) {
+      return { r: 224, g: 194, b: 168, deepR: 110, deepG: 68, deepB: 42, isColored: true };
+    }
+    if (/black/.test(col)) {
+      return { r: 72, g: 78, b: 92, deepR: 12, deepG: 14, deepB: 20, isColored: true };
+    }
+    return { r: 242, g: 246, b: 255, deepR: 22, deepG: 28, deepB: 42, isColored: false };
+  }
+
+  function getShape3DPolar(shape, theta) {
+    var s = String(shape || "ROUND").trim().toUpperCase();
+    var c = Math.cos(theta);
+    var sn = Math.sin(theta);
+    if (s === "OVAL") {
+      return { x: c * 0.84, z: sn * 1.16 };
+    }
+    if (s === "MARQUISE") {
+      var mScale = Math.pow(Math.abs(sn), 0.72);
+      var xSign = c >= 0 ? 1 : -1;
+      return { x: xSign * Math.pow(Math.abs(c), 1.35) * 0.66, z: sn * (1.28 - 0.1 * mScale) };
+    }
+    if (s === "PEAR") {
+      var taper = sn < 0 ? 1.0 - 0.52 * Math.pow(-sn, 1.35) : 1.0 + 0.08 * sn;
+      return { x: c * 0.86 * taper, z: sn * 1.18 - 0.06 };
+    }
+    if (s === "HEART") {
+      var ht = theta + Math.PI / 2;
+      var hx = 16 * Math.pow(Math.sin(ht), 3);
+      var hz = -(13 * Math.cos(ht) - 5 * Math.cos(2 * ht) - 2 * Math.cos(3 * ht) - Math.cos(4 * ht));
+      return { x: hx / 16.5, z: (hz + 2.2) / 16.5 };
+    }
+    if (s === "PRINCESS" || s === "CUSHION" || s === "RADIANT" || s === "EMERALD" || s === "ASSCHER") {
+      var ax = 1.0;
+      var az = s === "EMERALD" ? 1.28 : s === "RADIANT" ? 1.2 : s === "CUSHION" ? 1.06 : 1.0;
+      var pExp = s === "CUSHION" ? 3.2 : 8.0;
+      var denom = Math.pow(Math.pow(Math.abs(c), pExp) + Math.pow(Math.abs(sn), pExp), 1 / pExp) || 1;
+      var px = (c / denom) * ax * 0.88;
+      var pz = (sn / denom) * az * 0.88;
+      if (s === "EMERALD" || s === "ASSCHER" || s === "RADIANT") {
+        var cornerCut = s === "RADIANT" ? 1.36 : 1.32;
+        var manh = Math.abs(px / ax) + Math.abs(pz / az);
+        if (manh > cornerCut) {
+          var shrink = cornerCut / manh;
+          px *= shrink;
+          pz *= shrink;
+        }
+      }
+      return { x: px, z: pz };
+    }
+    return { x: c, z: sn };
+  }
+
+  function buildDiamond3DMesh(shape, dimsData) {
+    var s = String(shape || "ROUND").trim().toUpperCase();
+    var isStep = s === "EMERALD" || s === "ASSCHER";
+    var isSquare = s === "PRINCESS" || s === "CUSHION" || s === "RADIANT" || isStep;
+    var segs = isSquare ? 24 : 28;
+    var tableScale = dimsData && dimsData.tablePctNum
+      ? Math.max(0.42, Math.min(0.76, dimsData.tablePctNum / 100))
+      : isStep ? 0.62 : 0.56;
+    var depthRatio = dimsData && dimsData.depthPctNum
+      ? Math.max(0.45, Math.min(0.82, dimsData.depthPctNum / 100))
+      : 0.605;
+    var crownH = 0.24 * (depthRatio / 0.605);
+    var girdleHalf = 0.032;
+    var pavDepth = 0.64 * (depthRatio / 0.605);
+
+    var verts = [];
+    var faces = [];
+
+    function addV(x, y, z) {
+      verts.push([x, y, z]);
+      return verts.length - 1;
+    }
+
+    var tableCenter = addV(0, crownH, 0);
+    var culet = addV(0, -pavDepth, 0);
+
+    var tableRing = [];
+    var crownMidRing = [];
+    var girdleTopRing = [];
+    var girdleBotRing = [];
+    var pavMidRing = [];
+
+    for (var i = 0; i < segs; i++) {
+      var th = (i / segs) * Math.PI * 2;
+      var thMid = ((i + 0.5) / segs) * Math.PI * 2;
+      var pG = getShape3DPolar(s, th);
+      var pM = getShape3DPolar(s, thMid);
+
+      tableRing.push(addV(pG.x * tableScale, crownH, pG.z * tableScale));
+      crownMidRing.push(addV(pM.x * (tableScale + 0.24), crownH * 0.52, pM.z * (tableScale + 0.24)));
+      girdleTopRing.push(addV(pG.x, girdleHalf, pG.z));
+      girdleBotRing.push(addV(pG.x, -girdleHalf, pG.z));
+      pavMidRing.push(addV(pM.x * 0.56, -pavDepth * 0.52, pM.z * 0.56));
+    }
+
+    for (var k = 0; k < segs; k++) {
+      var nxt = (k + 1) % segs;
+      faces.push({ idx: [tableCenter, tableRing[k], tableRing[nxt]], zone: "table" });
+      if (isStep) {
+        faces.push({ idx: [tableRing[k], girdleTopRing[k], girdleTopRing[nxt], tableRing[nxt]], zone: "crown" });
+      } else {
+        faces.push({ idx: [tableRing[k], crownMidRing[k], tableRing[nxt]], zone: "crown" });
+        faces.push({ idx: [tableRing[k], girdleTopRing[k], crownMidRing[k]], zone: "crown" });
+        faces.push({ idx: [tableRing[nxt], crownMidRing[k], girdleTopRing[nxt]], zone: "crown" });
+        faces.push({ idx: [girdleTopRing[k], girdleTopRing[nxt], crownMidRing[k]], zone: "crown" });
+      }
+      faces.push({ idx: [girdleTopRing[k], girdleBotRing[k], girdleBotRing[nxt], girdleTopRing[nxt]], zone: "girdle" });
+      if (isStep) {
+        faces.push({ idx: [girdleBotRing[k], pavMidRing[k], pavMidRing[nxt], girdleBotRing[nxt]], zone: "pavilion" });
+        faces.push({ idx: [pavMidRing[k], culet, pavMidRing[nxt]], zone: "pavilion" });
+      } else {
+        faces.push({ idx: [girdleBotRing[k], pavMidRing[k], girdleBotRing[nxt]], zone: "pavilion" });
+        faces.push({ idx: [girdleBotRing[k], culet, pavMidRing[k]], zone: "pavilion" });
+        faces.push({ idx: [girdleBotRing[nxt], pavMidRing[k], culet], zone: "pavilion" });
+      }
+    }
+
+    return { verts: verts, faces: faces };
+  }
+
+  function renderDiamond3DFrame(canvas, mesh, palette, yawDeg, pitchDeg, zoom, lightMode, opts) {
+    if (!canvas) return;
+    var isDims = !!(opts && opts.dimensionsMode);
+    var isTrans = !!(opts && opts.transparentBg);
+    var rect = canvas.getBoundingClientRect();
+    var cssW = Math.max(isTrans ? 64 : 240, rect.width || (isTrans ? 120 : 400));
+    var cssH = Math.max(isTrans ? 64 : 240, rect.height || (isTrans ? 120 : 400));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    var isLoupe = !isDims && lightMode === "loupe";
+    var isFire = !isDims && lightMode === "fire";
+
+    if (isTrans) {
+      // Transparent background for live On-Hand stone compositing
+    } else if (isDims) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, cssW, cssH);
+    } else if (isLoupe) {
+      var bgGrad = ctx.createRadialGradient(cssW * 0.5, cssH * 0.45, 20, cssW * 0.5, cssH * 0.5, cssW * 0.65);
+      bgGrad.addColorStop(0, "#1e293b");
+      bgGrad.addColorStop(1, "#090d16");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, cssW, cssH);
+    } else {
+      var radBg = ctx.createRadialGradient(cssW * 0.5, cssH * 0.48, 20, cssW * 0.5, cssH * 0.5, cssW * 0.62);
+      radBg.addColorStop(0, "#ffffff");
+      radBg.addColorStop(1, "#f1f5f9");
+      ctx.fillStyle = radBg;
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+
+    var yaw = (yawDeg * Math.PI) / 180;
+    var pitch = (pitchDeg * Math.PI) / 180;
+    var cy = Math.cos(yaw);
+    var sy = Math.sin(yaw);
+    var cp = Math.cos(pitch);
+    var sp = Math.sin(pitch);
+
+    var scale = Math.min(cssW, cssH) * (isTrans ? 0.44 : isDims ? 0.25 : 0.30) * zoom;
+    var cx = cssW * 0.5;
+    var cyScreen = cssH * (isTrans ? 0.50 : isDims ? 0.50 : 0.51);
+    var camDist = 4.6;
+
+    var projected = mesh.verts.map(function (v) {
+      var x1 = v[0] * cy - v[2] * sy;
+      var z1 = v[0] * sy + v[2] * cy;
+      var y1 = v[1];
+      var y2 = y1 * cp - z1 * sp;
+      var z2 = y1 * sp + z1 * cp;
+      var persp = camDist / (camDist - z2);
+      return {
+        x: x1,
+        y: y2,
+        z: z2,
+        sx: cx + x1 * scale * persp,
+        sy: cyScreen - y2 * scale * persp,
+      };
+    });
+
+    if (!isLoupe && !isDims && !isTrans) {
+      ctx.save();
+      var shRad = scale * 0.92;
+      var shGrad = ctx.createRadialGradient(cx, cyScreen + scale * 0.92, 4, cx, cyScreen + scale * 0.92, shRad);
+      shGrad.addColorStop(0, "rgba(15, 23, 42, 0.14)");
+      shGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cyScreen + scale * 0.92, shRad, shRad * 0.24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    var L1 = [-0.42, 0.78, 0.46];
+    var L2 = [0.62, 0.35, 0.7];
+    var L3 = [-0.2, -0.6, 0.75];
+
+    var polyList = [];
+    for (var f = 0; f < mesh.faces.length; f++) {
+      var face = mesh.faces[f];
+      var p0 = projected[face.idx[0]];
+      var p1 = projected[face.idx[1]];
+      var p2 = projected[face.idx[2]];
+
+      var ux = p1.x - p0.x;
+      var uy = p1.y - p0.y;
+      var uz = p1.z - p0.z;
+      var vx = p2.x - p0.x;
+      var vy = p2.y - p0.y;
+      var vz = p2.z - p0.z;
+
+      var nx = uy * vz - uz * vy;
+      var ny = uz * vx - ux * vz;
+      var nz = ux * vy - uy * vx;
+      var nLen = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      nx /= nLen;
+      ny /= nLen;
+      nz /= nLen;
+
+      var avgZ = 0;
+      for (var vi = 0; vi < face.idx.length; vi++) {
+        avgZ += projected[face.idx[vi]].z;
+      }
+      avgZ /= face.idx.length;
+
+      polyList.push({
+        pts: face.idx.map(function (id) { return projected[id]; }),
+        zone: face.zone,
+        nx: nx,
+        ny: ny,
+        nz: nz,
+        avgZ: avgZ,
+        faceIdx: f,
+      });
+    }
+
+    polyList.sort(function (a, b) { return a.avgZ - b.avgZ; });
+
+    function drawPoly(poly, isBack) {
+      ctx.beginPath();
+      ctx.moveTo(poly.pts[0].sx, poly.pts[0].sy);
+      for (var i = 1; i < poly.pts.length; i++) {
+        ctx.lineTo(poly.pts[i].sx, poly.pts[i].sy);
+      }
+      ctx.closePath();
+
+      var nx = isBack ? -poly.nx : poly.nx;
+      var ny = isBack ? -poly.ny : poly.ny;
+      var nz = isBack ? -poly.nz : poly.nz;
+
+      var d1 = Math.max(0, nx * L1[0] + ny * L1[1] + nz * L1[2]);
+      var d2 = Math.max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]);
+      var d3 = Math.max(0, nx * L3[0] + ny * L3[1] + nz * L3[2]);
+
+      var spec = Math.pow(d1, 14) * 0.95 + Math.pow(d2, 18) * 0.85;
+      var contrastWave = Math.sin(poly.faceIdx * 2.1 + yaw * 2.2) * 0.5 + 0.5;
+
+      var r, g, b, alpha;
+      if (isTrans) {
+        if (isBack) {
+          var facetWave = Math.sin(poly.faceIdx * 2.45 + 0.6) * 0.5 + 0.5;
+          var isBright = facetWave > 0.48 || d1 > 0.72 || d2 > 0.76;
+          var tirT = isBright ? 0.88 + 0.12 * facetWave : 0.06 + 0.14 * facetWave;
+          r = Math.round(lerp(palette.deepR, palette.r, tirT));
+          g = Math.round(lerp(palette.deepG, palette.g, tirT));
+          b = Math.round(lerp(palette.deepB, palette.b, tirT));
+          if (!palette.isColored && isBright && (poly.faceIdx % 5 === 0)) {
+            r = Math.min(255, r + 14);
+            b = Math.min(255, b + 24);
+          } else if (!palette.isColored && !isBright && (poly.faceIdx % 7 === 0)) {
+            r = Math.min(255, r + 38);
+            g = Math.min(255, g + 16);
+          }
+          alpha = poly.zone === "table" ? 0.25 : 0.96;
+        } else {
+          var crownBright = Math.min(1, 0.25 + d1 * 0.55 + d2 * 0.35 + spec * 0.8);
+          if (poly.zone === "table") {
+            r = 255; g = 255; b = 255;
+            alpha = 0.07 + spec * 0.22;
+          } else if (poly.zone === "girdle") {
+            r = Math.round(lerp(palette.deepR, 255, 0.75));
+            g = Math.round(lerp(palette.deepG, 255, 0.75));
+            b = Math.round(lerp(palette.deepB, 255, 0.78));
+            alpha = 0.86;
+          } else {
+            var cWave = Math.sin(poly.faceIdx * 1.9 + 0.4) * 0.5 + 0.5;
+            var cFactor = cWave > 0.52 ? Math.min(1, crownBright + 0.25) : crownBright * 0.32;
+            r = Math.min(255, Math.round(lerp(palette.deepR, 255, cFactor)));
+            g = Math.min(255, Math.round(lerp(palette.deepG, 255, cFactor)));
+            b = Math.min(255, Math.round(lerp(palette.deepB, 255, cFactor)));
+            alpha = cWave > 0.52 ? 0.52 + spec * 0.35 : 0.22;
+          }
+        }
+        ctx.fillStyle = "rgba(" + r + "," + g + "," + b + "," + alpha.toFixed(3) + ")";
+        ctx.fill();
+        ctx.strokeStyle = poly.zone === "girdle"
+          ? "rgba(71, 85, 105, 0.45)"
+          : "rgba(255, 255, 255, " + (isBack ? "0.14" : "0.24") + ")";
+        ctx.lineWidth = poly.zone === "girdle" ? 0.85 : 0.45;
+        ctx.stroke();
+        return;
+      }
+      if (isDims) {
+        if (poly.zone === "girdle") {
+          r = isBack ? 115 : 108;
+          g = isBack ? 145 : 140;
+          b = isBack ? 245 : 248;
+          alpha = isBack ? 0.45 : 0.94;
+        } else if (poly.zone === "crown") {
+          var cs = Math.round(212 + d1 * 28);
+          r = cs;
+          g = cs + 3;
+          b = cs + 7;
+          alpha = isBack ? 0.35 : 0.85;
+        } else if (poly.zone === "table") {
+          r = 244;
+          g = 247;
+          b = 250;
+          alpha = isBack ? 0.3 : 0.72;
+        } else {
+          var ps = Math.round(234 + d1 * 18);
+          r = ps;
+          g = ps + 2;
+          b = ps + 5;
+          alpha = isBack ? 0.32 : 0.78;
+        }
+        ctx.fillStyle = "rgba(" + r + "," + g + "," + b + "," + alpha.toFixed(3) + ")";
+        ctx.fill();
+        ctx.strokeStyle =
+          poly.zone === "girdle"
+            ? "rgba(79, 111, 224, " + (isBack ? "0.35" : "0.9") + ")"
+            : "rgba(100, 116, 139, " + (isBack ? "0.22" : "0.52") + ")";
+        ctx.lineWidth = poly.zone === "girdle" ? 1.0 : 0.75;
+        ctx.stroke();
+        return;
+      }
+      if (isBack) {
+        var tir = 0.25 + 0.75 * Math.pow(contrastWave, 1.4);
+        if (d1 > 0.78 || d2 > 0.82) tir = 1.0;
+        r = Math.round(lerp(palette.deepR, palette.r, tir));
+        g = Math.round(lerp(palette.deepG, palette.g, tir));
+        b = Math.round(lerp(palette.deepB, palette.b, tir));
+
+        var fireStrength = isFire ? 0.55 : 0.26;
+        if (!palette.isColored && (d2 > 0.64 || d3 > 0.68)) {
+          var huePhase = (poly.faceIdx * 1.7 + yaw * 3) % 3;
+          if (huePhase < 1) { r = Math.min(255, r + 34 * fireStrength); b = Math.min(255, b + 65 * fireStrength); }
+          else if (huePhase < 2) { r = Math.min(255, r + 62 * fireStrength); g = Math.min(255, g + 26 * fireStrength); }
+          else { g = Math.min(255, g + 42 * fireStrength); b = Math.min(255, b + 65 * fireStrength); }
+        }
+        alpha = poly.zone === "table" ? 0.72 : 0.92;
+      } else {
+        var shade = 0.35 + d1 * 0.45 + d2 * 0.28 + d3 * 0.14;
+        if (poly.zone === "table") shade = 0.72 + spec * 0.4;
+        if (poly.zone === "girdle") shade = 0.55 + d1 * 0.4;
+        shade = Math.min(1.08, shade);
+        r = Math.min(255, Math.round(lerp(palette.deepR, palette.r, Math.min(1, shade)) + spec * 80));
+        g = Math.min(255, Math.round(lerp(palette.deepG, palette.g, Math.min(1, shade)) + spec * 80));
+        b = Math.min(255, Math.round(lerp(palette.deepB, palette.b, Math.min(1, shade)) + spec * 85));
+        alpha = poly.zone === "table" ? 0.28 + spec * 0.36 : poly.zone === "girdle" ? 0.78 : 0.44 + spec * 0.42;
+      }
+
+      ctx.fillStyle = "rgba(" + r + "," + g + "," + b + "," + alpha.toFixed(3) + ")";
+      ctx.fill();
+
+      ctx.strokeStyle = isLoupe
+        ? "rgba(255,255,255," + (isBack ? "0.18" : "0.42") + ")"
+        : "rgba(148,163,184," + (isBack ? "0.22" : "0.46") + ")";
+      ctx.lineWidth = isBack ? 0.6 : 0.85;
+      ctx.stroke();
+    }
+
+    for (var bIdx = 0; bIdx < polyList.length; bIdx++) {
+      if (polyList[bIdx].nz < 0) drawPoly(polyList[bIdx], true);
+    }
+    for (var fIdx = 0; fIdx < polyList.length; fIdx++) {
+      if (polyList[fIdx].nz >= 0) drawPoly(polyList[fIdx], false);
     }
   }
 
   function wire360Stage(diamond) {
     stop360Loop();
     var stage = document.getElementById("wsc-pdp-360-stage");
-    if (!stage) return;
+    var canvas = document.getElementById("wsc-pdp-3d-canvas");
+    if (!stage || !canvas) return;
 
+    var mesh = buildDiamond3DMesh(diamond.shape);
+    var palette = getStone3DPalette(diamond);
     var dragging = false;
     var startX = 0;
-    var startAngle = uiState.rotationAngle;
+    var startY = 0;
+    var startYaw = uiState.rotationAngle;
+    var startPitch = uiState.pitchAngle;
+    var angleInd = document.getElementById("wsc-pdp-angle");
+    var zoomInd = document.getElementById("wsc-3d-zoom-val");
 
-    var onStart = function (clientX) {
+    function updateReadout() {
+      var yDeg = Math.round(((uiState.rotationAngle % 360) + 360) % 360);
+      var pDeg = Math.round(uiState.pitchAngle);
+      if (angleInd) angleInd.textContent = yDeg + "° · " + pDeg + "°";
+      if (zoomInd) zoomInd.textContent = uiState.zoom3d.toFixed(1) + "×";
+    }
+
+    function drawNow() {
+      renderDiamond3DFrame(
+        canvas,
+        mesh,
+        palette,
+        uiState.rotationAngle,
+        uiState.pitchAngle,
+        uiState.zoom3d,
+        uiState.light3d,
+      );
+      updateReadout();
+    }
+
+    drawNow();
+
+    var onStart = function (clientX, clientY) {
       dragging = true;
       startX = clientX;
-      startAngle = uiState.rotationAngle;
+      startY = clientY;
+      startYaw = uiState.rotationAngle;
+      startPitch = uiState.pitchAngle;
       if (uiState.autoSpin) {
         uiState.autoSpin = false;
-        if (spinTimer) {
-          window.clearInterval(spinTimer);
-          spinTimer = null;
-        }
         var spinBtn = document.getElementById("wsc-spin-toggle");
         if (spinBtn) spinBtn.textContent = "Auto Spin";
       }
     };
 
-    var onMove = function (clientX) {
+    var onMove = function (clientX, clientY) {
       if (!dragging) return;
-      var delta = clientX - startX;
-      update360Visual(startAngle + delta * 0.9);
+      uiState.rotationAngle = startYaw + (clientX - startX) * 0.75;
+      uiState.pitchAngle = Math.max(-85, Math.min(85, startPitch + (clientY - startY) * 0.55));
+      drawNow();
     };
 
     var onEnd = function () {
@@ -775,24 +1195,43 @@
     };
 
     var onMouseDown = function (e) {
-      onStart(e.clientX);
+      if (e.target.closest("button")) return;
+      onStart(e.clientX, e.clientY);
     };
     var onMouseMove = function (e) {
-      onMove(e.clientX);
+      onMove(e.clientX, e.clientY);
     };
     var onTouchStart = function (e) {
-      if (e.touches && e.touches[0]) onStart(e.touches[0].clientX);
+      if (e.target.closest("button")) return;
+      if (e.touches && e.touches[0]) onStart(e.touches[0].clientX, e.touches[0].clientY);
     };
     var onTouchMove = function (e) {
-      if (e.touches && e.touches[0]) onMove(e.touches[0].clientX);
+      if (!dragging) return;
+      if (e.touches && e.touches[0]) {
+        e.preventDefault();
+        onMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+    var onWheel = function (e) {
+      e.preventDefault();
+      var delta = e.deltaY > 0 ? -0.12 : 0.12;
+      uiState.zoom3d = Math.max(0.75, Math.min(2.3, uiState.zoom3d + delta));
+      drawNow();
     };
 
     stage.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onEnd);
     stage.addEventListener("touchstart", onTouchStart, { passive: true });
-    stage.addEventListener("touchmove", onTouchMove, { passive: true });
+    stage.addEventListener("touchmove", onTouchMove, { passive: false });
     stage.addEventListener("touchend", onEnd);
+    stage.addEventListener("wheel", onWheel, { passive: false });
+
+    var ro = null;
+    if (typeof window.ResizeObserver === "function") {
+      ro = new window.ResizeObserver(drawNow);
+      ro.observe(stage);
+    }
 
     activeDragCleanup = function () {
       stage.removeEventListener("mousedown", onMouseDown);
@@ -801,19 +1240,60 @@
       stage.removeEventListener("touchstart", onTouchStart);
       stage.removeEventListener("touchmove", onTouchMove);
       stage.removeEventListener("touchend", onEnd);
+      stage.removeEventListener("wheel", onWheel);
+      if (ro) ro.disconnect();
     };
 
-    if (uiState.autoSpin) {
-      spinTimer = window.setInterval(function () {
-        update360Visual((uiState.rotationAngle + 3) % 360);
-      }, 30);
+    function tick() {
+      if (uiState.autoSpin && !dragging) {
+        uiState.rotationAngle = (uiState.rotationAngle + 0.55) % 360;
+        drawNow();
+      }
+      spinTimer = window.requestAnimationFrame(tick);
     }
+    spinTimer = window.requestAnimationFrame(tick);
 
     var toggleSpin = document.getElementById("wsc-spin-toggle");
     if (toggleSpin) {
       toggleSpin.addEventListener("click", function () {
         uiState.autoSpin = !uiState.autoSpin;
-        renderDetailView(diamond, false);
+        toggleSpin.textContent = uiState.autoSpin ? "Pause Spin" : "Auto Spin";
+      });
+    }
+
+    var reset3d = document.getElementById("wsc-3d-reset");
+    if (reset3d) {
+      reset3d.addEventListener("click", function () {
+        uiState.rotationAngle = 24;
+        uiState.pitchAngle = 32;
+        uiState.zoom3d = 1;
+        drawNow();
+      });
+    }
+
+    stage.querySelectorAll("[data-wsc-3d-light]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        uiState.light3d = btn.getAttribute("data-wsc-3d-light") || "studio";
+        stage.querySelectorAll("[data-wsc-3d-light]").forEach(function (b) {
+          b.classList.toggle("is-active", b === btn);
+        });
+        stage.classList.toggle("is-loupe", uiState.light3d === "loupe");
+        drawNow();
+      });
+    });
+
+    var zoomIn = document.getElementById("wsc-3d-zoom-in");
+    var zoomOut = document.getElementById("wsc-3d-zoom-out");
+    if (zoomIn) {
+      zoomIn.addEventListener("click", function () {
+        uiState.zoom3d = Math.min(2.3, uiState.zoom3d + 0.25);
+        drawNow();
+      });
+    }
+    if (zoomOut) {
+      zoomOut.addEventListener("click", function () {
+        uiState.zoom3d = Math.max(0.75, uiState.zoom3d - 0.25);
+        drawNow();
       });
     }
   }
@@ -849,186 +1329,83 @@
     return a + (b - a) * t;
   }
 
-  function getSkinToneCssFilter(toneVal) {
-    var t = Math.max(0, Math.min(100, Number(toneVal) || 35));
-    var stops = [
-      { pos: 0, br: 1.13, ct: 0.94, sat: 0.78, sep: 0.0 },
-      { pos: 35, br: 1.0, ct: 1.0, sat: 1.0, sep: 0.0 },
-      { pos: 70, br: 0.76, ct: 1.09, sat: 1.14, sep: 0.14 },
-      { pos: 100, br: 0.52, ct: 1.18, sat: 1.22, sep: 0.24 },
-    ];
-    var s0 = stops[0];
-    var s1 = stops[stops.length - 1];
-    for (var i = 0; i < stops.length - 1; i++) {
-      if (t >= stops[i].pos && t <= stops[i + 1].pos) {
-        s0 = stops[i];
-        s1 = stops[i + 1];
+  var HAND_SKIN_VERSION = "?v=20261208d";
+  var HAND_SKIN_KEYFRAMES = [
+    { pos: 0, file: "detail-onhand-model-fair.png" },
+    { pos: 22, file: "detail-onhand-model-light.png" },
+    { pos: 45, file: "detail-onhand-model.png" },
+    { pos: 72, file: "detail-onhand-model-tan.png" },
+    { pos: 100, file: "detail-onhand-model-deep.png" },
+  ];
+
+  function resolveHandSkinUrl(file, fallback) {
+    var base = resolveExtAssetUrl(file);
+    if (base) return base + HAND_SKIN_VERSION;
+    if (file === "detail-onhand-model.png" && cfg.modelHandUrl) return cfg.modelHandUrl;
+    return fallback || "";
+  }
+
+  var handSkinPreloaded = false;
+  function preloadHandSkinKeyframes() {
+    if (handSkinPreloaded || typeof window === "undefined" || typeof window.Image !== "function") return;
+    handSkinPreloaded = true;
+    HAND_SKIN_KEYFRAMES.forEach(function (kf) {
+      var u = resolveHandSkinUrl(kf.file, "");
+      if (u) {
+        var img = new window.Image();
+        img.src = u;
+      }
+    });
+  }
+
+  function getHandSkinBlend(toneVal) {
+    var parsed = Number(toneVal);
+    var t = Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 35));
+    var fallback = cfg.modelHandUrl || resolveHandSkinUrl("detail-onhand-model.png", "");
+    var s0 = HAND_SKIN_KEYFRAMES[0];
+    var s1 = HAND_SKIN_KEYFRAMES[HAND_SKIN_KEYFRAMES.length - 1];
+    for (var i = 0; i < HAND_SKIN_KEYFRAMES.length - 1; i++) {
+      if (t >= HAND_SKIN_KEYFRAMES[i].pos && t <= HAND_SKIN_KEYFRAMES[i + 1].pos) {
+        s0 = HAND_SKIN_KEYFRAMES[i];
+        s1 = HAND_SKIN_KEYFRAMES[i + 1];
         break;
       }
     }
     var span = Math.max(1, s1.pos - s0.pos);
-    var k = (t - s0.pos) / span;
-    var br = lerp(s0.br, s1.br, k).toFixed(3);
-    var ct = lerp(s0.ct, s1.ct, k).toFixed(3);
-    var sat = lerp(s0.sat, s1.sat, k).toFixed(3);
-    var sep = lerp(s0.sep, s1.sep, k).toFixed(3);
-    return (
-      "brightness(" + br + ") contrast(" + ct + ") saturate(" + sat + ") sepia(" + sep + ") drop-shadow(0 10px 20px rgba(15,23,42,0.16))"
-    );
+    var topOpacity = Math.max(0, Math.min(1, (t - s0.pos) / span));
+    var baseSrc = resolveHandSkinUrl(s0.file, fallback);
+    var topSrc = resolveHandSkinUrl(s1.file, fallback);
+    return { baseSrc: baseSrc, topSrc: topSrc, topOpacity: topOpacity };
   }
 
   function getSolitaireBandSvg() {
     return (
-      '<svg class="wsc-hand-band-svg" viewBox="0 0 100 22" fill="none" aria-hidden="true">' +
+      '<svg class="wsc-hand-band-svg" viewBox="0 0 100 24" fill="none" aria-hidden="true">' +
       "<defs>" +
       '<linearGradient id="wscBandWrap" x1="0%" y1="0%" x2="100%" y2="0%">' +
-      '<stop offset="0%" stop-color="#1e2430"/>' +
-      '<stop offset="8%" stop-color="#475569"/>' +
-      '<stop offset="22%" stop-color="#cbd5e1"/>' +
-      '<stop offset="46%" stop-color="#ffffff"/>' +
-      '<stop offset="56%" stop-color="#f8fafc"/>' +
-      '<stop offset="78%" stop-color="#cbd5e1"/>' +
-      '<stop offset="92%" stop-color="#475569"/>' +
-      '<stop offset="100%" stop-color="#1e2430"/>' +
+      '<stop offset="0%" stop-color="#64748b"/>' +
+      '<stop offset="6%" stop-color="#94a3b8"/>' +
+      '<stop offset="18%" stop-color="#e2e8f0"/>' +
+      '<stop offset="38%" stop-color="#f8fafc"/>' +
+      '<stop offset="50%" stop-color="#ffffff"/>' +
+      '<stop offset="62%" stop-color="#f8fafc"/>' +
+      '<stop offset="82%" stop-color="#e2e8f0"/>' +
+      '<stop offset="94%" stop-color="#94a3b8"/>' +
+      '<stop offset="100%" stop-color="#64748b"/>' +
       "</linearGradient>" +
       '<linearGradient id="wscBandBevel" x1="0%" y1="0%" x2="0%" y2="100%">' +
-      '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.8"/>' +
-      '<stop offset="35%" stop-color="#ffffff" stop-opacity="0.0"/>' +
-      '<stop offset="75%" stop-color="#0f172a" stop-opacity="0.25"/>' +
-      '<stop offset="100%" stop-color="#020617" stop-opacity="0.65"/>' +
+      '<stop offset="0%" stop-color="#64748b" stop-opacity="0.45"/>' +
+      '<stop offset="16%" stop-color="#e2e8f0" stop-opacity="0.2"/>' +
+      '<stop offset="36%" stop-color="#ffffff" stop-opacity="0.92"/>' +
+      '<stop offset="58%" stop-color="#cbd5e1" stop-opacity="0.35"/>' +
+      '<stop offset="84%" stop-color="#475569" stop-opacity="0.55"/>' +
+      '<stop offset="100%" stop-color="#1e293b" stop-opacity="0.72"/>' +
       "</linearGradient>" +
       "</defs>" +
-      '<path d="M 1.5 9.2 C 18 6.8, 82 6.8, 98.5 9.2 C 99.6 11.4, 99.6 13.8, 98.5 15.6 C 82 13.6, 18 13.6, 1.5 15.6 C 0.4 13.8, 0.4 11.4, 1.5 9.2 Z" fill="url(#wscBandWrap)"/>' +
-      '<path d="M 1.5 9.2 C 18 6.8, 82 6.8, 98.5 9.2 C 99.6 11.4, 99.6 13.8, 98.5 15.6 C 82 13.6, 18 13.6, 1.5 15.6 C 0.4 13.8, 0.4 11.4, 1.5 9.2 Z" fill="url(#wscBandBevel)"/>' +
-      '<path d="M 8 9.8 Q 50 7.7 92 9.8" stroke="#ffffff" stroke-opacity="0.72" stroke-width="0.75" stroke-linecap="round"/>' +
-      "</svg>"
-    );
-  }
-
-  var handSvgSeq = 0;
-
-  function getPhotorealDiamondSvg(shape) {
-    handSvgSeq += 1;
-    var s = String(shape || "ROUND").trim().toUpperCase();
-    var uid = "ph_" + s.toLowerCase() + "_" + handSvgSeq;
-    var defs =
-      "<defs>" +
-      '<radialGradient id="' + uid + '_g" cx="42%" cy="38%" r="65%">' +
-      '<stop offset="0%" stop-color="#ffffff"/>' +
-      '<stop offset="45%" stop-color="#e2e8f0"/>' +
-      '<stop offset="82%" stop-color="#94a3b8"/>' +
-      '<stop offset="100%" stop-color="#475569"/>' +
-      "</radialGradient>" +
-      '<linearGradient id="' + uid + '_t" x1="0%" y1="0%" x2="100%" y2="100%">' +
-      '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>' +
-      '<stop offset="55%" stop-color="#f1f5f9" stop-opacity="0.82"/>' +
-      '<stop offset="100%" stop-color="#cbd5e1" stop-opacity="0.92"/>' +
-      "</linearGradient>" +
-      "</defs>";
-
-    var inner = "";
-    if (s === "EMERALD" || s === "ASSCHER") {
-      var oct =
-        s === "ASSCHER"
-          ? "24,4 76,4 96,24 96,76 76,96 24,96 4,76 4,24"
-          : "22,4 78,4 96,22 96,78 78,96 22,96 4,78 4,22";
-      inner =
-        '<polygon points="' + oct + '" fill="url(#' + uid + '_g)"/>' +
-        '<polygon points="22,4 78,4 70,13 30,13" fill="#ffffff"/>' +
-        '<polygon points="78,4 96,22 87,30 70,13" fill="#334155"/>' +
-        '<polygon points="96,22 96,78 87,70 87,30" fill="#cbd5e1"/>' +
-        '<polygon points="96,78 78,96 70,87 87,70" fill="#1e293b"/>' +
-        '<polygon points="78,96 22,96 30,87 70,87" fill="#64748b"/>' +
-        '<polygon points="22,96 4,78 13,70 30,87" fill="#f8fafc"/>' +
-        '<polygon points="4,78 4,22 13,30 13,70" fill="#475569"/>' +
-        '<polygon points="4,22 22,4 30,13 13,30" fill="#e2e8f0"/>' +
-        '<polygon points="30,13 70,13 87,30 87,70 70,87 30,87 13,70 13,30" fill="#f1f5f9"/>' +
-        '<polygon points="30,13 70,13 64,21 36,21" fill="#475569" opacity="0.85"/>' +
-        '<polygon points="70,13 87,30 79,36 64,21" fill="#ffffff"/>' +
-        '<polygon points="87,30 87,70 79,64 79,36" fill="#334155" opacity="0.85"/>' +
-        '<polygon points="87,70 70,87 64,79 79,64" fill="#e2e8f0"/>' +
-        '<polygon points="70,87 30,87 36,79 64,79" fill="#1e293b" opacity="0.8"/>' +
-        '<polygon points="30,87 13,70 21,64 36,79" fill="#94a3b8"/>' +
-        '<polygon points="13,70 13,30 21,36 21,64" fill="#ffffff"/>' +
-        '<polygon points="13,30 30,13 36,21 21,36" fill="#334155" opacity="0.75"/>' +
-        '<polygon points="36,21 64,21 79,36 79,64 64,79 36,79 21,64 21,36" fill="url(#' + uid + '_t)"/>' +
-        '<rect x="33" y="31" width="34" height="38" rx="2" fill="#ffffff" fill-opacity="0.7"/>' +
-        '<line x1="33" y1="36" x2="67" y2="36" stroke="#94a3b8" stroke-width="0.8" opacity="0.5"/>' +
-        '<line x1="33" y1="64" x2="67" y2="64" stroke="#64748b" stroke-width="0.8" opacity="0.5"/>' +
-        '<polygon points="' + oct + '" fill="none" stroke="#94a3b8" stroke-width="0.8" opacity="0.6"/>';
-    } else if (s === "PRINCESS" || s === "RADIANT" || s === "CUSHION") {
-      var rx = s === "CUSHION" ? 20 : s === "RADIANT" ? 10 : 2;
-      inner =
-        '<rect x="4" y="4" width="92" height="92" rx="' + rx + '" fill="url(#' + uid + '_g)"/>' +
-        '<polygon points="4,4 50,4 36,30 30,36" fill="#ffffff"/>' +
-        '<polygon points="50,4 96,4 70,36 64,30" fill="#334155" opacity="0.8"/>' +
-        '<polygon points="96,4 96,50 70,50 70,36" fill="#e2e8f0"/>' +
-        '<polygon points="96,50 96,96 64,70 70,64" fill="#1e293b" opacity="0.85"/>' +
-        '<polygon points="96,96 50,96 50,70 64,70" fill="#f8fafc"/>' +
-        '<polygon points="50,96 4,96 30,64 36,70" fill="#475569" opacity="0.8"/>' +
-        '<polygon points="4,96 4,50 30,50 30,64" fill="#cbd5e1"/>' +
-        '<polygon points="4,50 4,4 30,36 30,50" fill="#334155" opacity="0.65"/>' +
-        '<polygon points="50,14 68,32 86,50 68,68 50,86 32,68 14,50 32,32" fill="url(#' + uid + '_t)"/>' +
-        '<polygon points="50,14 62,38 50,50 38,38" fill="#ffffff" opacity="0.9"/>' +
-        '<polygon points="86,50 62,62 50,50 62,38" fill="#475569" opacity="0.45"/>' +
-        '<polygon points="50,86 38,62 50,50 62,62" fill="#f1f5f9" opacity="0.9"/>' +
-        '<polygon points="14,50 38,38 50,50 38,62" fill="#334155" opacity="0.4"/>' +
-        '<rect x="4" y="4" width="92" height="92" rx="' + rx + '" fill="none" stroke="#94a3b8" stroke-width="0.8" opacity="0.6"/>';
-    } else if (s === "OVAL" || s === "PEAR" || s === "MARQUISE" || s === "HEART") {
-      var clipShape =
-        s === "PEAR"
-          ? '<path d="M50 4 C72 28 94 48 94 68 A44 30 0 1 1 6 68 C6 48 28 28 50 4 Z" fill="url(#' + uid + '_g)"/>'
-          : s === "MARQUISE"
-            ? '<path d="M50 3 C80 24 94 40 94 50 C94 60 80 76 50 97 C20 76 6 60 6 50 C6 40 20 24 50 3 Z" fill="url(#' + uid + '_g)"/>'
-            : s === "HEART"
-              ? '<path d="M50 94 C14 68 4 46 4 28 A23 23 0 0 1 50 22 A23 23 0 0 1 96 28 C96 46 86 68 50 94 Z" fill="url(#' + uid + '_g)"/>'
-              : '<ellipse cx="50" cy="50" rx="46" ry="46" fill="url(#' + uid + '_g)"/>';
-      inner =
-        clipShape +
-        '<polygon points="50,6 68,26 50,36 32,26" fill="#ffffff"/>' +
-        '<polygon points="68,26 92,50 70,54 50,36" fill="#334155" opacity="0.72"/>' +
-        '<polygon points="92,50 72,82 58,68 70,54" fill="#cbd5e1"/>' +
-        '<polygon points="72,82 50,94 50,74 58,68" fill="#1e293b" opacity="0.75"/>' +
-        '<polygon points="50,94 28,82 42,68 50,74" fill="#f8fafc"/>' +
-        '<polygon points="28,82 8,50 30,54 42,68" fill="#475569" opacity="0.7"/>' +
-        '<polygon points="8,50 32,26 50,36 30,54" fill="#e2e8f0"/>' +
-        '<polygon points="50,24 66,36 74,50 66,64 50,76 34,64 26,50 34,36" fill="url(#' + uid + '_t)"/>' +
-        '<polygon points="50,24 58,42 50,50 42,42" fill="#ffffff"/>' +
-        '<polygon points="74,50 58,58 50,50 58,42" fill="#64748b" opacity="0.4"/>';
-    } else {
-      var segs = "";
-      for (var i = 0; i < 8; i++) {
-        var a1 = (i * 45 * Math.PI) / 180;
-        var a2 = ((i * 45 + 22.5) * Math.PI) / 180;
-        var a3 = (((i + 1) * 45) * Math.PI) / 180;
-        var x1 = (50 + 46 * Math.cos(a1)).toFixed(1);
-        var y1 = (50 + 46 * Math.sin(a1)).toFixed(1);
-        var x2 = (50 + 46 * Math.cos(a2)).toFixed(1);
-        var y2 = (50 + 46 * Math.sin(a2)).toFixed(1);
-        var x3 = (50 + 46 * Math.cos(a3)).toFixed(1);
-        var y3 = (50 + 46 * Math.sin(a3)).toFixed(1);
-        var mx = (50 + 26 * Math.cos(a2)).toFixed(1);
-        var my = (50 + 26 * Math.sin(a2)).toFixed(1);
-        var c1 = i % 2 === 0 ? "#ffffff" : "#334155";
-        var c2 = i % 2 === 0 ? "#475569" : "#e2e8f0";
-        segs +=
-          '<polygon points="50,50 ' + x1 + "," + y1 + " " + mx + "," + my + '" fill="' + c1 + '" opacity="0.85"/>' +
-          '<polygon points="50,50 ' + mx + "," + my + " " + x2 + "," + y2 + '" fill="' + c2 + '" opacity="0.82"/>' +
-          '<polygon points="' + x1 + "," + y1 + " " + x2 + "," + y2 + " " + mx + "," + my + '" fill="#f8fafc" opacity="0.75"/>' +
-          '<polygon points="' + x2 + "," + y2 + " " + x3 + "," + y3 + " " + mx + "," + my + '" fill="#1e293b" opacity="0.58"/>';
-      }
-      inner =
-        '<circle cx="50" cy="50" r="46" fill="url(#' + uid + '_g)"/>' +
-        segs +
-        '<polygon points="50,23 61,28 72,39 77,50 72,61 61,72 50,77 39,72 28,61 23,50 28,39 39,28" fill="url(#' + uid + '_t)"/>' +
-        '<polygon points="50,23 58,42 77,50 58,58 50,77 42,58 23,50 42,42" fill="#ffffff" opacity="0.65"/>' +
-        '<circle cx="50" cy="50" r="46" fill="none" stroke="#94a3b8" stroke-width="0.7" opacity="0.6"/>';
-    }
-
-    return (
-      '<svg class="wsc-diamond-svg wsc-diamond-svg--full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
-      defs +
-      inner +
+      '<path d="M 1.5 13.5 C 2.2 8.8, 16 6.8, 50 6.8 C 84 6.8, 97.8 8.8, 98.5 13.5 C 99 16.4, 97.2 19.4, 94.5 20.2 C 92.4 17.5, 80 15.6, 50 15.6 C 20 15.6, 7.6 17.5, 5.5 20.2 C 2.8 19.4, 1 16.4, 1.5 13.5 Z" fill="url(#wscBandWrap)"/>' +
+      '<path d="M 1.5 13.5 C 2.2 8.8, 16 6.8, 50 6.8 C 84 6.8, 97.8 8.8, 98.5 13.5 C 99 16.4, 97.2 19.4, 94.5 20.2 C 92.4 17.5, 80 15.6, 50 15.6 C 20 15.6, 7.6 17.5, 5.5 20.2 C 2.8 19.4, 1 16.4, 1.5 13.5 Z" fill="url(#wscBandBevel)"/>' +
+      '<path d="M 4.5 12.6 C 14 9.1, 86 9.1, 95.5 12.6" stroke="#ffffff" stroke-opacity="0.88" stroke-width="1.3" stroke-linecap="round"/>' +
+      '<path d="M 5.5 17.4 C 18 14.8, 82 14.8, 94.5 17.4" stroke="#334155" stroke-opacity="0.35" stroke-width="0.7" stroke-linecap="round"/>' +
       "</svg>"
     );
   }
@@ -1039,10 +1416,10 @@
       s === "PRINCESS" || s === "EMERALD" || s === "RADIANT" || s === "CUSHION" || s === "ASSCHER";
     var pts = isCorner4
       ? [
-          [14, 14],
-          [86, 14],
-          [86, 86],
-          [14, 86],
+          [16, 14],
+          [84, 14],
+          [84, 86],
+          [16, 86],
         ]
       : s === "PEAR"
         ? [
@@ -1052,7 +1429,13 @@
             [24, 86],
             [14, 48],
           ]
-        : s === "MARQUISE"
+        : s === "HEART"
+          ? [
+              [22, 26],
+              [78, 26],
+              [50, 91],
+            ]
+          : s === "MARQUISE"
           ? [
               [50, 5],
               [82, 36],
@@ -1062,12 +1445,10 @@
               [18, 36],
             ]
           : [
-              [26, 14],
-              [74, 14],
-              [91, 50],
-              [74, 86],
-              [26, 86],
-              [9, 50],
+              [21, 21],
+              [79, 21],
+              [79, 79],
+              [21, 79],
             ];
     var claws = pts
       .map(function (pt) {
@@ -1076,7 +1457,7 @@
           pt[0] +
           '" cy="' +
           pt[1] +
-          '" r="2.9" fill="url(#wscProngGrad)"/>'
+          '" r="3.0" fill="url(#wscProngGrad)" stroke="rgba(30,41,59,0.45)" stroke-width="0.65"/>'
         );
       })
       .join("");
@@ -1085,7 +1466,7 @@
       "<defs>" +
       '<radialGradient id="wscProngGrad" cx="35%" cy="30%" r="70%">' +
       '<stop offset="0%" stop-color="#ffffff"/>' +
-      '<stop offset="60%" stop-color="#cbd5e1"/>' +
+      '<stop offset="55%" stop-color="#e2e8f0"/>' +
       '<stop offset="100%" stop-color="#475569"/>' +
       "</radialGradient>" +
       "</defs>" +
@@ -1094,20 +1475,14 @@
     );
   }
 
-  function getHandIconSvg(toneHex) {
-    return (
-      '<svg class="wsc-hand-mini-icon" viewBox="0 0 24 24" fill="' +
-      toneHex +
-      '" stroke="rgba(0,0,0,0.22)" stroke-width="0.9" aria-hidden="true">' +
-      '<path d="M18 11.5V6a1 1 0 0 0-2 0v4.5h-1V3.5a1 1 0 0 0-2 0v7h-1V2.5a1 1 0 0 0-2 0v8H9V4.5a1 1 0 0 0-2 0v8.4l-1.7-1.6a1.1 1.1 0 0 0-1.6 1.5l3.8 4.4A5.5 5.5 0 0 0 11.7 19H14a4.5 4.5 0 0 0 4.5-4.5v-3a.5.5 0 0 0-.5 0Z"/>' +
-      "</svg>"
-    );
+  function getHandEmojiHtml(emoji) {
+    return '<span class="wsc-hand-emoji" aria-hidden="true">' + emoji + "</span>";
   }
 
   function getHandCanvasDims(stageEl, ringSize, userScale, mode) {
     var w = stageEl ? stageEl.clientWidth : 340;
     if (!w || w < 120) w = 340;
-    var fingerWidthRatio = 0.116;
+    var fingerWidthRatio = 0.077;
     var fingerWidthPx = w * fingerWidthRatio;
     var outerFingerMm = 14.8 + (Math.max(4, Math.min(11, Number(ringSize) || 6)) - 4) * 0.85;
     var pxPerMm = fingerWidthPx / outerFingerMm;
@@ -1128,43 +1503,14 @@
   }
 
   function getHandBandHtml() {
-    var bandUrl = cfg.ringBandUrl || resolveExtAssetUrl("detail-onhand-ring-band.png");
-    if (bandUrl) {
-      return (
-        '<img class="wsc-hand-band-img" src="' +
-        esc(bandUrl) +
-        '" alt="" draggable="false" />'
-      );
-    }
     return getSolitaireBandSvg();
   }
 
-  function getHandDiamondVisualHtml(shape) {
-    var urls = cfg.handDiamondUrls || {};
-    var s = String(shape || "ROUND").trim().toUpperCase();
-    var fileMap = {
-      ROUND: urls.round || resolveExtAssetUrl("detail-onhand-diamond-round.png"),
-      EMERALD: urls.emerald || resolveExtAssetUrl("detail-onhand-diamond-emerald.png"),
-      OVAL: urls.oval || resolveExtAssetUrl("detail-onhand-diamond-oval.png"),
-      PRINCESS: urls.princess || resolveExtAssetUrl("detail-onhand-diamond-princess.png"),
-      ASSCHER: urls.princess || resolveExtAssetUrl("detail-onhand-diamond-princess.png"),
-      RADIANT: urls.emerald || resolveExtAssetUrl("detail-onhand-diamond-emerald.png"),
-      PEAR: urls.pear || resolveExtAssetUrl("detail-onhand-diamond-pear.png"),
-      CUSHION: urls.cushion || resolveExtAssetUrl("detail-onhand-diamond-cushion.png"),
-      MARQUISE: urls.marquise || resolveExtAssetUrl("detail-onhand-diamond-marquise.png"),
-    };
-    var url = fileMap[s];
-    if (url) {
-      return (
-        '<img class="wsc-hand-diamond-img" src="' +
-        esc(url) +
-        '" alt="" draggable="false" />'
-      );
-    }
-    return getPhotorealDiamondSvg(shape);
+  function getHandDiamondVisualHtml() {
+    return '<canvas class="wsc-hand-diamond-canvas" data-wsc-hand-live-stone></canvas>';
   }
 
-  function renderOnHandStageHtml(diamond, isFullscreen) {
+  function renderOnHandStageHtml(diamond) {
     var actualCarat = Math.max(0.2, Math.min(6.0, Number(diamond.carats) || 1));
     if (uiState.hand.diamondId !== diamond.id) {
       uiState.hand.diamondId = diamond.id;
@@ -1178,156 +1524,85 @@
     var actualPct = ((actualCarat - minC) / (maxC - minC)) * 100;
     var isDirty = Math.abs(activeCarat - actualCarat) >= 0.015;
     var mmInfo = getHandDiamondMm(diamond.shape, activeCarat);
-    var handSrc = cfg.modelHandUrl || resolveExtAssetUrl("detail-onhand-model.png");
-    var ticks = [0.5, 1, 2, 3, 4, 5, 6];
-    var showYourPhoto = hs.mode === "yours" && hs.userPhotoUrl;
 
     var ringOverlayHtml =
-      '<div class="wsc-hand-ring-anchor" id="' +
-      (isFullscreen ? "wsc-hand-fs-anchor" : "wsc-hand-anchor") +
-      '" style="left:' +
-      (hs.mode === "yours" ? hs.userX : 35.15) +
-      "%;top:" +
-      (hs.mode === "yours" ? hs.userY : 38.2) +
-      "%;transform:translate(-50%,-50%) rotate(" +
-      (hs.mode === "yours" ? hs.userRotate : -1.5) +
-      'deg);">' +
+      '<div class="wsc-hand-ring-anchor" id="wsc-hand-anchor" style="left:41.15%;top:35.0%;transform:translate(-50%,-50%) rotate(-2.8deg);">' +
       '<div class="wsc-hand-band">' +
       getHandBandHtml() +
       "</div>" +
-      '<div class="wsc-hand-focus-ring"></div>' +
-      '<div class="wsc-hand-basket"></div>' +
-      '<div class="wsc-hand-stone">' +
-      getHandDiamondVisualHtml(diamond.shape) +
+      '<div class="wsc-hand-focus-ring" style="top:48%;left:50%;"></div>' +
+      '<div class="wsc-hand-basket" style="top:48%;left:50%;"></div>' +
+      '<div class="wsc-hand-stone" style="top:48%;left:50%;">' +
+      getHandDiamondVisualHtml() +
       getRingProngsSvg(diamond.shape) +
       "</div>" +
       "</div>";
 
-    var viewportBodyHtml = "";
-    if (hs.mode === "model") {
-      viewportBodyHtml =
-        '<div class="wsc-hand-canvas" data-wsc-hand-canvas>' +
-        (handSrc
-          ? '<img class="wsc-hand-photo" src="' +
-            esc(handSrc) +
-            '" alt="Model hand preview" draggable="false" style="filter:' +
-            esc(getSkinToneCssFilter(hs.skinTone)) +
-            ';" />'
-          : '<div class="wsc-hand-fallback-bg"></div>') +
-        ringOverlayHtml +
-        "</div>";
-    } else if (showYourPhoto) {
-      viewportBodyHtml =
-        '<div class="wsc-hand-canvas wsc-hand-canvas--yours" data-wsc-hand-canvas>' +
-        '<img class="wsc-hand-photo wsc-hand-photo--user" src="' +
-        esc(hs.userPhotoUrl) +
-        '" alt="Your hand preview" draggable="false" />' +
-        ringOverlayHtml +
-        '<div class="wsc-hand-drag-pill">Drag ring onto your ring finger</div>' +
-        "</div>";
-    } else {
-      viewportBodyHtml =
-        '<div class="wsc-hand-upload-card">' +
-        '<div class="wsc-hand-upload-icon">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="28" height="28"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' +
-        "</div>" +
-        "<h4>Try on Your Own Hand</h4>" +
-        "<p>Upload a top-down photo of your left hand or use your camera, then drag &amp; calibrate the ring to your finger.</p>" +
-        '<div class="wsc-hand-upload-actions">' +
-        '<label class="wsc-btn-primary-sm wsc-hand-file-lbl">Upload Photo<input type="file" accept="image/*" class="wsc-hand-file-input" data-wsc-hand-file /></label>' +
-        '<button type="button" class="wsc-btn-outline-sm" data-wsc-hand-cam>Use Camera</button>' +
-        "</div>" +
-        '<div class="wsc-hand-cam-wrap" data-wsc-hand-cam-wrap hidden>' +
-        '<video class="wsc-hand-cam-video" autoplay playsinline muted data-wsc-hand-cam-video></video>' +
-        '<div class="wsc-hand-cam-btns">' +
-        '<button type="button" class="wsc-btn-primary-sm" data-wsc-hand-snap>Capture Photo</button>' +
-        '<button type="button" class="wsc-btn-outline-sm" data-wsc-hand-cam-stop>Cancel</button>' +
-        "</div></div></div>";
-    }
+    var skinBlend = getHandSkinBlend(hs.skinTone);
+    var viewportBodyHtml =
+      '<div class="wsc-hand-canvas' +
+      (hs.ringFocus ? " is-ring-focus" : "") +
+      '" data-wsc-hand-canvas>' +
+      (skinBlend.baseSrc
+        ? '<img class="wsc-hand-photo wsc-hand-photo--base" data-wsc-hand-base src="' +
+          esc(skinBlend.baseSrc) +
+          '" alt="Model hand preview" draggable="false" />' +
+          '<img class="wsc-hand-photo wsc-hand-photo--blend" data-wsc-hand-blend src="' +
+          esc(skinBlend.topSrc) +
+          '" alt="" draggable="false" style="opacity:' +
+          skinBlend.topOpacity.toFixed(3) +
+          ';" />'
+        : '<div class="wsc-hand-fallback-bg"></div>') +
+      ringOverlayHtml +
+      "</div>";
 
     var skinControlHtml =
-      hs.mode === "model"
-        ? '<div class="wsc-hand-skin-wrap">' +
-          '<button type="button" class="wsc-hand-skin-toggle" data-wsc-skin-toggle aria-expanded="' +
-          (hs.skinDrawerOpen ? "true" : "false") +
-          '" title="Adjust skin tone">' +
-          getHandIconSvg("#E2B99B") +
-          '<span class="wsc-hand-chevron">' +
-          (hs.skinDrawerOpen ? "&#9652;" : "&#9662;") +
-          "</span></button>" +
-          (hs.skinDrawerOpen
-            ? '<div class="wsc-hand-skin-drawer">' +
-              getHandIconSvg("#F5D8C3") +
-              '<div class="wsc-hand-skin-track-wrap">' +
-              '<input type="range" min="0" max="100" step="1" value="' +
-              hs.skinTone +
-              '" class="wsc-hand-skin-slider" data-wsc-skin-slider aria-label="Model skin tone" />' +
-              "</div>" +
-              getHandIconSvg("#5A3625") +
-              "</div>"
-            : "") +
-          "</div>"
-        : "";
-
-    var yourToolsHtml =
-      showYourPhoto
-        ? '<div class="wsc-hand-your-tools">' +
-          '<label class="wsc-hand-tool-item"><span>Rotate</span><input type="range" min="-45" max="45" step="1" value="' +
-          hs.userRotate +
-          '" data-wsc-hand-rotate /></label>' +
-          '<label class="wsc-hand-tool-item"><span>Calibrate</span><input type="range" min="0.5" max="2.0" step="0.05" value="' +
-          hs.userScale +
-          '" data-wsc-hand-scale /></label>' +
-          '<label class="wsc-hand-tool-btn">Change<input type="file" accept="image/*" class="wsc-hand-file-input" data-wsc-hand-file /></label>' +
-          "</div>"
-        : "";
-
-    var ringSizes = [4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5];
-    var ringSizeHtml =
-      '<label class="wsc-hand-size-pill" title="Adjust US Ring Size">' +
-      "<span>Ring Size</span>" +
-      '<select class="wsc-hand-size-select" data-wsc-ring-size aria-label="US Ring Size">' +
-      ringSizes
-        .map(function (sz) {
-          var sel = Math.abs(sz - (Number(hs.ringSize) || 6)) < 0.1 ? " selected" : "";
-          return '<option value="' + sz + '"' + sel + ">US " + sz.toFixed(1) + "</option>";
-        })
-        .join("") +
-      "</select></label>";
+      '<div class="wsc-hand-skin-wrap">' +
+      '<button type="button" class="wsc-hand-skin-toggle' +
+      (hs.skinDrawerOpen ? " is-open" : "") +
+      '" data-wsc-skin-toggle aria-expanded="' +
+      (hs.skinDrawerOpen ? "true" : "false") +
+      '" title="Adjust skin tone">' +
+      getHandEmojiHtml("&#9995;&#127996;") +
+      '<svg class="wsc-hand-chevron-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>' +
+      "</button>" +
+      '<div class="wsc-hand-skin-drawer' +
+      (hs.skinDrawerOpen ? " is-open" : "") +
+      '" data-wsc-skin-drawer aria-hidden="' +
+      (hs.skinDrawerOpen ? "false" : "true") +
+      '">' +
+      getHandEmojiHtml("&#9995;&#127995;") +
+      '<div class="wsc-hand-skin-track-wrap">' +
+      '<input type="range" min="0" max="100" step="1" value="' +
+      hs.skinTone +
+      '" class="wsc-hand-skin-slider" data-wsc-skin-slider aria-label="Model skin tone" />' +
+      "</div>" +
+      getHandEmojiHtml("&#9995;&#127999;") +
+      "</div>" +
+      "</div>";
 
     return (
-      '<div class="wsc-pdp-stage wsc-pdp-stage--hand' +
-      (isFullscreen ? " is-fullscreen" : "") +
-      '" data-wsc-hand-root>' +
+      '<div class="wsc-pdp-stage wsc-pdp-stage--hand" data-wsc-hand-root>' +
       '<div class="wsc-hand-viewport">' +
-      '<div class="wsc-hand-mode-pill" role="tablist" aria-label="Hand preview mode">' +
-      '<button type="button" class="wsc-hand-mode-btn' +
-      (hs.mode === "model" ? " is-active" : "") +
-      '" data-wsc-hand-mode="model">Model hand</button>' +
-      '<button type="button" class="wsc-hand-mode-btn' +
-      (hs.mode === "yours" ? " is-active" : "") +
-      '" data-wsc-hand-mode="yours">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' +
-      "Your hand</button>" +
-      "</div>" +
       skinControlHtml +
       viewportBodyHtml +
-      '<button type="button" class="wsc-hand-expand-btn" data-wsc-hand-expand title="' +
-      (isFullscreen ? "Exit fullscreen" : "Expand preview") +
+      '<button type="button" class="wsc-hand-expand-btn' +
+      (hs.ringFocus ? " is-active" : "") +
+      '" data-wsc-hand-expand title="' +
+      (hs.ringFocus ? "Zoom out to full hand" : "Zoom in on ring") +
       '" aria-label="' +
-      (isFullscreen ? "Exit fullscreen" : "Expand preview") +
+      (hs.ringFocus ? "Zoom out to full hand" : "Zoom in on ring") +
       '">' +
-      (isFullscreen
-        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></svg>'
-        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>') +
+      (hs.ringFocus
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>') +
       "</button>" +
-      (hs.mode === "model" ? ringSizeHtml : "") +
-      yourToolsHtml +
-      "</div>" +
       '<div class="wsc-hand-controls">' +
+      '<div class="wsc-hand-pill-bar">' +
+      '<button type="button" class="wsc-hand-pill-edge" data-wsc-carat-tick="0.2">0.2</button>' +
       '<div class="wsc-hand-slider-box">' +
       '<div class="wsc-hand-tooltip" data-wsc-carat-tooltip style="left:' +
-      sliderPct.toFixed(2) +
+      Math.max(12, Math.min(88, sliderPct)).toFixed(2) +
       '%;">' +
       '<span data-wsc-carat-label>' +
       activeCarat.toFixed(2) +
@@ -1353,15 +1628,12 @@
       maxC +
       '" step="0.01" value="' +
       activeCarat.toFixed(2) +
-      '" class="wsc-hand-carat-slider" data-wsc-carat-slider aria-label="Preview carat size" />' +
+      '" class="wsc-hand-carat-slider" data-wsc-carat-slider style="--wsc-carat-pct:' +
+      sliderPct.toFixed(2) +
+      '%;" aria-label="Preview carat size" />' +
       "</div>" +
-      '<div class="wsc-hand-ticks">' +
-      ticks
-        .map(function (tk) {
-          var p = ((tk - minC) / (maxC - minC)) * 100;
-          return '<span style="left:' + p.toFixed(2) + '%;">' + tk + "</span>";
-        })
-        .join("") +
+      "</div>" +
+      '<button type="button" class="wsc-hand-pill-edge" data-wsc-carat-tick="6">6</button>' +
       "</div>" +
       "</div>" +
       "</div>" +
@@ -1377,23 +1649,20 @@
     var hs = uiState.hand;
     var minC = 0.2;
     var maxC = 6.0;
-    var camStream = null;
 
-    function stopCam() {
-      if (camStream) {
-        camStream.getTracks().forEach(function (tr) {
-          tr.stop();
-        });
-        camStream = null;
-      }
-    }
+    var liveDims = {
+      tablePctNum: diamond.table != null && diamond.table !== "" ? Number(diamond.table) : null,
+      depthPctNum: diamond.depth != null && diamond.depth !== "" ? Number(diamond.depth) : null,
+    };
+    var liveMesh = buildDiamond3DMesh(diamond.shape, liveDims);
+    var livePalette = getStone3DPalette(diamond);
 
     function syncVisualSizes() {
       var canvasEl = rootEl.querySelector("[data-wsc-hand-canvas]");
       var anchor = rootEl.querySelector(".wsc-hand-ring-anchor");
       if (!canvasEl || !anchor) return;
       var activeCarat = hs.carat != null ? hs.carat : actualCarat;
-      var dims = getHandCanvasDims(canvasEl, hs.ringSize, hs.userScale, hs.mode);
+      var dims = getHandCanvasDims(canvasEl, hs.ringSize, 1, "model");
       var mm = getHandDiamondMm(diamond.shape, activeCarat);
       var stoneW = Math.max(8, mm.widthMm * dims.pxPerMm);
       var stoneH = Math.max(8, mm.lengthMm * dims.pxPerMm);
@@ -1402,7 +1671,7 @@
       var basketEl = anchor.querySelector(".wsc-hand-basket");
       var focusEl = anchor.querySelector(".wsc-hand-focus-ring");
       if (bandEl) {
-        bandEl.style.width = Math.max(22, dims.fingerWidthPx * 1.04).toFixed(1) + "px";
+        bandEl.style.width = Math.max(24, dims.fingerWidthPx * 1.07).toFixed(1) + "px";
       }
       if (basketEl) {
         basketEl.style.width = (stoneW * 0.86).toFixed(1) + "px";
@@ -1412,15 +1681,16 @@
         stoneEl.style.width = stoneW.toFixed(1) + "px";
         stoneEl.style.height = stoneH.toFixed(1) + "px";
       }
+      var liveCanvas = anchor.querySelector("[data-wsc-hand-live-stone]");
+      if (liveCanvas) {
+        renderDiamond3DFrame(liveCanvas, liveMesh, livePalette, 0, 89.5, 1, "studio", {
+          transparentBg: true,
+        });
+      }
       if (focusEl) {
         var ringDiameter = Math.max(stoneW, stoneH) + 14;
         focusEl.style.width = ringDiameter.toFixed(1) + "px";
         focusEl.style.height = ringDiameter.toFixed(1) + "px";
-      }
-      if (hs.mode === "yours") {
-        anchor.style.left = hs.userX + "%";
-        anchor.style.top = hs.userY + "%";
-        anchor.style.transform = "translate(-50%,-50%) rotate(" + hs.userRotate + "deg)";
       }
     }
 
@@ -1448,13 +1718,20 @@
       hs.carat = c;
       var pct = ((c - minC) / (maxC - minC)) * 100;
       var mm = getHandDiamondMm(diamond.shape, c);
-      if (caratSlider) caratSlider.value = c.toFixed(2);
-      if (tooltip) tooltip.style.left = pct.toFixed(2) + "%";
+      if (caratSlider) {
+        caratSlider.value = c.toFixed(2);
+        caratSlider.style.setProperty("--wsc-carat-pct", pct.toFixed(2) + "%");
+      }
+      if (tooltip) tooltip.style.left = Math.max(12, Math.min(88, pct)).toFixed(2) + "%";
       if (caratLbl) caratLbl.textContent = c.toFixed(2) + " ct";
       if (caratMm) caratMm.textContent = mm.label;
       if (resetBtn) {
         resetBtn.classList.toggle("is-hidden", Math.abs(c - actualCarat) < 0.015);
       }
+      rootEl.querySelectorAll("[data-wsc-carat-tick]").forEach(function (tkBtn) {
+        var tv = Number(tkBtn.getAttribute("data-wsc-carat-tick"));
+        tkBtn.classList.toggle("is-active", Math.abs(c - tv) < 0.08);
+      });
       syncVisualSizes();
     }
 
@@ -1463,6 +1740,11 @@
         updateCaratUi(caratSlider.value);
       });
     }
+    rootEl.querySelectorAll("[data-wsc-carat-tick]").forEach(function (tkBtn) {
+      tkBtn.addEventListener("click", function () {
+        updateCaratUi(tkBtn.getAttribute("data-wsc-carat-tick"));
+      });
+    });
     if (resetBtn) {
       resetBtn.addEventListener("click", function () {
         updateCaratUi(actualCarat);
@@ -1471,207 +1753,49 @@
 
     var skinSlider = rootEl.querySelector("[data-wsc-skin-slider]");
     if (skinSlider) {
+      preloadHandSkinKeyframes();
       skinSlider.addEventListener("input", function () {
         hs.skinTone = Number(skinSlider.value);
-        var photo = rootEl.querySelector(".wsc-hand-photo");
-        if (photo) photo.style.filter = getSkinToneCssFilter(hs.skinTone);
-      });
-    }
-
-    var ringSizeSel = rootEl.querySelector("[data-wsc-ring-size]");
-    if (ringSizeSel) {
-      ringSizeSel.addEventListener("change", function () {
-        hs.ringSize = Number(ringSizeSel.value) || 6.0;
-        syncVisualSizes();
+        var blend = getHandSkinBlend(hs.skinTone);
+        var baseImg = rootEl.querySelector("[data-wsc-hand-base]");
+        var blendImg = rootEl.querySelector("[data-wsc-hand-blend]");
+        if (baseImg && blendImg) {
+          if (baseImg.getAttribute("src") !== blend.baseSrc) baseImg.src = blend.baseSrc;
+          if (blendImg.getAttribute("src") !== blend.topSrc) blendImg.src = blend.topSrc;
+          blendImg.style.opacity = blend.topOpacity.toFixed(3);
+        }
       });
     }
 
     var skinToggle = rootEl.querySelector("[data-wsc-skin-toggle]");
+    var skinDrawer = rootEl.querySelector("[data-wsc-skin-drawer]");
     if (skinToggle) {
       skinToggle.addEventListener("click", function () {
         hs.skinDrawerOpen = !hs.skinDrawerOpen;
-        rerenderCurrentContainer();
-      });
-    }
-
-    function rerenderCurrentContainer() {
-      stopCam();
-      var fsModal = document.getElementById("wsc-hand-fullscreen-modal");
-      if (fsModal) {
-        var body = fsModal.querySelector(".wsc-hand-fs-body");
-        if (body) {
-          body.innerHTML = renderOnHandStageHtml(diamond, true);
-          wireOnHandStage(diamond, body);
+        skinToggle.classList.toggle("is-open", hs.skinDrawerOpen);
+        skinToggle.setAttribute("aria-expanded", hs.skinDrawerOpen ? "true" : "false");
+        if (skinDrawer) {
+          skinDrawer.classList.toggle("is-open", hs.skinDrawerOpen);
+          skinDrawer.setAttribute("aria-hidden", hs.skinDrawerOpen ? "false" : "true");
         }
-      }
-      if (!fsModal || scopeEl !== fsModal.querySelector(".wsc-hand-fs-body")) {
-        renderDetailView(diamond, false);
-      }
-    }
-
-    rootEl.querySelectorAll("[data-wsc-hand-mode]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        hs.mode = btn.getAttribute("data-wsc-hand-mode") === "yours" ? "yours" : "model";
-        rerenderCurrentContainer();
       });
-    });
-
-    rootEl.querySelectorAll("[data-wsc-hand-file]").forEach(function (inp) {
-      inp.addEventListener("change", function () {
-        var file = inp.files && inp.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          hs.userPhotoUrl = String((ev.target && ev.target.result) || "");
-          hs.userX = 50;
-          hs.userY = 48;
-          rerenderCurrentContainer();
-        };
-        reader.readAsDataURL(file);
-      });
-    });
-
-    var camBtn = rootEl.querySelector("[data-wsc-hand-cam]");
-    var camWrap = rootEl.querySelector("[data-wsc-hand-cam-wrap]");
-    var camVideo = rootEl.querySelector("[data-wsc-hand-cam-video]");
-    var snapBtn = rootEl.querySelector("[data-wsc-hand-snap]");
-    var stopCamBtn = rootEl.querySelector("[data-wsc-hand-cam-stop]");
-
-    if (camBtn && camWrap && camVideo && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      camBtn.addEventListener("click", function () {
-        camWrap.hidden = false;
-        navigator.mediaDevices
-          .getUserMedia({ video: { facingMode: "environment" }, audio: false })
-          .then(function (stream) {
-            camStream = stream;
-            camVideo.srcObject = stream;
-          })
-          .catch(function () {
-            camWrap.hidden = true;
-            window.alert("Camera permission unavailable. Please upload a hand photo instead.");
-          });
-      });
-    } else if (camBtn) {
-      camBtn.hidden = true;
-    }
-
-    if (snapBtn && camVideo) {
-      snapBtn.addEventListener("click", function () {
-        var c = document.createElement("canvas");
-        c.width = camVideo.videoWidth || 800;
-        c.height = camVideo.videoHeight || 800;
-        var ctx = c.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(camVideo, 0, 0, c.width, c.height);
-          hs.userPhotoUrl = c.toDataURL("image/jpeg", 0.9);
-          hs.userX = 50;
-          hs.userY = 48;
-        }
-        rerenderCurrentContainer();
-      });
-    }
-
-    if (stopCamBtn && camWrap) {
-      stopCamBtn.addEventListener("click", function () {
-        stopCam();
-        camWrap.hidden = true;
-      });
-    }
-
-    var rotInp = rootEl.querySelector("[data-wsc-hand-rotate]");
-    if (rotInp) {
-      rotInp.addEventListener("input", function () {
-        hs.userRotate = Number(rotInp.value) || 0;
-        syncVisualSizes();
-      });
-    }
-
-    var scaleInp = rootEl.querySelector("[data-wsc-hand-scale]");
-    if (scaleInp) {
-      scaleInp.addEventListener("input", function () {
-        hs.userScale = Number(scaleInp.value) || 1;
-        syncVisualSizes();
-      });
-    }
-
-    if (hs.mode === "yours" && hs.userPhotoUrl) {
-      var canvasArea = rootEl.querySelector("[data-wsc-hand-canvas]");
-      var dragAnchor = rootEl.querySelector(".wsc-hand-ring-anchor");
-      if (canvasArea && dragAnchor) {
-        var draggingRing = false;
-        var moveRing = function (clientX, clientY) {
-          var rect = canvasArea.getBoundingClientRect();
-          if (!rect.width || !rect.height) return;
-          hs.userX = Math.max(8, Math.min(92, ((clientX - rect.left) / rect.width) * 100));
-          hs.userY = Math.max(8, Math.min(92, ((clientY - rect.top) / rect.height) * 100));
-          syncVisualSizes();
-        };
-        dragAnchor.addEventListener("mousedown", function (e) {
-          e.preventDefault();
-          draggingRing = true;
-        });
-        window.addEventListener("mousemove", function (e) {
-          if (draggingRing) moveRing(e.clientX, e.clientY);
-        });
-        window.addEventListener("mouseup", function () {
-          draggingRing = false;
-        });
-        dragAnchor.addEventListener(
-          "touchstart",
-          function () {
-            draggingRing = true;
-          },
-          { passive: true },
-        );
-        window.addEventListener(
-          "touchmove",
-          function (e) {
-            if (draggingRing && e.touches && e.touches[0]) {
-              moveRing(e.touches[0].clientX, e.touches[0].clientY);
-            }
-          },
-          { passive: true },
-        );
-        window.addEventListener("touchend", function () {
-          draggingRing = false;
-        });
-      }
     }
 
     var expandBtn = rootEl.querySelector("[data-wsc-hand-expand]");
+    var canvasTarget = rootEl.querySelector("[data-wsc-hand-canvas]");
     if (expandBtn) {
       expandBtn.addEventListener("click", function () {
-        var existing = document.getElementById("wsc-hand-fullscreen-modal");
-        if (existing) {
-          stopCam();
-          existing.remove();
-          renderDetailView(diamond, false);
-          return;
+        hs.ringFocus = !hs.ringFocus;
+        if (canvasTarget) {
+          canvasTarget.classList.toggle("is-ring-focus", hs.ringFocus);
         }
-        var backdrop = document.createElement("div");
-        backdrop.id = "wsc-hand-fullscreen-modal";
-        backdrop.className = "wsc-popup-backdrop wsc-hand-fs-backdrop";
-        if (window.WscByor && window.WscByor.applyThemeTokens) {
-          window.WscByor.applyThemeTokens(backdrop, cu);
-        }
-        backdrop.innerHTML =
-          '<div class="wsc-popup wsc-hand-fs-box" role="dialog" aria-modal="true" aria-label="On-Hand Visualizer">' +
-          '<div class="wsc-hand-fs-head">' +
-          "<strong>On-Hand Size Visualizer</strong>" +
-          '<button type="button" class="wsc-popup-close" aria-label="Close">&times;</button>' +
-          "</div>" +
-          '<div class="wsc-hand-fs-body">' +
-          renderOnHandStageHtml(diamond, true) +
-          "</div></div>";
-        backdrop.addEventListener("click", function (e) {
-          if (e.target === backdrop || e.target.closest(".wsc-popup-close")) {
-            stopCam();
-            backdrop.remove();
-            renderDetailView(diamond, false);
-          }
-        });
-        document.body.appendChild(backdrop);
-        wireOnHandStage(diamond, backdrop.querySelector(".wsc-hand-fs-body"));
+        expandBtn.classList.toggle("is-active", hs.ringFocus);
+        var label = hs.ringFocus ? "Zoom out to full hand" : "Zoom in on ring";
+        expandBtn.setAttribute("title", label);
+        expandBtn.setAttribute("aria-label", label);
+        expandBtn.innerHTML = hs.ringFocus
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>';
       });
     }
   }
@@ -1685,7 +1809,7 @@
         var isMp4 = /\.(mp4|webm|mov)(\?|$)/i.test(String(diamond.video));
         var playerHtml = isMp4
           ? '<video class="wsc-pdp-video" src="' + esc(diamond.video) + '" controls autoplay muted loop playsinline></video>'
-          : '<iframe class="wsc-pdp-iframe" src="' + esc(diamond.video) + '" title="' + esc(diamond.title || "360° Diamond Video") + '" allow="autoplay; fullscreen" loading="lazy"></iframe>';
+          : '<iframe class="wsc-pdp-iframe" src="' + esc(diamond.video) + '" title="' + esc(diamond.title || "360° Diamond Video") + '" scrolling="no" allow="autoplay; fullscreen" loading="lazy"></iframe>';
 
         return (
           '<div class="wsc-pdp-stage wsc-pdp-stage--video">' +
@@ -1699,18 +1823,17 @@
       }
 
       var deg = Math.round(((uiState.rotationAngle % 360) + 360) % 360);
-      var scaleX = (0.82 + 0.18 * Math.abs(Math.cos((uiState.rotationAngle * Math.PI) / 180))).toFixed(3);
-      var sheenPos = (deg / 360) * 100;
+      var pDeg = Math.round(uiState.pitchAngle);
 
       return (
-        '<div id="wsc-pdp-360-stage" class="wsc-pdp-stage wsc-stage-360">' +
-        '<span id="wsc-pdp-sheen" class="wsc-pdp-sheen" aria-hidden="true" style="background: radial-gradient(circle at ' +
-        sheenPos +
-        '% 30%, rgba(255,255,255,0.92), transparent 62%);">&#8203;</span>' +
+        '<div id="wsc-pdp-360-stage" class="wsc-pdp-stage wsc-stage-360' +
+        (uiState.light3d === "loupe" ? " is-loupe" : "") +
+        '">' +
+        '<canvas id="wsc-pdp-3d-canvas" class="wsc-3d-canvas"></canvas>' +
         '<div class="wsc-pdp-stage-top">' +
         '<div class="wsc-pdp-badge-pair">' +
-        '<span class="wsc-pdp-badge">360° Interactive</span>' +
-        '<span id="wsc-pdp-angle" class="wsc-pdp-angle">' + deg + "°</span>" +
+        '<span class="wsc-pdp-badge">3D 360°</span>' +
+        '<span id="wsc-pdp-angle" class="wsc-pdp-angle">' + deg + "° · " + pDeg + "°</span>" +
         "</div>" +
         '<div class="wsc-pdp-stage-btns">' +
         (diamond.video
@@ -1718,16 +1841,22 @@
           : "") +
         '<button type="button" id="wsc-spin-toggle" class="wsc-stage-pill-btn">' +
         (uiState.autoSpin ? "Pause Spin" : "Auto Spin") +
-        "</button></div></div>" +
-        '<div id="wsc-pdp-rotatable" class="wsc-pdp-rotatable" style="transform: rotate(' +
-        uiState.rotationAngle +
-        "deg) scaleX(" +
-        scaleX +
-        ');">' +
-        renderStoneVisual(diamond, "wsc-pdp-img", "wsc-diamond-svg--pdp") +
+        "</button>" +
+        '<button type="button" id="wsc-3d-reset" class="wsc-stage-pill-btn" title="Reset 3D angle">&#8634;</button>' +
+        "</div></div>" +
+        '<div class="wsc-3d-bottom-bar">' +
+        '<div class="wsc-3d-light-pills">' +
+        '<button type="button" class="wsc-3d-light-btn' + (uiState.light3d === "studio" ? " is-active" : "") + '" data-wsc-3d-light="studio">Studio</button>' +
+        '<button type="button" class="wsc-3d-light-btn' + (uiState.light3d === "fire" ? " is-active" : "") + '" data-wsc-3d-light="fire">Fire</button>' +
+        '<button type="button" class="wsc-3d-light-btn' + (uiState.light3d === "loupe" ? " is-active" : "") + '" data-wsc-3d-light="loupe">Loupe</button>' +
         "</div>" +
+        '<div class="wsc-3d-zoom-pills">' +
+        '<button type="button" id="wsc-3d-zoom-out" class="wsc-3d-zoom-btn" aria-label="Zoom out">&#8722;</button>' +
+        '<span id="wsc-3d-zoom-val" class="wsc-3d-zoom-val">' + uiState.zoom3d.toFixed(1) + "&times;</span>" +
+        '<button type="button" id="wsc-3d-zoom-in" class="wsc-3d-zoom-btn" aria-label="Zoom in">&#43;</button>' +
+        "</div></div>" +
         '<div class="wsc-pdp-drag-hint">' +
-        '<span>&#8596; Drag left or right to inspect facets</span>' +
+        '<span>Drag to orbit 360° &amp; tilt</span>' +
         "</div></div>"
       );
     }
@@ -1943,18 +2072,46 @@
       ["Category", diamond.category || "Certified Stone"],
     ];
 
-    var viewTabs = [];
+    var railItems = [];
     if (allow3D) {
-      viewTabs.push(
-        '<button type="button" class="wsc-pdp-tab' +
-          (activeTab === "360" ? " is-active" : "") +
-          '" data-wsc-pdp-tab="360">360° View</button>'
+      railItems.push(
+        '<button type="button" class="wsc-rail-item' + (activeTab === "360" ? " is-active" : "") + '" data-wsc-pdp-tab="360" title="360° Photo">' +
+          '<div class="wsc-rail-thumb">' +
+            renderStoneVisual(diamond, "wsc-rail-img", "wsc-rail-svg") +
+            '<span class="wsc-rail-360-tag">360°</span>' +
+          "</div>" +
+        "</button>"
       );
     }
-    viewTabs.push(
-      '<button type="button" class="wsc-pdp-tab' +
-        (activeTab === "hd" ? " is-active" : "") +
-        '" data-wsc-pdp-tab="hd">HD Photo</button>'
+    var certUpper = String(certLabel || "").trim().toUpperCase();
+    var certFileMap = {
+      GIA: "detail-cert-gia.svg",
+      IGI: "detail-cert-igi.svg",
+      GCAL: "detail-cert-gcal.svg",
+    };
+    var certLogoUrl = certFileMap[certUpper] ? resolveExtAssetUrl(certFileMap[certUpper]) : "";
+    var certInnerHtml = certLogoUrl
+      ? '<img class="wsc-rail-cert-logo" src="' + esc(certLogoUrl) + '" alt="' + esc(certLabel) + '" loading="lazy" />'
+      : '<span class="wsc-rail-cert-badge">' + esc(certLabel) + "</span>";
+
+    railItems.push(
+      '<button type="button" class="wsc-rail-item' + (activeTab === "hd" ? " is-active" : "") + '" data-wsc-pdp-tab="hd" title="HD Photo">' +
+        '<div class="wsc-rail-thumb">' +
+          renderStoneVisual(diamond, "wsc-rail-img", "wsc-rail-svg") +
+        "</div>" +
+        '<span class="wsc-rail-lbl">HD Photo</span>' +
+      "</button>",
+      '<button type="button" class="wsc-rail-item' + (activeTab === "hand" ? " is-active" : "") + '" data-wsc-pdp-tab="hand" title="View Size (On-Hand)">' +
+        '<div class="wsc-rail-thumb wsc-rail-thumb--hand">' +
+          '<img class="wsc-rail-hand-img" src="' + esc(resolveHandSkinUrl("detail-onhand-model.png", "")) + '" alt="" loading="lazy" />' +
+          '<span class="wsc-rail-hand-ring" aria-hidden="true"></span>' +
+        "</div>" +
+        '<span class="wsc-rail-lbl">View Size</span>' +
+      "</button>",
+      '<button type="button" class="wsc-rail-item wsc-rail-item--cert" id="wsc-open-cert-btn" title="' + esc(certLabel) + ' Report">' +
+        '<span class="wsc-rail-lbl">Certificate</span>' +
+        '<div class="wsc-rail-cert-wrap">' + certInnerHtml + "</div>" +
+      "</button>"
     );
     var structSupported = Boolean(
       allow3D &&
@@ -1963,30 +2120,55 @@
     );
     if (structSupported) {
       if ((cu.diamondStructureView || "3d") === "2d") {
-        viewTabs.push(
-          '<button type="button" class="wsc-pdp-tab' +
-            (activeTab === "top2d" ? " is-active" : "") +
-            '" data-wsc-pdp-tab="top2d">Top View</button>',
-          '<button type="button" class="wsc-pdp-tab' +
-            (activeTab === "side2d" ? " is-active" : "") +
-            '" data-wsc-pdp-tab="side2d">Side View</button>'
+        railItems.push(
+          '<button type="button" class="wsc-rail-item' + (activeTab === "top2d" ? " is-active" : "") + '" data-wsc-pdp-tab="top2d" title="Top View">' +
+            '<span class="wsc-rail-lbl">Top View</span>' +
+            '<svg class="wsc-rail-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
+              '<circle cx="16" cy="16" r="11" fill="#f8fafc"/>' +
+              '<polygon points="16,9.5 20.6,11.4 22.5,16 20.6,20.6 16,22.5 11.4,20.6 9.5,16 11.4,11.4" fill="#eef2ff" stroke="#334155"/>' +
+              '<line x1="16" y1="5" x2="16" y2="9.5"/>' +
+              '<line x1="23.8" y1="8.2" x2="20.6" y2="11.4"/>' +
+              '<line x1="27" y1="16" x2="22.5" y2="16"/>' +
+              '<line x1="23.8" y1="23.8" x2="20.6" y2="20.6"/>' +
+              '<line x1="16" y1="27" x2="16" y2="22.5"/>' +
+              '<line x1="8.2" y1="23.8" x2="11.4" y2="20.6"/>' +
+              '<line x1="5" y1="16" x2="9.5" y2="16"/>' +
+              '<line x1="8.2" y1="8.2" x2="11.4" y2="11.4"/>' +
+            "</svg>" +
+          "</button>",
+          '<button type="button" class="wsc-rail-item' + (activeTab === "side2d" ? " is-active" : "") + '" data-wsc-pdp-tab="side2d" title="Side View">' +
+            '<span class="wsc-rail-lbl">Side View</span>' +
+            '<svg class="wsc-rail-icon" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
+              '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5" fill="#f8fafc"/>' +
+              '<polygon points="4,11.5 32,11.5 31.2,13 4.8,13" fill="#6f8df7" stroke="none"/>' +
+              '<line x1="4" y1="11.5" x2="32" y2="11.5"/>' +
+              '<line x1="9" y1="6" x2="12" y2="11.5"/>' +
+              '<line x1="27" y1="6" x2="24" y2="11.5"/>' +
+              '<line x1="12" y1="13" x2="18" y2="23"/>' +
+              '<line x1="24" y1="13" x2="18" y2="23"/>' +
+              '<line x1="18" y1="13" x2="18" y2="23"/>' +
+            "</svg>" +
+          "</button>"
         );
       } else {
-        viewTabs.push(
-          '<button type="button" class="wsc-pdp-tab' +
-            (activeTab === "structure3d" ? " is-active" : "") +
-            '" data-wsc-pdp-tab="structure3d">3D Structure</button>'
+        railItems.push(
+          '<button type="button" class="wsc-rail-item' + (activeTab === "structure3d" ? " is-active" : "") + '" data-wsc-pdp-tab="structure3d" title="3D Structure">' +
+            '<span class="wsc-rail-lbl">3D Structure</span>' +
+            '<svg class="wsc-rail-icon" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
+              '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5" fill="#f8fafc"/>' +
+              '<polygon points="9,6 27,6 24,11.5 12,11.5" fill="#e0e7ff" stroke="none"/>' +
+              '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5"/>' +
+              '<line x1="4" y1="11.5" x2="32" y2="11.5"/>' +
+              '<line x1="9" y1="6" x2="12" y2="11.5"/>' +
+              '<line x1="27" y1="6" x2="24" y2="11.5"/>' +
+              '<line x1="12" y1="11.5" x2="18" y2="23"/>' +
+              '<line x1="24" y1="11.5" x2="18" y2="23"/>' +
+              '<line x1="18" y1="11.5" x2="18" y2="23"/>' +
+            "</svg>" +
+          "</button>"
         );
       }
     }
-    viewTabs.push(
-      '<button type="button" class="wsc-pdp-tab' +
-        (activeTab === "hand" ? " is-active" : "") +
-        '" data-wsc-pdp-tab="hand">On-Hand</button>',
-      '<button type="button" class="wsc-pdp-tab wsc-pdp-tab--report" id="wsc-open-cert-btn">' +
-        esc(certLabel) +
-        " Report</button>"
-    );
 
     var fullPageUrl = inPopup ? detailUrlFor(diamond.id, cfg.pageType) : "";
     var topbarHtml = inPopup
@@ -2010,15 +2192,69 @@
         '<a class="wsc-detail-back" href="' + esc(backInfo.url) + '">&larr; Back to All Diamonds</a>' +
         "</div></div>";
 
+    var useSideRail = (cu.detailGalleryLayout || "side") !== "bottom";
+    var bottomTabs = [];
+    if (allow3D) {
+      bottomTabs.push(
+        '<button type="button" class="wsc-pdp-tab' +
+          (activeTab === "360" ? " is-active" : "") +
+          '" data-wsc-pdp-tab="360">360° View</button>'
+      );
+    }
+    bottomTabs.push(
+      '<button type="button" class="wsc-pdp-tab' +
+        (activeTab === "hd" ? " is-active" : "") +
+        '" data-wsc-pdp-tab="hd">HD Photo</button>'
+    );
+    if (structSupported) {
+      if ((cu.diamondStructureView || "3d") === "2d") {
+        bottomTabs.push(
+          '<button type="button" class="wsc-pdp-tab' +
+            (activeTab === "top2d" ? " is-active" : "") +
+            '" data-wsc-pdp-tab="top2d">Top View</button>',
+          '<button type="button" class="wsc-pdp-tab' +
+            (activeTab === "side2d" ? " is-active" : "") +
+            '" data-wsc-pdp-tab="side2d">Side View</button>'
+        );
+      } else {
+        bottomTabs.push(
+          '<button type="button" class="wsc-pdp-tab' +
+            (activeTab === "structure3d" ? " is-active" : "") +
+            '" data-wsc-pdp-tab="structure3d">3D Structure</button>'
+        );
+      }
+    }
+    bottomTabs.push(
+      '<button type="button" class="wsc-pdp-tab' +
+        (activeTab === "hand" ? " is-active" : "") +
+        '" data-wsc-pdp-tab="hand">On-Hand</button>',
+      '<button type="button" class="wsc-pdp-tab wsc-pdp-tab--report" id="wsc-open-cert-btn">' +
+        esc(certLabel) +
+        " Report</button>"
+    );
+
+    var mediaColumnHtml = useSideRail
+      ? '<div class="wsc-pdp-gallery">' +
+        '<div class="wsc-pdp-rail" role="tablist" aria-label="Diamond inspection views">' +
+        railItems.join("") +
+        "</div>" +
+        '<div class="wsc-pdp-stage-col">' +
+        renderDetailStageHtml(diamond) +
+        "</div></div>"
+      : renderDetailStageHtml(diamond) +
+        '<div class="wsc-pdp-tabs' +
+        (bottomTabs.length === 3 ? " wsc-pdp-tabs--cols-3" : "") +
+        '">' +
+        bottomTabs.join("") +
+        "</div>";
+
     host.innerHTML =
       '<div class="wsc-pdp-wrap">' +
       topbarHtml +
       '<div class="wsc-pdp-hero">' +
       '<div class="wsc-pdp-media-col">' +
-      renderDetailStageHtml(diamond) +
-      '<div class="wsc-pdp-tabs wsc-pdp-tabs--cols-' + viewTabs.length + '">' +
-      viewTabs.join("") +
-      "</div></div>" +
+      mediaColumnHtml +
+      "</div>" +
       '<div class="wsc-pdp-info">' +
       '<div class="wsc-pdp-meta-row">' +
       '<div class="wsc-pdp-meta-left">' +

@@ -25,6 +25,7 @@ import {
   countCustomizationChanges,
   getThemeContrastColors,
   normalizeCustomization,
+  normalizeDetailGalleryLayout,
   normalizeDiamond2dStyle,
   normalizeDiamond3dStyle,
   normalizeDiamondStructureView,
@@ -395,6 +396,9 @@ export default function Customize() {
       if (input.pageWidth !== undefined) {
         patch.pageWidth = normalizePageWidth(input.pageWidth);
       }
+      if (input.detailGalleryLayout !== undefined) {
+        patch.detailGalleryLayout = normalizeDetailGalleryLayout(input.detailGalleryLayout);
+      }
       if (input.diamondStructureView !== undefined) {
         patch.diamondStructureView = normalizeDiamondStructureView(input.diamondStructureView);
       }
@@ -762,6 +766,55 @@ export default function Customize() {
 
                   {activeStepId === "pages" && (
                     <s-stack direction="block" gap="small">
+                      <s-text fontWeight="semibold" fontSize="small">
+                        Detail Page Gallery Layout
+                      </s-text>
+                      <div className="wsc-ed-wf-grid">
+                        <s-clickable
+                          border="base"
+                          borderWidth={(draft.detailGalleryLayout || "side") === "side" ? "base" : "small"}
+                          borderColor={(draft.detailGalleryLayout || "side") === "side" ? "strong" : "base"}
+                          borderRadius="base"
+                          background={(draft.detailGalleryLayout || "side") === "side" ? "base" : "subdued"}
+                          padding="small"
+                          onClick={() => updateField("detailGalleryLayout", "side")}
+                        >
+                          <div className="wsc-ed-wf-box">
+                            <div style={{ width: "13px", display: "grid", gridTemplateRows: "repeat(4, 1fr)", gap: "2px" }}>
+                              <div style={{ background: "#303030", borderRadius: "2px" }} />
+                              <div style={{ background: "#cbd5e1", borderRadius: "2px" }} />
+                              <div style={{ background: "#cbd5e1", borderRadius: "2px" }} />
+                              <div style={{ background: "#cbd5e1", borderRadius: "2px" }} />
+                            </div>
+                            <div style={{ flex: 1, background: "#e5e7eb", borderRadius: "2px" }} />
+                          </div>
+                          <s-text fontWeight="semibold" fontSize="small">Side Thumbnails</s-text>
+                        </s-clickable>
+
+                        <s-clickable
+                          border="base"
+                          borderWidth={draft.detailGalleryLayout === "bottom" ? "base" : "small"}
+                          borderColor={draft.detailGalleryLayout === "bottom" ? "strong" : "base"}
+                          borderRadius="base"
+                          background={draft.detailGalleryLayout === "bottom" ? "base" : "subdued"}
+                          padding="small"
+                          onClick={() => updateField("detailGalleryLayout", "bottom")}
+                        >
+                          <div className="wsc-ed-wf-box is-upper">
+                            <div style={{ flex: 1, background: "#e5e7eb", borderRadius: "2px" }} />
+                            <div style={{ height: "9px", display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "2px" }}>
+                              <div style={{ background: "#303030", borderRadius: "2px" }} />
+                              <div style={{ background: "#cbd5e1", borderRadius: "2px" }} />
+                              <div style={{ background: "#cbd5e1", borderRadius: "2px" }} />
+                              <div style={{ background: "#cbd5e1", borderRadius: "2px" }} />
+                            </div>
+                          </div>
+                          <s-text fontWeight="semibold" fontSize="small">Bottom Tabs</s-text>
+                        </s-clickable>
+                      </div>
+
+                      <s-divider />
+
                       {PAGE_FEATURE_OPTIONS.map((opt) => (
                         <s-switch
                           key={opt.key}

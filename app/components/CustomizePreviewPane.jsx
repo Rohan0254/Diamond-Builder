@@ -265,6 +265,7 @@ function DetailReviewPreview({ draft, theme, mobile }) {
   const r = draft.radiusPx;
 
   const show3d = Boolean(draft.enable3DViewer);
+  const isSideGallery = (draft.detailGalleryLayout || "side") === "side" && !mobile;
   const structMode = (draft.diamondStructureView || "3d") === "2d" ? "2d" : "3d";
   const style3d = draft.diamond3dStyle || "crystal";
   const style2d = draft.diamond2dStyle || "blueprint";
@@ -300,7 +301,41 @@ function DetailReviewPreview({ draft, theme, mobile }) {
           50% { transform: translateY(-4px) rotate(1.5deg); }
         }
       `}</style>
-      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+      <div
+        style={
+          isSideGallery
+            ? { display: "grid", gridTemplateColumns: "58px minmax(0, 1fr)", gap: "8px", alignItems: "start" }
+            : { display: "flex", flexDirection: "column", gap: "8px" }
+        }
+      >
+        {isSideGallery && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+            {(show3d
+              ? structMode === "2d"
+                ? ["360°", "HD", "Size", "GIA", "Top", "Side"]
+                : ["360°", "HD", "Size", "GIA", "3D"]
+              : ["HD", "Size", "GIA"]
+            ).map((item, idx) => (
+              <div
+                key={item}
+                style={{
+                  height: "42px",
+                  borderRadius: "6px",
+                  border: idx === 0 ? `2px solid ${p}` : "1px solid #e5e7eb",
+                  background: "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "8.5px",
+                  fontWeight: 700,
+                  color: "#1e293b",
+                }}
+              >
+                {item}
+              </div>
+            ))}
+          </div>
+        )}
         <div
           key={`${show3d}-${structMode}-${style3d}-${style2d}`}
           style={{
@@ -619,31 +654,33 @@ function DetailReviewPreview({ draft, theme, mobile }) {
           )}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(${show3d ? (structMode === "2d" ? 5 : 4) : 3}, minmax(0, 1fr))`, gap: "4px" }}>
-          {(show3d
-            ? structMode === "2d"
-              ? ["HD Photo", "Top View", "Side View", "On-Hand", "GIA Report"]
-              : ["HD Photo", "3D Structure", "On-Hand", "GIA Report"]
-            : ["HD Photo", "On-Hand", "GIA Report"]
-          ).map((tab, i) => (
-            <span
-              key={tab}
-              style={{
-                textAlign: "center",
-                fontSize: "9px",
-                fontWeight: 600,
-                padding: "6px 4px",
-                borderRadius: `${Math.min(r, 8)}px`,
-                background: i === 1 && show3d ? p : "#fff",
-                color: i === 1 && show3d ? pTxt : "#334155",
-                border: "1px solid #e2e8f0",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {tab}
-            </span>
-          ))}
-        </div>
+        {!isSideGallery && (
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${show3d ? (structMode === "2d" ? 5 : 4) : 3}, minmax(0, 1fr))`, gap: "4px" }}>
+            {(show3d
+              ? structMode === "2d"
+                ? ["HD Photo", "Top View", "Side View", "On-Hand", "GIA Report"]
+                : ["HD Photo", "3D Structure", "On-Hand", "GIA Report"]
+              : ["HD Photo", "On-Hand", "GIA Report"]
+            ).map((tab, i) => (
+              <span
+                key={tab}
+                style={{
+                  textAlign: "center",
+                  fontSize: "9px",
+                  fontWeight: 600,
+                  padding: "6px 4px",
+                  borderRadius: `${Math.min(r, 8)}px`,
+                  background: i === 1 && show3d ? p : "#fff",
+                  color: i === 1 && show3d ? pTxt : "#334155",
+                  border: "1px solid #e2e8f0",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {tab}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>

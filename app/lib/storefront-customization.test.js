@@ -290,3 +290,14 @@ test("buildCategoryFacetsFromRaw enables both White and Fancy modes when DB cont
   assert.equal(mixed.moreFilters.includes("polish"), false);
   assert.equal(mixed.moreFilters.includes("table"), false);
 });
+
+test("detailGalleryLayout normalizes side/bottom and falls back to side", async () => {
+  const { normalizeDetailGalleryLayout, normalizeCustomization } = await import(
+    "./storefront-customization.js"
+  );
+  assert.equal(normalizeDetailGalleryLayout("side"), "side");
+  assert.equal(normalizeDetailGalleryLayout("bottom"), "bottom");
+  assert.equal(normalizeDetailGalleryLayout("invalid"), "side");
+  assert.equal(normalizeCustomization({ detailGalleryLayout: "bottom" }).detailGalleryLayout, "bottom");
+  assert.equal(normalizeCustomization({}).detailGalleryLayout, "side");
+});

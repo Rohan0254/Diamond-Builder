@@ -93,6 +93,11 @@ export const PAGE_WIDTH_OPTIONS = Object.freeze([
   { id: "full", label: "Full Width (100%)", cssValue: "100%" },
 ]);
 
+export const DETAIL_GALLERY_LAYOUT_OPTIONS = Object.freeze([
+  { id: "side", label: "Side Thumbnails (Vertical Rail)" },
+  { id: "bottom", label: "Bottom Tabs (Horizontal)" },
+]);
+
 export const DIAMOND_STRUCTURE_VIEW_OPTIONS = Object.freeze([
   { id: "3d", label: "3D Interactive Structure" },
   { id: "2d", label: "2D Top & Side Diagrams" },
@@ -124,6 +129,7 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   pageWidth: "1280",
   showCompareOnCards: false,
   enable3DViewer: true,
+  detailGalleryLayout: "side",
   diamondStructureView: "3d",
   diamond3dStyle: "crystal",
   diamond2dStyle: "blueprint",
@@ -264,6 +270,14 @@ export function resolvePageWidthCss(value) {
   return PAGE_WIDTH_OPTIONS.find((opt) => opt.id === key)?.cssValue || "1280px";
 }
 
+/** Normalizes Detail Page gallery thumbnail layout (`side` or `bottom`). */
+export function normalizeDetailGalleryLayout(value) {
+  const clean = String(value ?? "").trim().toLowerCase();
+  if (clean === "bottom" || clean === "tabs" || clean === "horizontal") return "bottom";
+  if (clean === "side" || clean === "rail" || clean === "vertical") return "side";
+  return DEFAULT_CUSTOMIZATION.detailGalleryLayout;
+}
+
 /** Normalizes Diamond Structure view mode (`2d` or `3d`). */
 export function normalizeDiamondStructureView(value) {
   const clean = String(value || "").trim().toLowerCase();
@@ -322,6 +336,7 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
       typeof src.enable3DViewer === "boolean"
         ? src.enable3DViewer
         : DEFAULT_CUSTOMIZATION.enable3DViewer,
+    detailGalleryLayout: normalizeDetailGalleryLayout(src.detailGalleryLayout),
     diamondStructureView: normalizeDiamondStructureView(src.diamondStructureView),
     diamond3dStyle: normalizeDiamond3dStyle(src.diamond3dStyle),
     diamond2dStyle: normalizeDiamond2dStyle(src.diamond2dStyle),
