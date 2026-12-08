@@ -441,7 +441,7 @@
       (hasDimValues
         ? '<button type="button" class="wsc-3d-mini-btn is-active" data-wsc-3d-meas="1">Measurements</button>'
         : "") +
-      '<button type="button" class="wsc-3d-mini-btn" data-wsc-3d-spin="1">Auto-Rotate</button>' +
+      '<button type="button" class="wsc-3d-mini-btn is-active" data-wsc-3d-spin="1">Auto-Rotate</button>' +
       "</div>" +
       "</div>" +
       '<div class="wsc-3d-viewport' + darkClass + '" data-wsc-3d-viewport="1">' +
@@ -509,7 +509,7 @@
     var culetMarker = null;
 
     var showMeas = true;
-    var autoRotate = false;
+    var autoRotate = true;
     var activeAnatomy = null;
 
     var orbit = {

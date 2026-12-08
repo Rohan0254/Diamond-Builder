@@ -11,8 +11,6 @@
   var lastData = null;
   var loadingMore = false;
   var loadMoreObserver = null;
-  var spinTimer = null;
-  var activeDragCleanup = null;
   var active3DCleanup = null;
   var facetsByCategory = {};
   var detailHost = null;
@@ -35,19 +33,12 @@
     upperMoreOpen: false,
     totalCount: null,
     facets: null,
-    pdpTab: cu.enable3DViewer !== false ? "360" : "hd",
-    rotationAngle: 24,
-    pitchAngle: 32,
-    zoom3d: 1,
-    light3d: "studio",
-    autoSpin: true,
-    useInteractive360Fallback: false,
+    pdpTab: "hd",
     hand: {
       mode: "model",
       carat: null,
       diamondId: null,
-      skinTone: 35,
-      skinDrawerOpen: true,
+      skinTone: 0,
       ringSize: 6.0,
       ringFocus: false,
     },
@@ -709,16 +700,8 @@
     document.body.appendChild(backdrop);
   }
 
-  function stop360Loop() {
-    if (spinTimer) {
-      window.cancelAnimationFrame(spinTimer);
-      window.clearInterval(spinTimer);
-      spinTimer = null;
-    }
-    if (activeDragCleanup) {
-      activeDragCleanup();
-      activeDragCleanup = null;
-    }
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
   }
 
   function getStone3DPalette(diamond) {
@@ -932,19 +915,6 @@
       };
     });
 
-    if (!isLoupe && !isDims && !isTrans) {
-      ctx.save();
-      var shRad = scale * 0.92;
-      var shGrad = ctx.createRadialGradient(cx, cyScreen + scale * 0.92, 4, cx, cyScreen + scale * 0.92, shRad);
-      shGrad.addColorStop(0, "rgba(15, 23, 42, 0.14)");
-      shGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
-      ctx.fillStyle = shGrad;
-      ctx.beginPath();
-      ctx.ellipse(cx, cyScreen + scale * 0.92, shRad, shRad * 0.24, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
     var L1 = [-0.42, 0.78, 0.46];
     var L2 = [0.62, 0.35, 0.7];
     var L3 = [-0.2, -0.6, 0.75];
@@ -1054,47 +1024,12 @@
         ctx.stroke();
         return;
       }
-      if (isDims) {
-        if (poly.zone === "girdle") {
-          r = isBack ? 115 : 108;
-          g = isBack ? 145 : 140;
-          b = isBack ? 245 : 248;
-          alpha = isBack ? 0.45 : 0.94;
-        } else if (poly.zone === "crown") {
-          var cs = Math.round(212 + d1 * 28);
-          r = cs;
-          g = cs + 3;
-          b = cs + 7;
-          alpha = isBack ? 0.35 : 0.85;
-        } else if (poly.zone === "table") {
-          r = 244;
-          g = 247;
-          b = 250;
-          alpha = isBack ? 0.3 : 0.72;
-        } else {
-          var ps = Math.round(234 + d1 * 18);
-          r = ps;
-          g = ps + 2;
-          b = ps + 5;
-          alpha = isBack ? 0.32 : 0.78;
-        }
-        ctx.fillStyle = "rgba(" + r + "," + g + "," + b + "," + alpha.toFixed(3) + ")";
-        ctx.fill();
-        ctx.strokeStyle =
-          poly.zone === "girdle"
-            ? "rgba(79, 111, 224, " + (isBack ? "0.35" : "0.9") + ")"
-            : "rgba(100, 116, 139, " + (isBack ? "0.22" : "0.52") + ")";
-        ctx.lineWidth = poly.zone === "girdle" ? 1.0 : 0.75;
-        ctx.stroke();
-        return;
-      }
       if (isBack) {
         var tir = 0.25 + 0.75 * Math.pow(contrastWave, 1.4);
         if (d1 > 0.78 || d2 > 0.82) tir = 1.0;
         r = Math.round(lerp(palette.deepR, palette.r, tir));
         g = Math.round(lerp(palette.deepG, palette.g, tir));
         b = Math.round(lerp(palette.deepB, palette.b, tir));
-
         var fireStrength = isFire ? 0.55 : 0.26;
         if (!palette.isColored && (d2 > 0.64 || d3 > 0.68)) {
           var huePhase = (poly.faceIdx * 1.7 + yaw * 3) % 3;
@@ -1116,7 +1051,6 @@
 
       ctx.fillStyle = "rgba(" + r + "," + g + "," + b + "," + alpha.toFixed(3) + ")";
       ctx.fill();
-
       ctx.strokeStyle = isLoupe
         ? "rgba(255,255,255," + (isBack ? "0.18" : "0.42") + ")"
         : "rgba(148,163,184," + (isBack ? "0.22" : "0.46") + ")";
@@ -1129,172 +1063,6 @@
     }
     for (var fIdx = 0; fIdx < polyList.length; fIdx++) {
       if (polyList[fIdx].nz >= 0) drawPoly(polyList[fIdx], false);
-    }
-  }
-
-  function wire360Stage(diamond) {
-    stop360Loop();
-    var stage = document.getElementById("wsc-pdp-360-stage");
-    var canvas = document.getElementById("wsc-pdp-3d-canvas");
-    if (!stage || !canvas) return;
-
-    var mesh = buildDiamond3DMesh(diamond.shape);
-    var palette = getStone3DPalette(diamond);
-    var dragging = false;
-    var startX = 0;
-    var startY = 0;
-    var startYaw = uiState.rotationAngle;
-    var startPitch = uiState.pitchAngle;
-    var angleInd = document.getElementById("wsc-pdp-angle");
-    var zoomInd = document.getElementById("wsc-3d-zoom-val");
-
-    function updateReadout() {
-      var yDeg = Math.round(((uiState.rotationAngle % 360) + 360) % 360);
-      var pDeg = Math.round(uiState.pitchAngle);
-      if (angleInd) angleInd.textContent = yDeg + "° · " + pDeg + "°";
-      if (zoomInd) zoomInd.textContent = uiState.zoom3d.toFixed(1) + "×";
-    }
-
-    function drawNow() {
-      renderDiamond3DFrame(
-        canvas,
-        mesh,
-        palette,
-        uiState.rotationAngle,
-        uiState.pitchAngle,
-        uiState.zoom3d,
-        uiState.light3d,
-      );
-      updateReadout();
-    }
-
-    drawNow();
-
-    var onStart = function (clientX, clientY) {
-      dragging = true;
-      startX = clientX;
-      startY = clientY;
-      startYaw = uiState.rotationAngle;
-      startPitch = uiState.pitchAngle;
-      if (uiState.autoSpin) {
-        uiState.autoSpin = false;
-        var spinBtn = document.getElementById("wsc-spin-toggle");
-        if (spinBtn) spinBtn.textContent = "Auto Spin";
-      }
-    };
-
-    var onMove = function (clientX, clientY) {
-      if (!dragging) return;
-      uiState.rotationAngle = startYaw + (clientX - startX) * 0.75;
-      uiState.pitchAngle = Math.max(-85, Math.min(85, startPitch + (clientY - startY) * 0.55));
-      drawNow();
-    };
-
-    var onEnd = function () {
-      dragging = false;
-    };
-
-    var onMouseDown = function (e) {
-      if (e.target.closest("button")) return;
-      onStart(e.clientX, e.clientY);
-    };
-    var onMouseMove = function (e) {
-      onMove(e.clientX, e.clientY);
-    };
-    var onTouchStart = function (e) {
-      if (e.target.closest("button")) return;
-      if (e.touches && e.touches[0]) onStart(e.touches[0].clientX, e.touches[0].clientY);
-    };
-    var onTouchMove = function (e) {
-      if (!dragging) return;
-      if (e.touches && e.touches[0]) {
-        e.preventDefault();
-        onMove(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    };
-    var onWheel = function (e) {
-      e.preventDefault();
-      var delta = e.deltaY > 0 ? -0.12 : 0.12;
-      uiState.zoom3d = Math.max(0.75, Math.min(2.3, uiState.zoom3d + delta));
-      drawNow();
-    };
-
-    stage.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onEnd);
-    stage.addEventListener("touchstart", onTouchStart, { passive: true });
-    stage.addEventListener("touchmove", onTouchMove, { passive: false });
-    stage.addEventListener("touchend", onEnd);
-    stage.addEventListener("wheel", onWheel, { passive: false });
-
-    var ro = null;
-    if (typeof window.ResizeObserver === "function") {
-      ro = new window.ResizeObserver(drawNow);
-      ro.observe(stage);
-    }
-
-    activeDragCleanup = function () {
-      stage.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onEnd);
-      stage.removeEventListener("touchstart", onTouchStart);
-      stage.removeEventListener("touchmove", onTouchMove);
-      stage.removeEventListener("touchend", onEnd);
-      stage.removeEventListener("wheel", onWheel);
-      if (ro) ro.disconnect();
-    };
-
-    function tick() {
-      if (uiState.autoSpin && !dragging) {
-        uiState.rotationAngle = (uiState.rotationAngle + 0.55) % 360;
-        drawNow();
-      }
-      spinTimer = window.requestAnimationFrame(tick);
-    }
-    spinTimer = window.requestAnimationFrame(tick);
-
-    var toggleSpin = document.getElementById("wsc-spin-toggle");
-    if (toggleSpin) {
-      toggleSpin.addEventListener("click", function () {
-        uiState.autoSpin = !uiState.autoSpin;
-        toggleSpin.textContent = uiState.autoSpin ? "Pause Spin" : "Auto Spin";
-      });
-    }
-
-    var reset3d = document.getElementById("wsc-3d-reset");
-    if (reset3d) {
-      reset3d.addEventListener("click", function () {
-        uiState.rotationAngle = 24;
-        uiState.pitchAngle = 32;
-        uiState.zoom3d = 1;
-        drawNow();
-      });
-    }
-
-    stage.querySelectorAll("[data-wsc-3d-light]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        uiState.light3d = btn.getAttribute("data-wsc-3d-light") || "studio";
-        stage.querySelectorAll("[data-wsc-3d-light]").forEach(function (b) {
-          b.classList.toggle("is-active", b === btn);
-        });
-        stage.classList.toggle("is-loupe", uiState.light3d === "loupe");
-        drawNow();
-      });
-    });
-
-    var zoomIn = document.getElementById("wsc-3d-zoom-in");
-    var zoomOut = document.getElementById("wsc-3d-zoom-out");
-    if (zoomIn) {
-      zoomIn.addEventListener("click", function () {
-        uiState.zoom3d = Math.min(2.3, uiState.zoom3d + 0.25);
-        drawNow();
-      });
-    }
-    if (zoomOut) {
-      zoomOut.addEventListener("click", function () {
-        uiState.zoom3d = Math.max(0.75, uiState.zoom3d - 0.25);
-        drawNow();
-      });
     }
   }
 
@@ -1323,10 +1091,6 @@
       lengthMm: lengthMm,
       label: widthMm.toFixed(1) + " × " + lengthMm.toFixed(1) + " mm",
     };
-  }
-
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
   }
 
   var HAND_SKIN_VERSION = "?v=20261208d";
@@ -1360,7 +1124,7 @@
 
   function getHandSkinBlend(toneVal) {
     var parsed = Number(toneVal);
-    var t = Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 35));
+    var t = Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 0));
     var fallback = cfg.modelHandUrl || resolveHandSkinUrl("detail-onhand-model.png", "");
     var s0 = HAND_SKIN_KEYFRAMES[0];
     var s1 = HAND_SKIN_KEYFRAMES[HAND_SKIN_KEYFRAMES.length - 1];
@@ -1475,10 +1239,6 @@
     );
   }
 
-  function getHandEmojiHtml(emoji) {
-    return '<span class="wsc-hand-emoji" aria-hidden="true">' + emoji + "</span>";
-  }
-
   function getHandCanvasDims(stageEl, ringSize, userScale, mode) {
     var w = stageEl ? stageEl.clientWidth : 340;
     if (!w || w < 120) w = 340;
@@ -1520,10 +1280,7 @@
     var activeCarat = hs.carat != null ? hs.carat : actualCarat;
     var minC = 0.2;
     var maxC = 6.0;
-    var sliderPct = ((activeCarat - minC) / (maxC - minC)) * 100;
-    var actualPct = ((actualCarat - minC) / (maxC - minC)) * 100;
-    var isDirty = Math.abs(activeCarat - actualCarat) >= 0.015;
-    var mmInfo = getHandDiamondMm(diamond.shape, activeCarat);
+    var sliderPct = Math.max(0, Math.min(100, ((activeCarat - minC) / (maxC - minC)) * 100));
 
     var ringOverlayHtml =
       '<div class="wsc-hand-ring-anchor" id="wsc-hand-anchor" style="left:41.15%;top:35.0%;transform:translate(-50%,-50%) rotate(-2.8deg);">' +
@@ -1557,84 +1314,54 @@
       "</div>";
 
     var skinControlHtml =
-      '<div class="wsc-hand-skin-wrap">' +
-      '<button type="button" class="wsc-hand-skin-toggle' +
-      (hs.skinDrawerOpen ? " is-open" : "") +
-      '" data-wsc-skin-toggle aria-expanded="' +
-      (hs.skinDrawerOpen ? "true" : "false") +
-      '" title="Adjust skin tone">' +
-      getHandEmojiHtml("&#9995;&#127996;") +
-      '<svg class="wsc-hand-chevron-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>' +
-      "</button>" +
-      '<div class="wsc-hand-skin-drawer' +
-      (hs.skinDrawerOpen ? " is-open" : "") +
-      '" data-wsc-skin-drawer aria-hidden="' +
-      (hs.skinDrawerOpen ? "false" : "true") +
-      '">' +
-      getHandEmojiHtml("&#9995;&#127995;") +
-      '<div class="wsc-hand-skin-track-wrap">' +
-      '<input type="range" min="0" max="100" step="1" value="' +
+      '<div class="wsc-hand-tone-pill wsc-hand-glass">' +
+      '<span class="wsc-hand-tone-label">Skin Tone</span>' +
+      '<input class="wsc-hand-tone-slider" data-wsc-skin-slider type="range" min="0" max="100" step="1" value="' +
       hs.skinTone +
-      '" class="wsc-hand-skin-slider" data-wsc-skin-slider aria-label="Model skin tone" />' +
-      "</div>" +
-      getHandEmojiHtml("&#9995;&#127999;") +
-      "</div>" +
+      '" aria-label="Skin Tone" />' +
       "</div>";
+
+    var rulerTicksHtml = "";
+    for (var ti = 0; ti < 31; ti++) {
+      rulerTicksHtml +=
+        '<span class="wsc-hand-ruler-tick' +
+        (ti % 5 === 0 ? " is-major" : "") +
+        '" aria-hidden="true"></span>';
+    }
 
     return (
       '<div class="wsc-pdp-stage wsc-pdp-stage--hand" data-wsc-hand-root>' +
       '<div class="wsc-hand-viewport">' +
       skinControlHtml +
       viewportBodyHtml +
-      '<button type="button" class="wsc-hand-expand-btn' +
+      '<button type="button" class="wsc-hand-expand-btn wsc-hand-glass' +
       (hs.ringFocus ? " is-active" : "") +
       '" data-wsc-hand-expand title="' +
       (hs.ringFocus ? "Zoom out to full hand" : "Zoom in on ring") +
       '" aria-label="' +
       (hs.ringFocus ? "Zoom out to full hand" : "Zoom in on ring") +
+      '" aria-pressed="' +
+      (hs.ringFocus ? "true" : "false") +
       '">' +
       (hs.ringFocus
-        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>'
-        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>') +
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>') +
       "</button>" +
-      '<div class="wsc-hand-controls">' +
-      '<div class="wsc-hand-pill-bar">' +
-      '<button type="button" class="wsc-hand-pill-edge" data-wsc-carat-tick="0.2">0.2</button>' +
-      '<div class="wsc-hand-slider-box">' +
-      '<div class="wsc-hand-tooltip" data-wsc-carat-tooltip style="left:' +
-      Math.max(12, Math.min(88, sliderPct)).toFixed(2) +
-      '%;">' +
-      '<span data-wsc-carat-label>' +
+      '<div class="wsc-hand-carat-pill wsc-hand-glass">' +
+      '<span class="wsc-hand-carat-readout" data-wsc-carat-label>' +
       activeCarat.toFixed(2) +
       " ct</span>" +
-      '<span class="wsc-hand-mm" data-wsc-carat-mm>' +
-      esc(mmInfo.label) +
-      "</span>" +
-      '<button type="button" class="wsc-hand-reset-btn' +
-      (isDirty ? "" : " is-hidden") +
-      '" data-wsc-carat-reset title="Reset to stone weight (' +
-      actualCarat.toFixed(2) +
-      ' ct)" aria-label="Reset carat">&#8634;</button>' +
-      "</div>" +
-      '<div class="wsc-hand-track-wrap">' +
-      '<span class="wsc-hand-actual-marker" style="left:' +
-      actualPct.toFixed(2) +
-      '%;" title="Selected stone: ' +
-      actualCarat.toFixed(2) +
-      ' ct"></span>' +
-      '<input type="range" min="' +
-      minC +
-      '" max="' +
-      maxC +
-      '" step="0.01" value="' +
+      '<span class="wsc-hand-carat-divider" aria-hidden="true"></span>' +
+      '<span class="wsc-hand-carat-bound">0.2</span>' +
+      '<div class="wsc-hand-ruler-track" data-wsc-carat-ruler role="slider" tabindex="0" aria-label="Carat Size" aria-valuemin="0.2" aria-valuemax="6.0" aria-valuenow="' +
       activeCarat.toFixed(2) +
-      '" class="wsc-hand-carat-slider" data-wsc-carat-slider style="--wsc-carat-pct:' +
+      '">' +
+      rulerTicksHtml +
+      '<span class="wsc-hand-ruler-thumb" data-wsc-carat-thumb aria-hidden="true" style="left:' +
       sliderPct.toFixed(2) +
-      '%;" aria-label="Preview carat size" />' +
+      '%;"></span>' +
       "</div>" +
-      "</div>" +
-      '<button type="button" class="wsc-hand-pill-edge" data-wsc-carat-tick="6">6</button>' +
-      "</div>" +
+      '<span class="wsc-hand-carat-bound">6.0</span>' +
       "</div>" +
       "</div>" +
       "</div>"
@@ -1707,47 +1434,61 @@
       }
     }
 
-    var caratSlider = rootEl.querySelector("[data-wsc-carat-slider]");
-    var tooltip = rootEl.querySelector("[data-wsc-carat-tooltip]");
+    var caratRuler = rootEl.querySelector("[data-wsc-carat-ruler]");
+    var caratThumb = rootEl.querySelector("[data-wsc-carat-thumb]");
     var caratLbl = rootEl.querySelector("[data-wsc-carat-label]");
-    var caratMm = rootEl.querySelector("[data-wsc-carat-mm]");
-    var resetBtn = rootEl.querySelector("[data-wsc-carat-reset]");
+    var STEP_CT = 0.05;
 
     function updateCaratUi(val) {
-      var c = Math.max(minC, Math.min(maxC, Number(val) || actualCarat));
+      var raw = Math.max(minC, Math.min(maxC, Number(val) || actualCarat));
+      var snapped = Math.round(raw / STEP_CT) * STEP_CT;
+      var c = Math.max(minC, Math.min(maxC, Number(snapped.toFixed(2))));
       hs.carat = c;
       var pct = ((c - minC) / (maxC - minC)) * 100;
-      var mm = getHandDiamondMm(diamond.shape, c);
-      if (caratSlider) {
-        caratSlider.value = c.toFixed(2);
-        caratSlider.style.setProperty("--wsc-carat-pct", pct.toFixed(2) + "%");
-      }
-      if (tooltip) tooltip.style.left = Math.max(12, Math.min(88, pct)).toFixed(2) + "%";
+      if (caratThumb) caratThumb.style.left = pct.toFixed(2) + "%";
+      if (caratRuler) caratRuler.setAttribute("aria-valuenow", c.toFixed(2));
       if (caratLbl) caratLbl.textContent = c.toFixed(2) + " ct";
-      if (caratMm) caratMm.textContent = mm.label;
-      if (resetBtn) {
-        resetBtn.classList.toggle("is-hidden", Math.abs(c - actualCarat) < 0.015);
-      }
-      rootEl.querySelectorAll("[data-wsc-carat-tick]").forEach(function (tkBtn) {
-        var tv = Number(tkBtn.getAttribute("data-wsc-carat-tick"));
-        tkBtn.classList.toggle("is-active", Math.abs(c - tv) < 0.08);
-      });
       syncVisualSizes();
     }
 
-    if (caratSlider) {
-      caratSlider.addEventListener("input", function () {
-        updateCaratUi(caratSlider.value);
+    if (caratRuler) {
+      var isRulerDragging = false;
+      var updateRulerFromClientX = function (clientX) {
+        var rect = caratRuler.getBoundingClientRect();
+        if (!rect.width) return;
+        var ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        updateCaratUi(minC + ratio * (maxC - minC));
+      };
+      caratRuler.addEventListener("pointerdown", function (e) {
+        isRulerDragging = true;
+        if (caratRuler.setPointerCapture) caratRuler.setPointerCapture(e.pointerId);
+        updateRulerFromClientX(e.clientX);
       });
-    }
-    rootEl.querySelectorAll("[data-wsc-carat-tick]").forEach(function (tkBtn) {
-      tkBtn.addEventListener("click", function () {
-        updateCaratUi(tkBtn.getAttribute("data-wsc-carat-tick"));
+      caratRuler.addEventListener("pointermove", function (e) {
+        if (!isRulerDragging) return;
+        updateRulerFromClientX(e.clientX);
       });
-    });
-    if (resetBtn) {
-      resetBtn.addEventListener("click", function () {
-        updateCaratUi(actualCarat);
+      caratRuler.addEventListener("pointerup", function () {
+        isRulerDragging = false;
+      });
+      caratRuler.addEventListener("pointercancel", function () {
+        isRulerDragging = false;
+      });
+      caratRuler.addEventListener("keydown", function (e) {
+        var cur = hs.carat != null ? hs.carat : actualCarat;
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          updateCaratUi(cur + STEP_CT);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          updateCaratUi(cur - STEP_CT);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          updateCaratUi(minC);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          updateCaratUi(maxC);
+        }
       });
     }
 
@@ -1767,20 +1508,6 @@
       });
     }
 
-    var skinToggle = rootEl.querySelector("[data-wsc-skin-toggle]");
-    var skinDrawer = rootEl.querySelector("[data-wsc-skin-drawer]");
-    if (skinToggle) {
-      skinToggle.addEventListener("click", function () {
-        hs.skinDrawerOpen = !hs.skinDrawerOpen;
-        skinToggle.classList.toggle("is-open", hs.skinDrawerOpen);
-        skinToggle.setAttribute("aria-expanded", hs.skinDrawerOpen ? "true" : "false");
-        if (skinDrawer) {
-          skinDrawer.classList.toggle("is-open", hs.skinDrawerOpen);
-          skinDrawer.setAttribute("aria-hidden", hs.skinDrawerOpen ? "false" : "true");
-        }
-      });
-    }
-
     var expandBtn = rootEl.querySelector("[data-wsc-hand-expand]");
     var canvasTarget = rootEl.querySelector("[data-wsc-hand-canvas]");
     if (expandBtn) {
@@ -1790,6 +1517,7 @@
           canvasTarget.classList.toggle("is-ring-focus", hs.ringFocus);
         }
         expandBtn.classList.toggle("is-active", hs.ringFocus);
+        expandBtn.setAttribute("aria-pressed", hs.ringFocus ? "true" : "false");
         var label = hs.ringFocus ? "Zoom out to full hand" : "Zoom in on ring";
         expandBtn.setAttribute("title", label);
         expandBtn.setAttribute("aria-label", label);
@@ -1800,64 +1528,43 @@
     }
   }
 
-  function renderDetailStageHtml(diamond) {
-    var allow3D = cu.enable3DViewer !== false;
-    var activeTab = !allow3D && uiState.pdpTab === "360" ? "hd" : uiState.pdpTab;
-
-    if (activeTab === "360") {
-      if (diamond.video && !uiState.useInteractive360Fallback) {
-        var isMp4 = /\.(mp4|webm|mov)(\?|$)/i.test(String(diamond.video));
-        var playerHtml = isMp4
-          ? '<video class="wsc-pdp-video" src="' + esc(diamond.video) + '" controls autoplay muted loop playsinline></video>'
-          : '<iframe class="wsc-pdp-iframe" src="' + esc(diamond.video) + '" title="' + esc(diamond.title || "360° Diamond Video") + '" scrolling="no" allow="autoplay; fullscreen" loading="lazy"></iframe>';
-
-        return (
-          '<div class="wsc-pdp-stage wsc-pdp-stage--video">' +
-          '<div class="wsc-pdp-stage-top">' +
-          '<span class="wsc-pdp-badge">360° Video</span>' +
-          '<button type="button" class="wsc-stage-pill-btn" data-wsc-360-mode="interactive">Interactive Facet View</button>' +
-          "</div>" +
-          playerHtml +
-          "</div>"
-        );
+  function buildAutoRotateVideoUrl(rawUrl) {
+    var str = String(rawUrl || "").trim();
+    if (!str) return "";
+    try {
+      var u = new URL(str, window.location.origin);
+      if (
+        /loupe360\.com$/i.test(u.hostname) &&
+        /\/video\//i.test(u.pathname) &&
+        !/\/(true|false)\/?$/i.test(u.pathname)
+      ) {
+        u.pathname = u.pathname.replace(/\/+$/, "") + "/true";
       }
+      return u.toString();
+    } catch (_e) {
+      if (/loupe360\.com\/.*\/video\//i.test(str) && !/\/(true|false)(\?|#|$)/i.test(str)) {
+        return str.replace(/(\?|#|$)/, "/true$1");
+      }
+      return str;
+    }
+  }
 
-      var deg = Math.round(((uiState.rotationAngle % 360) + 360) % 360);
-      var pDeg = Math.round(uiState.pitchAngle);
+  function renderDetailStageHtml(diamond) {
+    var activeTab = uiState.pdpTab || "hd";
+
+    if (activeTab === "video360" && diamond.video) {
+      var videoSrc = buildAutoRotateVideoUrl(diamond.video);
+      var isMp4 = /\.(mp4|webm|mov)(\?|$)/i.test(String(videoSrc));
+      var playerHtml = isMp4
+        ? '<video class="wsc-pdp-video" src="' + esc(videoSrc) + '" controls autoplay muted loop playsinline></video>'
+        : '<iframe class="wsc-pdp-iframe" src="' + esc(videoSrc) + '" title="' + esc(diamond.title || "360° Diamond Video") + '" scrolling="no" allow="autoplay; fullscreen" loading="lazy"></iframe>';
 
       return (
-        '<div id="wsc-pdp-360-stage" class="wsc-pdp-stage wsc-stage-360' +
-        (uiState.light3d === "loupe" ? " is-loupe" : "") +
-        '">' +
-        '<canvas id="wsc-pdp-3d-canvas" class="wsc-3d-canvas"></canvas>' +
-        '<div class="wsc-pdp-stage-top">' +
-        '<div class="wsc-pdp-badge-pair">' +
-        '<span class="wsc-pdp-badge">3D 360°</span>' +
-        '<span id="wsc-pdp-angle" class="wsc-pdp-angle">' + deg + "° · " + pDeg + "°</span>" +
-        "</div>" +
-        '<div class="wsc-pdp-stage-btns">' +
-        (diamond.video
-          ? '<button type="button" class="wsc-stage-pill-btn" data-wsc-360-mode="video">360° Video</button>'
-          : "") +
-        '<button type="button" id="wsc-spin-toggle" class="wsc-stage-pill-btn">' +
-        (uiState.autoSpin ? "Pause Spin" : "Auto Spin") +
-        "</button>" +
-        '<button type="button" id="wsc-3d-reset" class="wsc-stage-pill-btn" title="Reset 3D angle">&#8634;</button>' +
-        "</div></div>" +
-        '<div class="wsc-3d-bottom-bar">' +
-        '<div class="wsc-3d-light-pills">' +
-        '<button type="button" class="wsc-3d-light-btn' + (uiState.light3d === "studio" ? " is-active" : "") + '" data-wsc-3d-light="studio">Studio</button>' +
-        '<button type="button" class="wsc-3d-light-btn' + (uiState.light3d === "fire" ? " is-active" : "") + '" data-wsc-3d-light="fire">Fire</button>' +
-        '<button type="button" class="wsc-3d-light-btn' + (uiState.light3d === "loupe" ? " is-active" : "") + '" data-wsc-3d-light="loupe">Loupe</button>' +
-        "</div>" +
-        '<div class="wsc-3d-zoom-pills">' +
-        '<button type="button" id="wsc-3d-zoom-out" class="wsc-3d-zoom-btn" aria-label="Zoom out">&#8722;</button>' +
-        '<span id="wsc-3d-zoom-val" class="wsc-3d-zoom-val">' + uiState.zoom3d.toFixed(1) + "&times;</span>" +
-        '<button type="button" id="wsc-3d-zoom-in" class="wsc-3d-zoom-btn" aria-label="Zoom in">&#43;</button>' +
-        "</div></div>" +
-        '<div class="wsc-pdp-drag-hint">' +
-        '<span>Drag to orbit 360° &amp; tilt</span>' +
-        "</div></div>"
+        '<div class="wsc-pdp-stage wsc-pdp-stage--video">' +
+        '<span class="wsc-pdp-badge wsc-pdp-badge--float">360°</span>' +
+        '<button type="button" class="wsc-pdp-stage-switch" data-wsc-stage-switch="hd">Photo</button>' +
+        playerHtml +
+        "</div>"
       );
     }
 
@@ -1869,20 +1576,25 @@
       return '<div id="wsc-pdp-2d-host" class="wsc-pdp-stage wsc-pdp-stage--diagram"></div>';
     }
 
-    if (activeTab === "hd") {
-      return (
-        '<div class="wsc-pdp-stage wsc-pdp-stage--hd">' +
-        '<span class="wsc-pdp-badge wsc-pdp-badge--float">10× Loupe HD View</span>' +
-        '<div class="wsc-pdp-hd-frame">' +
-        renderStoneVisual(diamond, "wsc-pdp-img", "wsc-diamond-svg--pdp") +
-        "</div>" +
-        '<p class="wsc-pdp-caption">Measurements: <strong>' +
-        esc(diamond.measurement || "Standard Calibrated") +
-        "</strong></p></div>"
-      );
+    if (activeTab === "hand") {
+      return renderOnHandStageHtml(diamond, false);
     }
 
-    return renderOnHandStageHtml(diamond, false);
+    var icon360 =
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9m-9 9a9 9 0 0 1 9-9"/>' +
+      "</svg>";
+
+    return (
+      '<div class="wsc-pdp-stage wsc-pdp-stage--hd' + (diamond.video ? " has-video" : "") + '"' +
+      (diamond.video ? ' data-wsc-stage-switch="video360" title="Click to open 360° View"' : "") +
+      ">" +
+      (diamond.video
+        ? '<button type="button" class="wsc-pdp-stage-switch" data-wsc-stage-switch="video360">' + icon360 + " 360°</button>"
+        : "") +
+      renderStoneVisual(diamond, "wsc-pdp-img", "wsc-diamond-svg--pdp") +
+      "</div>"
+    );
   }
 
   function build4CsScaleHtml(diamond) {
@@ -1960,7 +1672,6 @@
   }
 
   function activateDetailMediaStage(host, diamond) {
-    stop360Loop();
     if (typeof active3DCleanup === "function") {
       active3DCleanup();
       active3DCleanup = null;
@@ -1969,11 +1680,8 @@
     if (mediaCol) wireImageFallbacks(mediaCol);
     else wireImageFallbacks(host);
 
-    var allow3D = cu.enable3DViewer !== false;
-    var activeTab = !allow3D && uiState.pdpTab === "360" ? "hd" : uiState.pdpTab;
-    if (activeTab === "360" && (!diamond.video || uiState.useInteractive360Fallback)) {
-      wire360Stage(diamond);
-    } else if (activeTab === "hand") {
+    var activeTab = uiState.pdpTab || "hd";
+    if (activeTab === "hand") {
       wireOnHandStage(diamond, host);
     } else if (activeTab === "structure3d" && window.WscDiamondStructure) {
       var host3d = host.querySelector("#wsc-pdp-3d-host");
@@ -1992,10 +1700,12 @@
       }
     }
 
-    host.querySelectorAll("[data-wsc-360-mode]").forEach(function (modeBtn) {
-      modeBtn.addEventListener("click", function () {
-        uiState.useInteractive360Fallback =
-          modeBtn.getAttribute("data-wsc-360-mode") === "interactive";
+    host.querySelectorAll("[data-wsc-stage-switch]").forEach(function (swBtn) {
+      swBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var nextTab = swBtn.getAttribute("data-wsc-stage-switch");
+        if (!nextTab) return;
+        uiState.pdpTab = nextTab;
         swapDetailMediaStage(host, diamond);
       });
     });
@@ -2020,16 +1730,15 @@
       return;
     }
     currentStage.replaceWith(nextStage);
-    var allow3D = cu.enable3DViewer !== false;
-    var activeTab = !allow3D && uiState.pdpTab === "360" ? "hd" : uiState.pdpTab;
+    var activeTab = uiState.pdpTab || "hd";
+    var railTab = activeTab === "video360" ? "hd" : activeTab;
     mediaCol.querySelectorAll("[data-wsc-pdp-tab]").forEach(function (btn) {
-      btn.classList.toggle("is-active", btn.getAttribute("data-wsc-pdp-tab") === activeTab);
+      btn.classList.toggle("is-active", btn.getAttribute("data-wsc-pdp-tab") === railTab);
     });
     activateDetailMediaStage(host, diamond);
   }
 
   function renderDetailView(diamond, isHydrating, targetEl) {
-    stop360Loop();
     if (typeof active3DCleanup === "function") {
       active3DCleanup();
       active3DCleanup = null;
@@ -2043,7 +1752,7 @@
     var backMeta = Filters.CATEGORY_CONFIGS[backInfo.key] || Filters.CATEGORY_CONFIGS.natural;
     var allow3D = cu.enable3DViewer !== false;
     var showCompare = cu.showCompareOnCards === true;
-    var activeTab = !allow3D && uiState.pdpTab === "360" ? "hd" : uiState.pdpTab;
+    var activeTab = uiState.pdpTab || "hd";
     var isWish = getWishlistSet().has(String(diamond.id));
     var isComp = showCompare && isInCompare(diamond.id);
     var monthly = Math.max(1, Math.round(Number(diamond.price || 0) / 12));
@@ -2073,16 +1782,6 @@
     ];
 
     var railItems = [];
-    if (allow3D) {
-      railItems.push(
-        '<button type="button" class="wsc-rail-item' + (activeTab === "360" ? " is-active" : "") + '" data-wsc-pdp-tab="360" title="360° Photo">' +
-          '<div class="wsc-rail-thumb">' +
-            renderStoneVisual(diamond, "wsc-rail-img", "wsc-rail-svg") +
-            '<span class="wsc-rail-360-tag">360°</span>' +
-          "</div>" +
-        "</button>"
-      );
-    }
     var certUpper = String(certLabel || "").trim().toUpperCase();
     var certFileMap = {
       GIA: "detail-cert-gia.svg",
@@ -2095,22 +1794,16 @@
       : '<span class="wsc-rail-cert-badge">' + esc(certLabel) + "</span>";
 
     railItems.push(
-      '<button type="button" class="wsc-rail-item' + (activeTab === "hd" ? " is-active" : "") + '" data-wsc-pdp-tab="hd" title="HD Photo">' +
+      '<button type="button" class="wsc-rail-item wsc-rail-item--photo' + (activeTab === "hd" || activeTab === "video360" ? " is-active" : "") + '" data-wsc-pdp-tab="hd" title="Photo" aria-label="Photo">' +
         '<div class="wsc-rail-thumb">' +
           renderStoneVisual(diamond, "wsc-rail-img", "wsc-rail-svg") +
         "</div>" +
-        '<span class="wsc-rail-lbl">HD Photo</span>' +
       "</button>",
-      '<button type="button" class="wsc-rail-item' + (activeTab === "hand" ? " is-active" : "") + '" data-wsc-pdp-tab="hand" title="View Size (On-Hand)">' +
+      '<button type="button" class="wsc-rail-item wsc-rail-item--photo' + (activeTab === "hand" ? " is-active" : "") + '" data-wsc-pdp-tab="hand" title="View Size (On-Hand)" aria-label="View Size (On-Hand)">' +
         '<div class="wsc-rail-thumb wsc-rail-thumb--hand">' +
           '<img class="wsc-rail-hand-img" src="' + esc(resolveHandSkinUrl("detail-onhand-model.png", "")) + '" alt="" loading="lazy" />' +
           '<span class="wsc-rail-hand-ring" aria-hidden="true"></span>' +
         "</div>" +
-        '<span class="wsc-rail-lbl">View Size</span>' +
-      "</button>",
-      '<button type="button" class="wsc-rail-item wsc-rail-item--cert" id="wsc-open-cert-btn" title="' + esc(certLabel) + ' Report">' +
-        '<span class="wsc-rail-lbl">Certificate</span>' +
-        '<div class="wsc-rail-cert-wrap">' + certInnerHtml + "</div>" +
       "</button>"
     );
     var structSupported = Boolean(
@@ -2121,8 +1814,7 @@
     if (structSupported) {
       if ((cu.diamondStructureView || "3d") === "2d") {
         railItems.push(
-          '<button type="button" class="wsc-rail-item' + (activeTab === "top2d" ? " is-active" : "") + '" data-wsc-pdp-tab="top2d" title="Top View">' +
-            '<span class="wsc-rail-lbl">Top View</span>' +
+          '<button type="button" class="wsc-rail-item' + (activeTab === "top2d" ? " is-active" : "") + '" data-wsc-pdp-tab="top2d" title="Top View" aria-label="Top View">' +
             '<svg class="wsc-rail-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
               '<circle cx="16" cy="16" r="11" fill="#f8fafc"/>' +
               '<polygon points="16,9.5 20.6,11.4 22.5,16 20.6,20.6 16,22.5 11.4,20.6 9.5,16 11.4,11.4" fill="#eef2ff" stroke="#334155"/>' +
@@ -2136,8 +1828,7 @@
               '<line x1="8.2" y1="8.2" x2="11.4" y2="11.4"/>' +
             "</svg>" +
           "</button>",
-          '<button type="button" class="wsc-rail-item' + (activeTab === "side2d" ? " is-active" : "") + '" data-wsc-pdp-tab="side2d" title="Side View">' +
-            '<span class="wsc-rail-lbl">Side View</span>' +
+          '<button type="button" class="wsc-rail-item' + (activeTab === "side2d" ? " is-active" : "") + '" data-wsc-pdp-tab="side2d" title="Side View" aria-label="Side View">' +
             '<svg class="wsc-rail-icon" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
               '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5" fill="#f8fafc"/>' +
               '<polygon points="4,11.5 32,11.5 31.2,13 4.8,13" fill="#6f8df7" stroke="none"/>' +
@@ -2152,8 +1843,7 @@
         );
       } else {
         railItems.push(
-          '<button type="button" class="wsc-rail-item' + (activeTab === "structure3d" ? " is-active" : "") + '" data-wsc-pdp-tab="structure3d" title="3D Structure">' +
-            '<span class="wsc-rail-lbl">3D Structure</span>' +
+          '<button type="button" class="wsc-rail-item' + (activeTab === "structure3d" ? " is-active" : "") + '" data-wsc-pdp-tab="structure3d" title="3D Structure" aria-label="3D Structure">' +
             '<svg class="wsc-rail-icon" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
               '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5" fill="#f8fafc"/>' +
               '<polygon points="9,6 27,6 24,11.5 12,11.5" fill="#e0e7ff" stroke="none"/>' +
@@ -2169,6 +1859,12 @@
         );
       }
     }
+
+    railItems.push(
+      '<button type="button" class="wsc-rail-item wsc-rail-item--cert" id="wsc-open-cert-btn" title="' + esc(certLabel) + ' Report" aria-label="' + esc(certLabel) + ' Report">' +
+        '<div class="wsc-rail-cert-wrap">' + certInnerHtml + "</div>" +
+      "</button>"
+    );
 
     var fullPageUrl = inPopup ? detailUrlFor(diamond.id, cfg.pageType) : "";
     var topbarHtml = inPopup
@@ -2193,46 +1889,6 @@
         "</div></div>";
 
     var useSideRail = (cu.detailGalleryLayout || "side") !== "bottom";
-    var bottomTabs = [];
-    if (allow3D) {
-      bottomTabs.push(
-        '<button type="button" class="wsc-pdp-tab' +
-          (activeTab === "360" ? " is-active" : "") +
-          '" data-wsc-pdp-tab="360">360° View</button>'
-      );
-    }
-    bottomTabs.push(
-      '<button type="button" class="wsc-pdp-tab' +
-        (activeTab === "hd" ? " is-active" : "") +
-        '" data-wsc-pdp-tab="hd">HD Photo</button>'
-    );
-    if (structSupported) {
-      if ((cu.diamondStructureView || "3d") === "2d") {
-        bottomTabs.push(
-          '<button type="button" class="wsc-pdp-tab' +
-            (activeTab === "top2d" ? " is-active" : "") +
-            '" data-wsc-pdp-tab="top2d">Top View</button>',
-          '<button type="button" class="wsc-pdp-tab' +
-            (activeTab === "side2d" ? " is-active" : "") +
-            '" data-wsc-pdp-tab="side2d">Side View</button>'
-        );
-      } else {
-        bottomTabs.push(
-          '<button type="button" class="wsc-pdp-tab' +
-            (activeTab === "structure3d" ? " is-active" : "") +
-            '" data-wsc-pdp-tab="structure3d">3D Structure</button>'
-        );
-      }
-    }
-    bottomTabs.push(
-      '<button type="button" class="wsc-pdp-tab' +
-        (activeTab === "hand" ? " is-active" : "") +
-        '" data-wsc-pdp-tab="hand">On-Hand</button>',
-      '<button type="button" class="wsc-pdp-tab wsc-pdp-tab--report" id="wsc-open-cert-btn">' +
-        esc(certLabel) +
-        " Report</button>"
-    );
-
     var mediaColumnHtml = useSideRail
       ? '<div class="wsc-pdp-gallery">' +
         '<div class="wsc-pdp-rail" role="tablist" aria-label="Diamond inspection views">' +
@@ -2241,12 +1897,13 @@
         '<div class="wsc-pdp-stage-col">' +
         renderDetailStageHtml(diamond) +
         "</div></div>"
-      : renderDetailStageHtml(diamond) +
-        '<div class="wsc-pdp-tabs' +
-        (bottomTabs.length === 3 ? " wsc-pdp-tabs--cols-3" : "") +
-        '">' +
-        bottomTabs.join("") +
-        "</div>";
+      : '<div class="wsc-pdp-gallery wsc-pdp-gallery--bottom">' +
+        '<div class="wsc-pdp-stage-col">' +
+        renderDetailStageHtml(diamond) +
+        "</div>" +
+        '<div class="wsc-pdp-rail wsc-pdp-rail--bottom" role="tablist" aria-label="Diamond inspection views">' +
+        railItems.join("") +
+        "</div></div>";
 
     host.innerHTML =
       '<div class="wsc-pdp-wrap">' +
@@ -2420,7 +2077,6 @@
   function closeDiamondQuickView() {
     var el = document.getElementById("wsc-quickview");
     if (!el) return;
-    stop360Loop();
     detailHost = null;
     el.remove();
     document.documentElement.classList.remove("wsc-quickview-open");
@@ -2459,7 +2115,7 @@
     document.documentElement.classList.add("wsc-quickview-open");
     document.body.appendChild(backdrop);
 
-    uiState.rotationAngle = 0;
+    uiState.pdpTab = "hd";
     renderDetailView(diamond, true, body);
 
     var apiBase = (cfg.appUrl || "").replace(/\/+$/, "");
