@@ -73,8 +73,11 @@
       stickyBar: src.stickyBar === true,
       showLiveTotal: src.showLiveTotal !== false,
       filterLayout: src.filterLayout === "side" ? "side" : "upper",
+      pageWidth: String(src.pageWidth || "1280"),
       showCompareOnCards: src.showCompareOnCards === true,
       enable3DViewer: src.enable3DViewer !== false,
+      detailGalleryLayout:
+        src.detailGalleryLayout === "bottom" ? "bottom" : "side",
       diamondStructureView: src.diamondStructureView === "2d" ? "2d" : "3d",
       diamond3dStyle:
         src.diamond3dStyle === "dark_polish" ||

@@ -1739,6 +1739,7 @@
   }
 
   function renderDetailView(diamond, isHydrating, targetEl) {
+    cu = getCustomization();
     if (typeof active3DCleanup === "function") {
       active3DCleanup();
       active3DCleanup = null;
@@ -2006,23 +2007,30 @@
 
     activateDetailMediaStage(host, diamond);
 
-    host.querySelectorAll("[data-wsc-pdp-tab]").forEach(function (tabBtn) {
-      tabBtn.addEventListener("click", function () {
-        var nextTab = tabBtn.getAttribute("data-wsc-pdp-tab");
-        if (!nextTab || nextTab === uiState.pdpTab) return;
-        uiState.pdpTab = nextTab;
-        swapDetailMediaStage(host, diamond);
-      });
-    });
-
-    ["wsc-open-cert-btn", "wsc-open-cert-link"].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) {
-        el.addEventListener("click", function () {
+    var galleryEl = host.querySelector(".wsc-pdp-gallery");
+    if (galleryEl) {
+      galleryEl.addEventListener("click", function (e) {
+        var tabBtn = e.target && e.target.closest ? e.target.closest("[data-wsc-pdp-tab]") : null;
+        if (tabBtn) {
+          var nextTab = tabBtn.getAttribute("data-wsc-pdp-tab");
+          if (!nextTab || nextTab === uiState.pdpTab) return;
+          uiState.pdpTab = nextTab;
+          swapDetailMediaStage(host, diamond);
+          return;
+        }
+        var certBtn = e.target && e.target.closest ? e.target.closest("#wsc-open-cert-btn") : null;
+        if (certBtn) {
           openCertModal(diamond);
-        });
-      }
-    });
+        }
+      });
+    }
+
+    var certLink = host.querySelector("#wsc-open-cert-link");
+    if (certLink) {
+      certLink.addEventListener("click", function () {
+        openCertModal(diamond);
+      });
+    }
 
     var wishBtn = document.getElementById("wsc-pdp-wish");
     if (wishBtn) {

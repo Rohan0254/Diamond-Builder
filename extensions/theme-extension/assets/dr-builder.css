@@ -95,6 +95,7 @@ main:has(> .wsc-strip--sticky) {
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -2492,6 +2493,8 @@ html.wsc-quickview-open body { overflow: hidden; }
 }
 
 .wsc-pdp-rail {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 8px;
