@@ -1158,29 +1158,45 @@
       '<svg class="wsc-hand-band-svg" viewBox="0 0 100 24" fill="none" aria-hidden="true">' +
       "<defs>" +
       '<linearGradient id="wscBandWrap" x1="0%" y1="0%" x2="100%" y2="0%">' +
-      '<stop offset="0%" stop-color="#64748b"/>' +
-      '<stop offset="6%" stop-color="#94a3b8"/>' +
-      '<stop offset="18%" stop-color="#e2e8f0"/>' +
-      '<stop offset="38%" stop-color="#f8fafc"/>' +
+      '<stop offset="0%" stop-color="#334155"/>' +
+      '<stop offset="5%" stop-color="#64748b"/>' +
+      '<stop offset="12%" stop-color="#cbd5e1"/>' +
+      '<stop offset="21%" stop-color="#f8fafc"/>' +
+      '<stop offset="28%" stop-color="#94a3b8"/>' +
+      '<stop offset="38%" stop-color="#e2e8f0"/>' +
       '<stop offset="50%" stop-color="#ffffff"/>' +
-      '<stop offset="62%" stop-color="#f8fafc"/>' +
-      '<stop offset="82%" stop-color="#e2e8f0"/>' +
-      '<stop offset="94%" stop-color="#94a3b8"/>' +
-      '<stop offset="100%" stop-color="#64748b"/>' +
+      '<stop offset="62%" stop-color="#e2e8f0"/>' +
+      '<stop offset="72%" stop-color="#94a3b8"/>' +
+      '<stop offset="79%" stop-color="#f8fafc"/>' +
+      '<stop offset="88%" stop-color="#cbd5e1"/>' +
+      '<stop offset="95%" stop-color="#64748b"/>' +
+      '<stop offset="100%" stop-color="#334155"/>' +
       "</linearGradient>" +
       '<linearGradient id="wscBandBevel" x1="0%" y1="0%" x2="0%" y2="100%">' +
-      '<stop offset="0%" stop-color="#64748b" stop-opacity="0.45"/>' +
-      '<stop offset="16%" stop-color="#e2e8f0" stop-opacity="0.2"/>' +
-      '<stop offset="36%" stop-color="#ffffff" stop-opacity="0.92"/>' +
-      '<stop offset="58%" stop-color="#cbd5e1" stop-opacity="0.35"/>' +
-      '<stop offset="84%" stop-color="#475569" stop-opacity="0.55"/>' +
-      '<stop offset="100%" stop-color="#1e293b" stop-opacity="0.72"/>' +
+      '<stop offset="0%" stop-color="#475569" stop-opacity="0.58"/>' +
+      '<stop offset="14%" stop-color="#cbd5e1" stop-opacity="0.28"/>' +
+      '<stop offset="32%" stop-color="#ffffff" stop-opacity="0.96"/>' +
+      '<stop offset="48%" stop-color="#f1f5f9" stop-opacity="0.72"/>' +
+      '<stop offset="64%" stop-color="#64748b" stop-opacity="0.52"/>' +
+      '<stop offset="80%" stop-color="#e2e8f0" stop-opacity="0.45"/>' +
+      '<stop offset="94%" stop-color="#1e293b" stop-opacity="0.82"/>' +
+      '<stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/>' +
+      "</linearGradient>" +
+      '<linearGradient id="wscBandShine" x1="0%" y1="0%" x2="100%" y2="0%">' +
+      '<stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>' +
+      '<stop offset="18%" stop-color="#ffffff" stop-opacity="0.85"/>' +
+      '<stop offset="32%" stop-color="#ffffff" stop-opacity="0.35"/>' +
+      '<stop offset="50%" stop-color="#ffffff" stop-opacity="0.98"/>' +
+      '<stop offset="68%" stop-color="#ffffff" stop-opacity="0.35"/>' +
+      '<stop offset="82%" stop-color="#ffffff" stop-opacity="0.85"/>' +
+      '<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>' +
       "</linearGradient>" +
       "</defs>" +
       '<path d="M 1.5 13.5 C 2.2 8.8, 16 6.8, 50 6.8 C 84 6.8, 97.8 8.8, 98.5 13.5 C 99 16.4, 97.2 19.4, 94.5 20.2 C 92.4 17.5, 80 15.6, 50 15.6 C 20 15.6, 7.6 17.5, 5.5 20.2 C 2.8 19.4, 1 16.4, 1.5 13.5 Z" fill="url(#wscBandWrap)"/>' +
       '<path d="M 1.5 13.5 C 2.2 8.8, 16 6.8, 50 6.8 C 84 6.8, 97.8 8.8, 98.5 13.5 C 99 16.4, 97.2 19.4, 94.5 20.2 C 92.4 17.5, 80 15.6, 50 15.6 C 20 15.6, 7.6 17.5, 5.5 20.2 C 2.8 19.4, 1 16.4, 1.5 13.5 Z" fill="url(#wscBandBevel)"/>' +
-      '<path d="M 4.5 12.6 C 14 9.1, 86 9.1, 95.5 12.6" stroke="#ffffff" stroke-opacity="0.88" stroke-width="1.3" stroke-linecap="round"/>' +
-      '<path d="M 5.5 17.4 C 18 14.8, 82 14.8, 94.5 17.4" stroke="#334155" stroke-opacity="0.35" stroke-width="0.7" stroke-linecap="round"/>' +
+      '<path d="M 6 11.4 C 18 8.5, 82 8.5, 94 11.4" stroke="url(#wscBandShine)" stroke-width="1.4" stroke-linecap="round"/>' +
+      '<path d="M 12 13.7 C 24 11.6, 76 11.6, 88 13.7" stroke="#ffffff" stroke-opacity="0.5" stroke-width="0.6" stroke-linecap="round"/>' +
+      '<path d="M 5.5 17.6 C 18 14.9, 82 14.9, 94.5 17.6" stroke="#0f172a" stroke-opacity="0.48" stroke-width="0.75" stroke-linecap="round"/>' +
       "</svg>"
     );
   }
@@ -1220,29 +1236,29 @@
               [18, 36],
             ]
           : [
-              [21, 21],
-              [79, 21],
-              [79, 79],
-              [21, 79],
+              [20, 20],
+              [80, 20],
+              [80, 80],
+              [20, 80],
             ];
     var claws = pts
       .map(function (pt) {
+        var ang = (Math.atan2(50 - pt[1], 50 - pt[0]) * 180) / Math.PI;
         return (
-          '<circle cx="' +
-          pt[0] +
-          '" cy="' +
-          pt[1] +
-          '" r="3.0" fill="url(#wscProngGrad)" stroke="rgba(30,41,59,0.45)" stroke-width="0.65"/>'
+          '<g transform="translate(' + pt[0] + "," + pt[1] + ") rotate(" + ang.toFixed(1) + ')">' +
+          '<ellipse cx="0.6" cy="0" rx="3.9" ry="2.6" fill="url(#wscProngGrad)" stroke="rgba(15,23,42,0.55)" stroke-width="0.6"/>' +
+          '<circle cx="-0.4" cy="-0.5" r="0.95" fill="#ffffff" fill-opacity="0.92"/>' +
+          "</g>"
         );
       })
       .join("");
     return (
       '<svg class="wsc-hand-prongs-svg" viewBox="0 0 100 100" fill="none" aria-hidden="true">' +
       "<defs>" +
-      '<radialGradient id="wscProngGrad" cx="35%" cy="30%" r="70%">' +
+      '<radialGradient id="wscProngGrad" cx="35%" cy="28%" r="72%">' +
       '<stop offset="0%" stop-color="#ffffff"/>' +
-      '<stop offset="55%" stop-color="#e2e8f0"/>' +
-      '<stop offset="100%" stop-color="#475569"/>' +
+      '<stop offset="48%" stop-color="#e2e8f0"/>' +
+      '<stop offset="100%" stop-color="#334155"/>' +
       "</radialGradient>" +
       "</defs>" +
       claws +

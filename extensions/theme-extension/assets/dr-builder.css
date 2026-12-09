@@ -3151,7 +3151,7 @@ button.wsc-dims-nav-btn:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 2.5px 2.5px rgba(35, 18, 8, 0.45));
+  filter: drop-shadow(0 3px 3px rgba(35, 18, 8, 0.52)) contrast(1.08);
 }
 
 .wsc-hand-band-svg,
@@ -3168,7 +3168,7 @@ button.wsc-dims-nav-btn:hover {
   left: 50%;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.12) 70%, transparent 100%);
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.56) 0%, rgba(15, 23, 42, 0.2) 64%, transparent 100%);
   pointer-events: none;
 }
 
@@ -3194,7 +3194,7 @@ button.wsc-dims-nav-btn:hover {
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  filter: drop-shadow(0 3px 3.5px rgba(35, 18, 8, 0.48));
+  filter: drop-shadow(0 3.5px 4px rgba(35, 18, 8, 0.55)) contrast(1.08) brightness(1.03);
   transition: width 0.06s ease-out, height 0.06s ease-out;
 }
 
