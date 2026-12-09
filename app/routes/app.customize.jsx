@@ -415,6 +415,10 @@ export default function Customize() {
         "enable3DViewer",
         "enableEngraving",
         "showVerifiedReviews",
+        "showSimilarDiamonds",
+        "showRecentlyViewed",
+        "showRecentActivity",
+        "showDetailExtras",
       ]) {
         if (typeof input[boolKey] === "boolean") patch[boolKey] = input[boolKey];
       }

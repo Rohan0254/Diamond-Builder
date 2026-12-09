@@ -642,3 +642,81 @@ export async function getDiamondSummaryCounts() {
   }
   return totals;
 }
+
+/**
+ * Returns anonymized recently added/paired diamonds for a shop based on real
+ * `ShopifyDiamondMap` records (zero customer PII).
+ */
+export async function getRecentShopperDiamonds({ shop, excludeId, limit = 4 } = {}) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 4), 8);
+  const maps = await prisma.shopifyDiamondMap.findMany({
+    where: shop ? { shop: String(shop).trim() } : undefined,
+    orderBy: { updatedAt: "desc" },
+    take: safeLimit * 3,
+    select: {
+      diamondId: true,
+      ringMappingId: true,
+      updatedAt: true,
+    },
+  });
+
+  const ex = excludeId ? String(excludeId).trim() : "";
+  const seen = new Set();
+  const orderedMaps = [];
+  for (const m of maps) {
+    const did = m.diamondId ? String(m.diamondId) : "";
+    if (!did || did === ex || seen.has(did) || !OBJECT_ID.test(did)) continue;
+    seen.add(did);
+    orderedMaps.push(m);
+    if (orderedMaps.length >= safeLimit * 2) break;
+  }
+  if (!orderedMaps.length) return [];
+
+  const [rows, stoneTypes] = await Promise.all([
+    prisma.diamond.findMany({
+      where: {
+        id: { in: orderedMaps.map((m) => m.diamondId) },
+        status: 1,
+      },
+      select: {
+        id: true,
+        stoneKey: true,
+        shape: true,
+        carats: true,
+        color: true,
+        clarity: true,
+        cut: true,
+        price: true,
+        image: true,
+        video: true,
+        certificate: true,
+      },
+    }),
+    getStoneTypes({ includeInactive: true }),
+  ]);
+
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
+  const out = [];
+  for (const m of orderedMaps) {
+    const d = byId.get(String(m.diamondId));
+    if (!d) continue;
+    const stoneConfig = resolveStoneType(d.stoneKey || "natural", stoneTypes);
+    out.push({
+      id: d.id,
+      shape: d.shape,
+      carats: d.carats,
+      color: d.color,
+      clarity: d.clarity,
+      cut: d.cut,
+      price: d.price,
+      image: d.image,
+      video: d.video,
+      report: d.certificate,
+      title: diamondTitle(d, stoneConfig),
+      pairedWithRing: Boolean(m.ringMappingId),
+      activityAt: m.updatedAt,
+    });
+    if (out.length >= safeLimit) break;
+  }
+  return out;
+}

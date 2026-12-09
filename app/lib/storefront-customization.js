@@ -84,6 +84,26 @@ export const PAGE_FEATURE_OPTIONS = Object.freeze([
     label: "Show Verified Customer Reviews",
     description: "Displays verified custom ring reviews before checkout.",
   },
+  {
+    key: "showSimilarDiamonds",
+    label: "Show Similar Diamonds",
+    description: "Recommends up to 4 matching stones by shape and carat on diamond detail pages.",
+  },
+  {
+    key: "showRecentlyViewed",
+    label: "Show Recently Viewed Diamonds",
+    description: "Displays the shopper's recently inspected stones for quick comparison.",
+  },
+  {
+    key: "showRecentActivity",
+    label: "Show Recently Paired & Added Diamonds",
+    description: "Displays anonymized stones recently paired or added to cart in your store.",
+  },
+  {
+    key: "showDetailExtras",
+    label: "Show Delivery Packaging, Buyer FAQ & Bottom CTA",
+    description: "Displays What's Included, dynamic Buyer FAQ, and the bottom ring-pairing banner.",
+  },
 ]);
 
 export const PAGE_WIDTH_OPTIONS = Object.freeze([
@@ -135,6 +155,10 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   diamond2dStyle: "blueprint",
   enableEngraving: false,
   showVerifiedReviews: false,
+  showSimilarDiamonds: true,
+  showRecentlyViewed: true,
+  showRecentActivity: true,
+  showDetailExtras: true,
   // Lab code (upper-case) → https logo URL, shown on the storefront Certificate filter pills.
   certificateLogos: Object.freeze({}),
 });
@@ -348,6 +372,22 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
       typeof src.showVerifiedReviews === "boolean"
         ? src.showVerifiedReviews
         : DEFAULT_CUSTOMIZATION.showVerifiedReviews,
+    showSimilarDiamonds:
+      typeof src.showSimilarDiamonds === "boolean"
+        ? src.showSimilarDiamonds
+        : DEFAULT_CUSTOMIZATION.showSimilarDiamonds,
+    showRecentlyViewed:
+      typeof src.showRecentlyViewed === "boolean"
+        ? src.showRecentlyViewed
+        : DEFAULT_CUSTOMIZATION.showRecentlyViewed,
+    showRecentActivity:
+      typeof src.showRecentActivity === "boolean"
+        ? src.showRecentActivity
+        : DEFAULT_CUSTOMIZATION.showRecentActivity,
+    showDetailExtras:
+      typeof src.showDetailExtras === "boolean"
+        ? src.showDetailExtras
+        : DEFAULT_CUSTOMIZATION.showDetailExtras,
     certificateLogos: normalizeCertificateLogos(src.certificateLogos),
   };
 }

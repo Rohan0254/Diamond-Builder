@@ -1,4 +1,4 @@
-import { getDiamondById, queryDiamonds } from "../data/diamonds.js";
+import { getDiamondById, getRecentShopperDiamonds, queryDiamonds } from "../data/diamonds.js";
 import { getStoreSetting } from "../data/store-setting.js";
 import { resolveStoneType } from "../lib/stone-types.js";
 import { resolveFilterConfigForCategory } from "../lib/store-config.js";
@@ -39,8 +39,15 @@ export async function loader({ request }) {
 
   const params = new URL(request.url).searchParams;
   const id = (params.get("id") || "").trim();
+  const mode = (params.get("mode") || "").trim();
 
   try {
+    if (mode === "recentActivity") {
+      const shop = (params.get("shop") || "").trim();
+      const excludeId = (params.get("excludeId") || "").trim();
+      const diamonds = await getRecentShopperDiamonds({ shop, excludeId, limit: 4 });
+      return json({ ok: true, diamonds });
+    }
     if (id) {
       const diamond = await getDiamondById(id);
       if (!diamond) return json({ ok: false, error: "Diamond not found" }, 404);

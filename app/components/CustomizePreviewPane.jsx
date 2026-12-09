@@ -289,8 +289,14 @@ function DetailReviewPreview({ draft, theme, mobile }) {
     blueprint: { bg: "#ffffff", grid: "rgba(15,23,42,0.04)", fillA: "#ffffff", fillB: "#ffffff", stroke: "#1e293b", opacity: 1, text: "#0f172a", chipBg: "#f8fafc", chipBorder: "#e2e8f0" },
   }[style3d] || { bg: "#ffffff", grid: "rgba(15,23,42,0.04)", fillA: "#ffffff", fillB: "#e0f2fe", stroke: "#64748b", opacity: 0.55, text: "#0f172a", chipBg: "#f8fafc", chipBorder: "#e2e8f0" };
 
+  const showSimilar = draft.showSimilarDiamonds !== false;
+  const showRecent = draft.showRecentlyViewed !== false;
+  const showRecentAct = draft.showRecentActivity !== false;
+  const showExtras = draft.showDetailExtras !== false;
+
   return (
-    <div style={{ padding: mobile ? "10px" : "16px", background: "#fff", display: "grid", gridTemplateColumns: mobile ? "1fr" : "minmax(320px, 1.45fr) minmax(210px, 0.95fr)", gap: "16px", alignItems: "start" }}>
+    <div style={{ padding: mobile ? "10px" : "16px", background: "#fff", display: "flex", flexDirection: "column", gap: "14px" }}>
+    <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "minmax(320px, 1.45fr) minmax(210px, 0.95fr)", gap: "16px", alignItems: "start" }}>
       <style>{`
         @keyframes wscStructFade {
           0% { opacity: 0; transform: scale(0.96) translateY(4px); }
@@ -690,6 +696,56 @@ function DetailReviewPreview({ draft, theme, mobile }) {
           <div style={{ fontSize: "13px", fontWeight: 700, color: "#111827", marginTop: "2px" }}>$6,850</div>
         </div>
 
+        {/* Unified 4Cs Card Preview */}
+        <div style={{ border: `1px solid ${sBdr}`, borderRadius: `${Math.min(r, 10)}px`, overflow: "hidden", background: "#fff" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", borderBottom: `1px solid ${sBdr}`, background: s }}>
+            {[
+              { k: "Carat", v: "1.20 ct" },
+              { k: "Color", v: "F", active: true },
+              { k: "Clarity", v: "VS1" },
+              { k: "Cut", v: "Ideal" },
+            ].map((c, idx) => (
+              <div
+                key={c.k}
+                style={{
+                  padding: "6px 4px",
+                  textAlign: "center",
+                  borderLeft: idx > 0 ? `1px solid ${sBdr}` : "none",
+                  background: c.active ? "#fff" : "transparent",
+                  boxShadow: c.active ? `inset 0 -2px 0 ${p}` : "none",
+                }}
+              >
+                <div style={{ fontSize: "7.5px", fontWeight: 700, textTransform: "uppercase", color: c.active ? "#0f172a" : sMuted }}>{c.k}</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#0f172a", marginTop: "1px" }}>{c.v}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ padding: "8px 10px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "8.5px", color: "#475569", marginBottom: "4px" }}>
+              <span>Color Grade (J → D)</span>
+              <strong style={{ color: "#0f172a" }}>F</strong>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", border: "1px solid #e2e8f0", borderRadius: "5px", overflow: "hidden" }}>
+              {["J", "I", "H", "G", "F", "E", "D"].map((g, gi) => (
+                <div
+                  key={g}
+                  style={{
+                    padding: "3px 0",
+                    textAlign: "center",
+                    fontSize: "8px",
+                    fontWeight: 700,
+                    borderLeft: gi > 0 ? "1px solid #e2e8f0" : "none",
+                    background: g === "F" ? p : "#f8fafc",
+                    color: g === "F" ? pTxt : "#64748b",
+                  }}
+                >
+                  {g}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
         {draft.enableEngraving && (
           <div style={{ background: s, border: `1px solid ${sBdr}`, borderRadius: `${Math.min(r, 10)}px`, padding: "8px 10px", color: sTxt }}>
             <div style={{ fontSize: "10px", fontWeight: 600, marginBottom: "4px" }}>Complimentary Ring Engraving</div>
@@ -701,6 +757,14 @@ function DetailReviewPreview({ draft, theme, mobile }) {
 
         <div style={{ background: p, color: pTxt, borderRadius: `${Math.min(r, 10)}px`, padding: "8px 12px", textAlign: "center", fontSize: "11px", fontWeight: 600 }}>
           Select This Diamond
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "4px", paddingTop: "6px", borderTop: "1px solid #e5e7eb" }}>
+          {["Insured", "30-Day", "Warranty", "GIA"].map((lbl) => (
+            <div key={lbl} style={{ fontSize: "8px", color: "#4b5563", textAlign: "center", fontWeight: 600 }}>
+              {lbl}
+            </div>
+          ))}
         </div>
 
         {draft.showVerifiedReviews && (
@@ -715,6 +779,45 @@ function DetailReviewPreview({ draft, theme, mobile }) {
           </div>
         )}
       </div>
+    </div>
+
+    {/* Below-hero Detail Sections Preview (live-synced with Customize toggles) */}
+    <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: "10px", display: "flex", flexDirection: "column", gap: "8px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "9.5px", color: "#475569", background: "#f8fafc", border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "6px 10px" }}>
+        <strong style={{ color: "#111827" }}>Technical Specifications &amp; Quality Highlights</strong>
+        <span>Table 57% · Depth 61.8% · EX/EX</span>
+      </div>
+
+      {(showSimilar || showRecent || showRecentAct) && (
+        <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
+          {showSimilar && (
+            <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+              <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Curated Matches</div>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Similar Diamonds (4)</div>
+            </div>
+          )}
+          {showRecent && (
+            <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+              <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Session History</div>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Recently Viewed</div>
+            </div>
+          )}
+          {showRecentAct && (
+            <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+              <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Community Activity</div>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Recently Paired &amp; Added</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {showExtras && (
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "8px", border: "1px solid #e2e8f0", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 10px", background: "#f8fafc", fontSize: "9.5px", color: "#334155" }}>
+          <span><strong>Included:</strong> Lab Dossier · Ring Box · Insured Express · Buyer FAQ</span>
+          <span style={{ color: p, fontWeight: 700 }}>Pair With Setting &rarr;</span>
+        </div>
+      )}
+    </div>
     </div>
   );
 }
