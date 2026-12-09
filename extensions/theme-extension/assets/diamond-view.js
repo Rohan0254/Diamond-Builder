@@ -506,8 +506,6 @@
 
   var ICON_SHIELD =
     '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>';
-  var ICON_CHECK =
-    '<svg class="wsc-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   var ICON_COMPARE =
     '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 4.5V20 M8.5 20H15.5 M4.5 7H19.5 M4.5 7V10 M19.5 7V10 M3 10H6L8 12.5L4.5 17L1 12.5Z M18 10H21L23 12.5L19.5 17L16 12.5Z"/></svg>';
   var ICON_PLUS =
@@ -2878,9 +2876,10 @@
           if (!specParts.length && (d.shape || d.category)) specParts = [d.shape || d.category];
           var specHtml = specParts
             .map(function (part) {
-              return "<span>" + esc(part) + "</span>";
+              return '<span class="wsc-lcard-spec-chip">' + esc(part) + "</span>";
             })
-            .join('<span class="wsc-lcard-spec-sep" aria-hidden="true">|</span>');
+            .join("");
+          var certCode = String(d.certificate || "").trim().toUpperCase();
           var certText = (d.certificate || "Lab") + " Certified";
 
           return (
@@ -2890,6 +2889,7 @@
             esc(d.id) +
             '">' +
             '<div class="wsc-lcard-media">' +
+            (certCode ? '<span class="wsc-lcard-lab">' + esc(certCode) + "</span>" : "") +
             '<div class="wsc-lcard-icons">' +
             '<button type="button" class="wsc-icon-circle' +
             (isWish ? " is-wish" : "") +
@@ -2929,7 +2929,6 @@
             '<strong class="wsc-lcard-price">' +
             esc(formatMoney(d.price)) +
             "</strong>" +
-            '<span class="wsc-lcard-sep">|</span>' +
             '<span class="wsc-lcard-cert">' +
             ICON_SHIELD +
             "<span>" +
@@ -2940,7 +2939,7 @@
             '" data-wsc-choose="' +
             esc(d.id) +
             '">' +
-            (isSelected ? ICON_CHECK + "<span>Selected Diamond</span>" : "Choose This Diamond") +
+            (isSelected ? ICON_DIAMOND + "<span>Selected Diamond</span>" : "Choose This Diamond") +
             "</button></div></article>"
           );
         })
