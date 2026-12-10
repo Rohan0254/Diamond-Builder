@@ -2874,12 +2874,7 @@
           var isComp = showCompare && isInCompare(sid);
           var specParts = [d.gemType, d.intensity, d.color || d.colore, d.clarity, d.cut].filter(Boolean);
           if (!specParts.length && (d.shape || d.category)) specParts = [d.shape || d.category];
-          var specHtml = specParts
-            .map(function (part) {
-              return '<span class="wsc-lcard-spec-chip">' + esc(part) + "</span>";
-            })
-            .join("");
-          var certCode = String(d.certificate || "").trim().toUpperCase();
+          var specHtml = esc(specParts.join(" · "));
           var certText = (d.certificate || "Lab") + " Certified";
 
           return (
@@ -2889,7 +2884,6 @@
             esc(d.id) +
             '">' +
             '<div class="wsc-lcard-media">' +
-            (certCode ? '<span class="wsc-lcard-lab">' + esc(certCode) + "</span>" : "") +
             '<div class="wsc-lcard-icons">' +
             '<button type="button" class="wsc-icon-circle' +
             (isWish ? " is-wish" : "") +

@@ -551,7 +551,7 @@
     var url = String(logos[code] || "");
     if (/^https:\/\//i.test(url)) return url;
     return ASSET_BASE && BUNDLED_CERT_BADGES.indexOf(code) !== -1
-      ? ASSET_BASE + "cert-" + code.toLowerCase() + ".svg"
+      ? ASSET_BASE + "detail-cert-" + code.toLowerCase() + ".svg"
       : "";
   }
 

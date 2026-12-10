@@ -2080,9 +2080,7 @@ button.wsc-sort-trigger:focus-visible {
 /* Same 10px right gap as the wishlist heart above (card padding is 14px). */
 .wsc-lcard-compare { flex-shrink: 0; width: 30px; height: 30px; margin-top: -5px; margin-right: -4px; }
 .wsc-lcard-compare .wsc-ico-sm { width: 16px; height: 16px; }
-.wsc-lcard-specs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; }
-.wsc-lcard-spec-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 11px; font-weight: 600; color: #334155; line-height: 1.35; }
-.wsc-lcard-spec-sep { color: #9ca3af; }
+.wsc-lcard-specs { font-size: 12.5px; font-weight: 500; line-height: 1.35; color: #64748b; margin-top: 4px; }
 .wsc-lcard-price-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 12px; line-height: 1.3; }
 .wsc-lcard-price { font-size: 17px; font-weight: 700; color: #0f172a; }
 .wsc-lcard-sep { display: none; }
