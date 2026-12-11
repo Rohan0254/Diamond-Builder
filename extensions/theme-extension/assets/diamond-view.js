@@ -510,6 +510,8 @@
     '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 4.5V20 M8.5 20H15.5 M4.5 7H19.5 M4.5 7V10 M19.5 7V10 M3 10H6L8 12.5L4.5 17L1 12.5Z M18 10H21L23 12.5L19.5 17L16 12.5Z"/></svg>';
   var ICON_PLUS =
     '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  var ICON_EYE =
+    '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
   var ICON_DIAMOND =
     '<svg class="wsc-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 13L2 9z"/><path d="M2 9h20"/></svg>';
   var ICON_BAG =
@@ -2899,7 +2901,7 @@
             '<button type="button" class="wsc-icon-circle wsc-lcard-quick" data-wsc-quick="' +
             esc(d.id) +
             '" title="Quick view" aria-label="Quick view diamond details">' +
-            ICON_PLUS +
+            ICON_EYE +
             "</button></div>" +
             '<div class="wsc-lcard-body">' +
             '<div class="wsc-lcard-title-row">' +
@@ -2919,22 +2921,26 @@
             '<div class="wsc-lcard-specs">' +
             specHtml +
             "</div>" +
+            '<div class="wsc-lcard-cert">' +
+            ICON_SHIELD +
+            "<span>" +
+            esc(certText) +
+            "</span></div>" +
             '<div class="wsc-lcard-price-row">' +
             '<strong class="wsc-lcard-price">' +
             esc(formatMoney(d.price)) +
             "</strong>" +
-            '<span class="wsc-lcard-cert">' +
-            ICON_SHIELD +
-            "<span>" +
-            esc(certText) +
-            "</span></span></div>" +
             '<button type="button" class="wsc-lcard-choose' +
             (isSelected ? " is-selected" : "") +
             '" data-wsc-choose="' +
             esc(d.id) +
+            '" title="' +
+            (isSelected ? "Selected Diamond" : "Select This Diamond") +
+            '" aria-label="' +
+            (isSelected ? "Selected Diamond" : "Select This Diamond") +
             '">' +
-            (isSelected ? ICON_DIAMOND + "<span>Selected Diamond</span>" : "Choose This Diamond") +
-            "</button></div></article>"
+            (isSelected ? ICON_DIAMOND : ICON_PLUS) +
+            "</button></div></div></article>"
           );
         })
         .join("") +
@@ -2981,19 +2987,17 @@
             esc(d.title || "Diamond") +
             "</h3>" +
             '<p class="wsc-lrow-meta">' +
-            esc(specBits.join(" | ")) +
+            esc(specBits.join(" · ")) +
             "</p>" +
-            '<div class="wsc-lcard-price-row">' +
-            '<strong class="wsc-lcard-price">' +
-            esc(formatMoney(d.price)) +
-            "</strong>" +
-            '<span class="wsc-lcard-sep">|</span>' +
-            '<span class="wsc-lcard-cert">' +
+            '<div class="wsc-lcard-cert">' +
             ICON_SHIELD +
             "<span>" +
             esc((d.certificate || "Lab") + " Certified") +
-            "</span></span></div></div>" +
+            "</span></div></div>" +
             '<div class="wsc-lrow-actions">' +
+            '<strong class="wsc-lrow-price">' +
+            esc(formatMoney(d.price)) +
+            "</strong>" +
             '<button type="button" class="wsc-icon-circle' +
             (isWish ? " is-wish" : "") +
             '" data-wsc-wish="' +
@@ -3010,15 +3014,21 @@
                 ICON_COMPARE +
                 "</button>"
               : "") +
-            '<button type="button" class="wsc-btn-outline-sm" data-wsc-open-btn="' +
+            '<button type="button" class="wsc-icon-circle" data-wsc-quick="' +
             esc(d.id) +
-            '">Details</button>' +
-            '<button type="button" class="wsc-btn-primary-sm' +
+            '" title="Quick view" aria-label="Quick view diamond details">' +
+            ICON_EYE +
+            "</button>" +
+            '<button type="button" class="wsc-icon-circle wsc-lrow-choose' +
             (isSelected ? " is-selected" : "") +
             '" data-wsc-choose="' +
             esc(d.id) +
+            '" title="' +
+            (isSelected ? "Selected Diamond" : "Select This Diamond") +
+            '" aria-label="' +
+            (isSelected ? "Selected Diamond" : "Select This Diamond") +
             '">' +
-            (isSelected ? "Selected ✓" : "Choose This Diamond") +
+            (isSelected ? ICON_DIAMOND : ICON_PLUS) +
             "</button></div></article>"
           );
         })
