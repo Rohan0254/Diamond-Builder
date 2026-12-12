@@ -68,6 +68,11 @@ export const RADIUS_OPTIONS = Object.freeze([
 
 export const FILTER_LAYOUT_OPTIONS = Object.freeze(["upper", "side"]);
 
+export const DEFAULT_START_WITH_OPTIONS = Object.freeze([
+  { id: "diamond", label: "Start with Diamond (01 Diamond → 02 Setting)" },
+  { id: "setting", label: "Start with Setting (01 Setting → 02 Diamond)" },
+]);
+
 export const PAGE_FEATURE_OPTIONS = Object.freeze([
   {
     key: "enable3DViewer",
@@ -143,6 +148,7 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   accentColor: "#B45309",
   radiusPx: 10,
   stripStyle: "1",
+  defaultStartWith: "diamond",
   stickyBar: false,
   showLiveTotal: true,
   filterLayout: "upper",
@@ -344,6 +350,8 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
     accentTextColor: contrast.accentTextColor,
     radiusPx: normalizeRadiusPx(src.radiusPx),
     stripStyle: resolvedStrip,
+    defaultStartWith:
+      src.defaultStartWith === "setting" ? "setting" : DEFAULT_CUSTOMIZATION.defaultStartWith,
     stickyBar:
       typeof src.stickyBar === "boolean" ? src.stickyBar : DEFAULT_CUSTOMIZATION.stickyBar,
     showLiveTotal:

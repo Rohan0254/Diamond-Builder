@@ -598,12 +598,14 @@
 
   function getStartWithFlow() {
     try {
-      return window.localStorage.getItem(START_WITH_KEY) === "setting"
-        ? "setting"
-        : "diamond";
+      var saved = window.localStorage.getItem(START_WITH_KEY);
+      if (saved === "setting" || saved === "diamond") return saved;
     } catch {
-      return "diamond";
+      /* ignore storage errors */
     }
+    return cfg.customization && cfg.customization.defaultStartWith === "setting"
+      ? "setting"
+      : "diamond";
   }
 
   function buildStripMarkup(st) {
@@ -1099,15 +1101,33 @@
       mountTarget.insertBefore(strip, mountTarget.firstChild);
     }
 
-    var activeStep = bothReady
+    var onReviewPage = isReviewMode() && bothReady;
+    var onDiamondPage = Boolean(cfg.pageType);
+    var onRingPage = !onDiamondPage && (cfg.template === "collection" || cfg.template === "product");
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle("wsc-ring-collection-page", !onDiamondPage && cfg.template === "collection");
+    }
+    var settingFirst = cfg.stripStyle === "5" && startWith === "setting";
+
+    var activeStep = onReviewPage
       ? 3
-      : cfg.stripStyle === "5" && startWith === "setting"
-        ? setting
+      : onDiamondPage
+        ? settingFirst
           ? 2
           : 1
-        : diamond
-          ? 2
-          : 1;
+        : onRingPage
+          ? settingFirst
+            ? 1
+            : 2
+          : bothReady
+            ? 3
+            : settingFirst
+              ? setting
+                ? 2
+                : 1
+              : diamond
+                ? 2
+                : 1;
 
     var isSticky = Boolean(cfg.customization && cfg.customization.stickyBar);
     strip.className =

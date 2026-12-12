@@ -14,6 +14,7 @@ import { BYOR_STRIP_STYLES, resolveStripStyleInput } from "../lib/byor-strips.js
 import {
   ACCENT_COLOR_PRESETS,
   DEFAULT_CUSTOMIZATION,
+  DEFAULT_START_WITH_OPTIONS,
   DIAMOND_2D_STYLE_OPTIONS,
   DIAMOND_3D_STYLE_OPTIONS,
   DIAMOND_STRUCTURE_VIEW_OPTIONS,
@@ -393,6 +394,9 @@ export default function Customize() {
       if (input.filterLayout !== undefined) {
         patch.filterLayout = normalizeFilterLayout(input.filterLayout);
       }
+      if (input.defaultStartWith !== undefined) {
+        patch.defaultStartWith = input.defaultStartWith === "setting" ? "setting" : "diamond";
+      }
       if (input.pageWidth !== undefined) {
         patch.pageWidth = normalizePageWidth(input.pageWidth);
       }
@@ -770,6 +774,33 @@ export default function Customize() {
 
                   {activeStepId === "pages" && (
                     <s-stack direction="block" gap="small">
+                      <s-text fontWeight="semibold" fontSize="small">
+                        Default Builder Order (01 &rarr; 02)
+                      </s-text>
+                      <s-stack direction="block" gap="extra-small">
+                        {DEFAULT_START_WITH_OPTIONS.map((opt) => {
+                          const isAct = (draft.defaultStartWith || "diamond") === opt.id;
+                          return (
+                            <s-clickable
+                              key={opt.id}
+                              border="base"
+                              borderWidth={isAct ? "base" : "small"}
+                              borderColor={isAct ? "strong" : "base"}
+                              borderRadius="base"
+                              background={isAct ? "base" : "subdued"}
+                              padding="small"
+                              onClick={() => updateField("defaultStartWith", opt.id)}
+                            >
+                              <s-text fontWeight={isAct ? "semibold" : "regular"} fontSize="small">
+                                {opt.label}
+                              </s-text>
+                            </s-clickable>
+                          );
+                        })}
+                      </s-stack>
+
+                      <s-divider />
+
                       <s-text fontWeight="semibold" fontSize="small">
                         Detail Page Gallery Layout
                       </s-text>
