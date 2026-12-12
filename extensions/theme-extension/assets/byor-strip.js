@@ -897,22 +897,29 @@
     }
 
     // Default Style 1: Architectural 3-Column
-    return (
-      '<div class="wsc-strip-s1">' +
+    var step1IsSetting = st.startWith === "setting";
+    var step1Done = step1IsSetting ? Boolean(s) : Boolean(d);
+    var step2Unlocked = step1Done;
+
+    var dCellHtml =
       '<div class="wsc-arch-cell ' +
-      (st.activeStep === 1 ? "is-active" : "") +
+      (st.activeStep === (step1IsSetting ? 2 : 1) ? "is-active" : "") +
       '">' +
       '<a href="' +
-      esc(dHref) +
+      esc(!step1IsSetting || step2Unlocked ? dHref : "#") +
       '" class="wsc-step-main" title="' +
-      esc(dSub) +
-      '">' +
+      esc(!step1IsSetting || step2Unlocked ? dSub : "Select a setting first") +
+      '"' +
+      (!step1IsSetting || step2Unlocked ? "" : ' onclick="return false;" aria-disabled="true"') +
+      ">" +
       '<span class="wsc-arch-icon ' +
-      (d ? "is-done" : st.activeStep === 1 ? "is-cur" : "") +
+      (d ? "is-done" : st.activeStep === (step1IsSetting ? 2 : 1) ? "is-cur" : "") +
       '">' +
       (d ? STRIP_ICONS.check : STRIP_ICONS.diamond) +
       "</span>" +
-      '<div class="wsc-step-text"><div class="wsc-step-title"><span class="wsc-arch-num">01</span> Choose a Diamond</div>' +
+      '<div class="wsc-step-text"><div class="wsc-step-title"><span class="wsc-arch-num">' +
+      (step1IsSetting ? "02" : "01") +
+      "</span> Choose a Diamond</div>" +
       '<div class="wsc-step-sub" title="' +
       esc(dSub) +
       '">' +
@@ -921,21 +928,27 @@
       (d
         ? '<button type="button" class="wsc-link-action" data-wsc-clear="diamond">Change</button>'
         : STRIP_ICONS.chevron) +
-      "</div>" +
+      "</div>";
+
+    var sCellHtml =
       '<div class="wsc-arch-cell ' +
-      (st.activeStep === 2 ? "is-active" : "") +
+      (st.activeStep === (step1IsSetting ? 1 : 2) ? "is-active" : "") +
       '">' +
       '<a href="' +
-      esc(sHref) +
+      esc(step1IsSetting || step2Unlocked ? sHref : "#") +
       '" class="wsc-step-main" title="' +
-      esc(sSub) +
-      '">' +
+      esc(step1IsSetting || step2Unlocked ? sSub : "Select a diamond first") +
+      '"' +
+      (step1IsSetting || step2Unlocked ? "" : ' onclick="return false;" aria-disabled="true"') +
+      ">" +
       '<span class="wsc-arch-icon ' +
-      (s ? "is-done" : st.activeStep === 2 ? "is-cur" : "") +
+      (s ? "is-done" : st.activeStep === (step1IsSetting ? 1 : 2) ? "is-cur" : "") +
       '">' +
       (s ? STRIP_ICONS.check : STRIP_ICONS.ring) +
       "</span>" +
-      '<div class="wsc-step-text"><div class="wsc-step-title"><span class="wsc-arch-num">02</span> Choose a Setting</div>' +
+      '<div class="wsc-step-text"><div class="wsc-step-title"><span class="wsc-arch-num">' +
+      (step1IsSetting ? "01" : "02") +
+      "</span> Choose a Setting</div>" +
       '<div class="wsc-step-sub" title="' +
       esc(sSub) +
       '">' +
@@ -944,7 +957,11 @@
       (s
         ? '<button type="button" class="wsc-link-action" data-wsc-clear="setting">Change</button>'
         : STRIP_ICONS.chevron) +
-      "</div>" +
+      "</div>";
+
+    return (
+      '<div class="wsc-strip-s1">' +
+      (step1IsSetting ? sCellHtml + dCellHtml : dCellHtml + sCellHtml) +
       '<div class="wsc-arch-cell ' +
       (st.bothReady ? "is-active" : "") +
       '">' +
@@ -1106,8 +1123,9 @@
     var onRingPage = !onDiamondPage && (cfg.template === "collection" || cfg.template === "product");
     if (document.body && document.body.classList) {
       document.body.classList.toggle("wsc-ring-collection-page", !onDiamondPage && cfg.template === "collection");
+      document.body.classList.toggle("wsc-ring-product-page", !onDiamondPage && cfg.template === "product");
     }
-    var settingFirst = cfg.stripStyle === "5" && startWith === "setting";
+    var settingFirst = startWith === "setting";
 
     var activeStep = onReviewPage
       ? 3
@@ -1138,6 +1156,28 @@
     applyThemeTokens(document.documentElement, cfg.customization);
     if (isSticky) ensureStickyListeners();
     syncStickyNavbarOffset();
+    if (!onDiamondPage && cfg.template === "product" && !onReviewPage && diamond) {
+      var mediaWrap = document.querySelector(".product__media-wrapper, .product-gallery, .product__media");
+      if (mediaWrap) {
+        if (window.getComputedStyle(mediaWrap).position === "static") {
+          mediaWrap.style.position = "relative";
+        }
+        var oldBadge = mediaWrap.querySelector(".wsc-paired-corner-badge");
+        if (oldBadge) oldBadge.remove();
+        var badgeEl = document.createElement("div");
+        badgeEl.className = "wsc-paired-corner-badge";
+        badgeEl.innerHTML =
+          (diamond.image
+            ? '<img class="wsc-paired-corner-thumb" src="' + esc(diamond.image) + '" alt="" />'
+            : "") +
+          '<div class="wsc-paired-corner-meta">' +
+          '<span class="wsc-paired-corner-lbl">Paired Diamond</span>' +
+          '<span class="wsc-paired-corner-title">' +
+          esc((diamond.carats ? diamond.carats + "ct " : "") + (diamond.shape || "Diamond") + " · " + formatMoney(diamond.price)) +
+          "</span></div>";
+        mediaWrap.appendChild(badgeEl);
+      }
+    }
     strip.innerHTML = buildStripMarkup({
       diamond: diamond,
       setting: setting,

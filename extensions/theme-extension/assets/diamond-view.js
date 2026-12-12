@@ -1612,6 +1612,22 @@
       '<path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9m-9 9a9 9 0 0 1 9-9"/>' +
       "</svg>";
 
+    var pairedSetting =
+      window.WscByor && typeof window.WscByor.getSetting === "function"
+        ? window.WscByor.getSetting()
+        : null;
+    var pairedBadgeHtml = pairedSetting
+      ? '<div class="wsc-paired-corner-badge">' +
+        (pairedSetting.image
+          ? '<img class="wsc-paired-corner-thumb" src="' + esc(pairedSetting.image) + '" alt="" />'
+          : "") +
+        '<div class="wsc-paired-corner-meta">' +
+        '<span class="wsc-paired-corner-lbl">Paired Setting</span>' +
+        '<span class="wsc-paired-corner-title">' +
+        esc((pairedSetting.title || "Ring Setting") + (pairedSetting.price ? " · " + formatMoney(pairedSetting.price) : "")) +
+        "</span></div></div>"
+      : "";
+
     return (
       '<div class="wsc-pdp-stage wsc-pdp-stage--hd' + (diamond.video ? " has-video" : "") + '"' +
       (diamond.video ? ' data-wsc-stage-switch="video360" title="Click to open 360° View"' : "") +
@@ -1619,6 +1635,7 @@
       (diamond.video
         ? '<button type="button" class="wsc-pdp-stage-switch" data-wsc-stage-switch="video360">' + icon360 + " 360°</button>"
         : "") +
+      pairedBadgeHtml +
       renderStoneVisual(diamond, "wsc-pdp-img", "wsc-diamond-svg--pdp") +
       "</div>"
     );

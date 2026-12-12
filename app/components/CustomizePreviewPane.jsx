@@ -194,12 +194,16 @@ function StripPreview({ draft, theme, previewState, mobile, startWith, onToggleS
     );
   }
 
+  const settingFirst = (draft.defaultStartWith || "diamond") === "setting";
+  const diamondCell = { step: settingFirst ? 2 : 1, num: settingFirst ? "02" : "01", title: "Choose Diamond", sub: hasD ? `0.52ct${showTotal ? " · $6,850" : ""}` : "Select stone", done: hasD };
+  const settingCell = { step: settingFirst ? 1 : 2, num: settingFirst ? "01" : "02", title: "Choose Setting", sub: hasS ? `Solitaire${showTotal ? " · $1,250" : ""}` : "Select band", done: hasS };
+
   return (
     <div style={{ ...stickyStyle, background: "#fff", borderBottom: "1px solid #e5e7eb" }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
         {[
-          { step: 1, num: "01", title: "Choose Diamond", sub: hasD ? `0.52ct${showTotal ? " · $6,850" : ""}` : "Select stone", done: hasD },
-          { step: 2, num: "02", title: "Choose Setting", sub: hasS ? `Solitaire${showTotal ? " · $1,250" : ""}` : "Select band", done: hasS },
+          settingFirst ? settingCell : diamondCell,
+          settingFirst ? diamondCell : settingCell,
           { step: 3, num: "03", title: "Complete Ring", sub: showTotal ? `Total ${total}` : "Final review", done: false },
         ].map((cell, idx) => {
           const isActive = activeStep === cell.step;
