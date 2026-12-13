@@ -109,6 +109,26 @@ export const PAGE_FEATURE_OPTIONS = Object.freeze([
     label: "Show Delivery Packaging, Buyer FAQ & Bottom CTA",
     description: "Displays What's Included, dynamic Buyer FAQ, and the bottom ring-pairing banner.",
   },
+  {
+    key: "showReviewSpecsAndPrice",
+    label: "Review Page: Show Specs & Price Breakdown",
+    description: "Displays paired diamond & setting specifications and itemized price breakdown.",
+  },
+  {
+    key: "showReviewTimeline",
+    label: "Review Page: Show Crafting & Delivery Timeline",
+    description: "Displays the 4-step setting, insured dispatch, and delivery timeline.",
+  },
+  {
+    key: "showReviewCombos",
+    label: "Review Page: Show Recent & Similar Combos",
+    description: "Displays recent Diamond + Setting combos and similar combo comparisons.",
+  },
+  {
+    key: "showReviewFaq",
+    label: "Review Page: Show Complete Ring FAQ & Bottom CTA",
+    description: "Displays the Complete Ring FAQ accordion and bottom Add to Bag banner.",
+  },
 ]);
 
 export const PAGE_WIDTH_OPTIONS = Object.freeze([
@@ -165,6 +185,10 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   showRecentlyViewed: true,
   showRecentActivity: true,
   showDetailExtras: true,
+  showReviewSpecsAndPrice: true,
+  showReviewTimeline: true,
+  showReviewCombos: true,
+  showReviewFaq: true,
   // Lab code (upper-case) → https logo URL, shown on the storefront Certificate filter pills.
   certificateLogos: Object.freeze({}),
 });
@@ -396,6 +420,22 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
       typeof src.showDetailExtras === "boolean"
         ? src.showDetailExtras
         : DEFAULT_CUSTOMIZATION.showDetailExtras,
+    showReviewSpecsAndPrice:
+      typeof src.showReviewSpecsAndPrice === "boolean"
+        ? src.showReviewSpecsAndPrice
+        : DEFAULT_CUSTOMIZATION.showReviewSpecsAndPrice,
+    showReviewTimeline:
+      typeof src.showReviewTimeline === "boolean"
+        ? src.showReviewTimeline
+        : DEFAULT_CUSTOMIZATION.showReviewTimeline,
+    showReviewCombos:
+      typeof src.showReviewCombos === "boolean"
+        ? src.showReviewCombos
+        : DEFAULT_CUSTOMIZATION.showReviewCombos,
+    showReviewFaq:
+      typeof src.showReviewFaq === "boolean"
+        ? src.showReviewFaq
+        : DEFAULT_CUSTOMIZATION.showReviewFaq,
     certificateLogos: normalizeCertificateLogos(src.certificateLogos),
   };
 }

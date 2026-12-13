@@ -553,10 +553,13 @@
     modal
       .querySelector('[data-wsc-action="ring"]')
       .addEventListener("click", function () {
-        if (setting && setting.url) {
+
+        if (getStartWithFlow() === "setting" && setting && setting.url) {
           window.location.href = appendReviewParam(setting.url);
         } else if (ringHref) {
           window.location.href = ringHref;
+        } else if (setting && setting.url) {
+          window.location.href = appendReviewParam(setting.url);
         }
       });
 
@@ -963,7 +966,7 @@
       '<div class="wsc-strip-s1">' +
       (step1IsSetting ? sCellHtml + dCellHtml : dCellHtml + sCellHtml) +
       '<div class="wsc-arch-cell ' +
-      (st.bothReady ? "is-active" : "") +
+      (st.activeStep === 3 ? "is-active" : "") +
       '">' +
       '<a href="' +
       esc(st.bothReady && !st.onReview ? st.reviewHref : "#") +
@@ -1156,26 +1159,285 @@
     applyThemeTokens(document.documentElement, cfg.customization);
     if (isSticky) ensureStickyListeners();
     syncStickyNavbarOffset();
-    if (!onDiamondPage && cfg.template === "product" && !onReviewPage && diamond) {
-      var mediaWrap = document.querySelector(".product__media-wrapper, .product-gallery, .product__media");
+    if (!onDiamondPage && cfg.template === "product" && !onReviewPage && diamond && diamond.image) {
+      var ringImg = document.querySelector(".product__media img, .product-media-container img, .product__media-wrapper img");
+      var mediaWrap = (ringImg && ringImg.parentElement) || document.querySelector(".product-media-container, .product__media, .product__media-wrapper, .product-gallery");
       if (mediaWrap) {
         if (window.getComputedStyle(mediaWrap).position === "static") {
           mediaWrap.style.position = "relative";
         }
         var oldBadge = mediaWrap.querySelector(".wsc-paired-corner-badge");
         if (oldBadge) oldBadge.remove();
-        var badgeEl = document.createElement("div");
+        var oldPop = mediaWrap.querySelector(".wsc-paired-popover");
+        if (oldPop) oldPop.remove();
+
+        var badgeEl = document.createElement("button");
+        badgeEl.type = "button";
         badgeEl.className = "wsc-paired-corner-badge";
+        badgeEl.title = "Inspect Paired Diamond";
+        badgeEl.setAttribute("aria-expanded", "false");
         badgeEl.innerHTML =
-          (diamond.image
-            ? '<img class="wsc-paired-corner-thumb" src="' + esc(diamond.image) + '" alt="" />'
-            : "") +
-          '<div class="wsc-paired-corner-meta">' +
-          '<span class="wsc-paired-corner-lbl">Paired Diamond</span>' +
-          '<span class="wsc-paired-corner-title">' +
-          esc((diamond.carats ? diamond.carats + "ct " : "") + (diamond.shape || "Diamond") + " · " + formatMoney(diamond.price)) +
-          "</span></div>";
+          '<img class="wsc-paired-corner-thumb" src="' + esc(diamond.image) + '" alt="Paired diamond" />';
+
+        var popEl = document.createElement("div");
+        popEl.className = "wsc-paired-popover";
+        popEl.hidden = true;
+        var dSpecs = [diamond.color, diamond.clarity, diamond.cut, diamond.certificate].filter(Boolean).join(" · ");
+        popEl.innerHTML =
+          '<div class="wsc-paired-pop-head">' +
+          '<span class="wsc-paired-pop-lbl">Paired Diamond</span>' +
+          '<button type="button" class="wsc-paired-pop-close" aria-label="Close">&times;</button>' +
+          "</div>" +
+          '<div class="wsc-paired-pop-title">' + esc(diamond.title || "Selected Diamond") + "</div>" +
+          (dSpecs ? '<div class="wsc-paired-pop-specs">' + esc(dSpecs) + "</div>" : "") +
+          '<div class="wsc-paired-pop-foot">' +
+          '<strong class="wsc-paired-pop-price">' + esc(formatMoney(diamond.price)) + "</strong>" +
+          (diamond.detailUrl ? '<a class="wsc-paired-pop-link" href="' + esc(diamond.detailUrl) + '">View Diamond &rarr;</a>' : "") +
+          "</div>";
+
+        badgeEl.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var nextOpen = popEl.hidden;
+          popEl.hidden = !nextOpen;
+          badgeEl.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+        });
+        popEl.querySelector(".wsc-paired-pop-close").addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          popEl.hidden = true;
+          badgeEl.setAttribute("aria-expanded", "false");
+        });
         mediaWrap.appendChild(badgeEl);
+        mediaWrap.appendChild(popEl);
+      }
+    }
+    if (onDiamondDetail && setting && setting.image) {
+      var dMediaWrap = document.querySelector("#dr-detail-stage, .dr-detail-stage, .dr-detail-media, .wsc-diamond-media");
+      if (dMediaWrap) {
+        if (window.getComputedStyle(dMediaWrap).position === "static") {
+          dMediaWrap.style.position = "relative";
+        }
+        var oldDBadge = dMediaWrap.querySelector(".wsc-paired-corner-badge");
+        if (oldDBadge) oldDBadge.remove();
+        var oldDPop = dMediaWrap.querySelector(".wsc-paired-popover");
+        if (oldDPop) oldDPop.remove();
+
+        var sBadgeEl = document.createElement("button");
+        sBadgeEl.type = "button";
+        sBadgeEl.className = "wsc-paired-corner-badge";
+        sBadgeEl.title = "Inspect Paired Band";
+        sBadgeEl.setAttribute("aria-expanded", "false");
+        sBadgeEl.innerHTML =
+          '<img class="wsc-paired-corner-thumb" src="' + esc(setting.image) + '" alt="Paired band" />';
+
+        var sPopEl = document.createElement("div");
+        sPopEl.className = "wsc-paired-popover";
+        sPopEl.hidden = true;
+        var sSpecs = [setting.metal, setting.style].filter(Boolean).join(" · ");
+        sPopEl.innerHTML =
+          '<div class="wsc-paired-pop-head">' +
+          '<span class="wsc-paired-pop-lbl">Paired Band</span>' +
+          '<button type="button" class="wsc-paired-pop-close" aria-label="Close">&times;</button>' +
+          "</div>" +
+          '<div class="wsc-paired-pop-title">' + esc(setting.title || "Selected Setting") + "</div>" +
+          (sSpecs ? '<div class="wsc-paired-pop-specs">' + esc(sSpecs) + "</div>" : "") +
+          '<div class="wsc-paired-pop-foot">' +
+          '<strong class="wsc-paired-pop-price">' + esc(formatMoney(setting.price)) + "</strong>" +
+          (setting.detailUrl ? '<a class="wsc-paired-pop-link" href="' + esc(setting.detailUrl) + '">View Setting &rarr;</a>' : "") +
+          "</div>";
+
+        sBadgeEl.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var nextOpen = sPopEl.hidden;
+          sPopEl.hidden = !nextOpen;
+          sBadgeEl.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+        });
+        sPopEl.querySelector(".wsc-paired-pop-close").addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          sPopEl.hidden = true;
+          sBadgeEl.setAttribute("aria-expanded", "false");
+        });
+        dMediaWrap.appendChild(sBadgeEl);
+        dMediaWrap.appendChild(sPopEl);
+      }
+    }
+    if (onReviewPage && diamond && setting) {
+      var existingLower = document.getElementById("wsc-review-lower");
+      if (!existingLower) {
+        var hostMain = document.querySelector("main") || document.body;
+        var lowerEl = document.createElement("div");
+        lowerEl.id = "wsc-review-lower";
+        lowerEl.className = "wsc-review-lower";
+        var dCert = String(diamond.certificate || "IGI").toUpperCase();
+        var dPriceNum = Number(diamond.price || 0);
+        var sPriceNum = Number(setting.price || 0);
+        var totalNum = dPriceNum + sPriceNum;
+        var monthlyNum = Math.max(1, Math.round(totalNum / 12));
+
+        // Record this combo in localStorage for Recent Combos
+        var COMBOS_KEY = "wsc_byor_recent_combos_v1";
+        var recentCombos = [];
+        try {
+          var rawC = window.localStorage.getItem(COMBOS_KEY);
+          recentCombos = rawC ? JSON.parse(rawC) : [];
+          if (!Array.isArray(recentCombos)) recentCombos = [];
+        } catch {
+          recentCombos = [];
+        }
+        var comboId = String(diamond.id || "") + "::" + String(setting.id || setting.url || "");
+        var otherCombos = recentCombos.filter(function (c) {
+          return c && c.comboId !== comboId;
+        });
+        var nextCombos = [
+          {
+            comboId: comboId,
+            diamondTitle: diamond.title || "Diamond",
+            diamondImage: diamond.image || "",
+            diamondPrice: dPriceNum,
+            settingTitle: setting.title || "Ring Setting",
+            settingImage: setting.image || "",
+            settingUrl: setting.url || "",
+            total: totalNum,
+          },
+        ]
+          .concat(otherCombos)
+          .slice(0, 6);
+        try {
+          window.localStorage.setItem(COMBOS_KEY, JSON.stringify(nextCombos));
+        } catch {
+          /* ignore */
+        }
+
+        var rCu = cfg.customization || {};
+        var showRevSpecs = rCu.showReviewSpecsAndPrice !== false;
+        var showRevTime = rCu.showReviewTimeline !== false;
+        var showRevCombos = rCu.showReviewCombos !== false;
+        var showRevFaq = rCu.showReviewFaq !== false;
+
+        lowerEl.innerHTML =
+          (showRevSpecs
+            ? '<section class="wsc-pdp-dossier">' +
+              '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">Paired Ring Summary</span><h2 class="wsc-dossier-title">Diamond &amp; Setting Specifications</h2></div></div>' +
+              '<div class="wsc-dossier-grid">' +
+              '<div class="wsc-dossier-row"><span>Diamond</span><strong>' + esc(diamond.title || "Selected Diamond") + "</strong></div>" +
+              '<div class="wsc-dossier-row"><span>Ring Setting</span><strong>' + esc(setting.title || "Selected Setting") + "</strong></div>" +
+              '<div class="wsc-dossier-row is-alt"><span>Carat &amp; Shape</span><strong>' + esc((diamond.carats ? diamond.carats + " ct " : "") + (diamond.shape || "—")) + "</strong></div>" +
+              '<div class="wsc-dossier-row is-alt"><span>Metal / Variant</span><strong>' + esc(setting.variantTitle || "Selected Metal") + "</strong></div>" +
+              '<div class="wsc-dossier-row"><span>Color / Clarity / Cut</span><strong>' + esc([diamond.color, diamond.clarity, diamond.cut].filter(Boolean).join(" · ") || "—") + "</strong></div>" +
+              '<div class="wsc-dossier-row"><span>Certificate</span><strong>' + esc(dCert + (diamond.reportNo ? " #" + diamond.reportNo : "")) + "</strong></div>" +
+              "</div></section>" +
+              '<section class="wsc-pdp-dossier">' +
+              '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">Transparent Pricing</span><h2 class="wsc-dossier-title">Price Breakdown</h2></div></div>' +
+              '<div class="wsc-dossier-grid">' +
+              '<div class="wsc-dossier-row"><span>Certified Diamond</span><strong>' + esc(formatMoney(dPriceNum)) + "</strong></div>" +
+              '<div class="wsc-dossier-row"><span>Ring Setting</span><strong>' + esc(formatMoney(sPriceNum)) + "</strong></div>" +
+              '<div class="wsc-dossier-row is-alt"><span>Master Setting &amp; Insured Shipping</span><strong>Complimentary ($0)</strong></div>' +
+              '<div class="wsc-dossier-row is-alt"><span>Complete Ring Total</span><strong>' + esc(formatMoney(totalNum)) + " (From " + esc(formatMoney(monthlyNum)) + "/mo)</strong></div>" +
+              "</div></section>"
+            : "") +
+          (showRevTime
+            ? '<section class="wsc-pdp-dossier">' +
+              '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">Crafting &amp; Delivery</span><h2 class="wsc-dossier-title">Your Ring Timeline</h2></div></div>' +
+              '<div class="wsc-pack-grid">' +
+              '<div class="wsc-pack-card"><strong>1. Master Setting &amp; QC</strong><p>Your diamond is hand-set and inspected under 10× magnification (1–2 business days).</p></div>' +
+              '<div class="wsc-pack-card"><strong>2. Insured Express Dispatch</strong><p>Ships with full door-to-door transit insurance and tracking.</p></div>' +
+              '<div class="wsc-pack-card"><strong>3. Signature Delivery</strong><p>Arrives in 3–5 business days with adult signature confirmation.</p></div>' +
+              '<div class="wsc-pack-card"><strong>4. Lifetime Care</strong><p>Complimentary prong checks, cleaning, and 30-day returns.</p></div>' +
+              "</div></section>"
+            : "") +
+          (showRevCombos && otherCombos.length
+            ? '<section class="wsc-pdp-dossier wsc-pdp-rec-section">' +
+              '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">Your History</span><h2 class="wsc-dossier-title">Recent Combos (Diamond + Setting)</h2></div></div>' +
+              '<div class="wsc-pdp-rec-grid">' +
+              otherCombos
+                .slice(0, 4)
+                .map(function (c) {
+                  return (
+                    '<a class="wsc-rec-card" href="' + esc(c.settingUrl ? appendReviewParam(c.settingUrl) : "#") + '">' +
+                    '<div class="wsc-rec-media">' +
+                    (c.settingImage ? '<img class="wsc-rec-img" src="' + esc(c.settingImage) + '" alt="" loading="lazy" />' : "") +
+                    "</div>" +
+                    '<div class="wsc-rec-body">' +
+                    '<div class="wsc-rec-title">' + esc(c.diamondTitle) + "</div>" +
+                    '<div class="wsc-rec-specs">+ ' + esc(c.settingTitle) + "</div>" +
+                    '<div class="wsc-rec-foot"><strong class="wsc-rec-price">' + esc(formatMoney(c.total)) + '</strong><span class="wsc-rec-cta">View &rarr;</span></div>' +
+                    "</div></a>"
+                  );
+                })
+                .join("") +
+              "</div></section>"
+            : "") +
+          (showRevCombos ? '<div id="wsc-review-similar-combos"></div>' : "") +
+          (showRevFaq
+            ? '<section class="wsc-pdp-dossier wsc-pdp-faq">' +
+              '<div class="wsc-dossier-head">' +
+              '<div><span class="wsc-dossier-eyebrow">Buyer Guide</span><h2 class="wsc-dossier-title">Complete Ring FAQ</h2></div>' +
+              '<a class="wsc-dossier-link" href="/pages/contact">Ask a Jeweler &rarr;</a>' +
+              "</div>" +
+              '<div class="wsc-faq-list">' +
+              '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>How is my diamond set into this ring?</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Our master jewelers custom-fit the prongs to your exact diamond dimensions and inspect every angle under 10× magnification before shipping.</div></details>' +
+              '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>What if I need a ring resize later?</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Every complete ring includes complimentary resizing within 30 days and lifetime prong &amp; polish care.</div></details>' +
+              '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>How does insured delivery work?</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Your ring ships in discreet, fully insured express packaging with adult signature required upon delivery.</div></details>' +
+              '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>What is your return &amp; warranty policy?</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Enjoy a 30-day hassle-free return window and a lifetime manufacturing warranty.</div></details>' +
+              "</div></section>" +
+              '<section class="wsc-pdp-bottom-cta">' +
+              '<div class="wsc-bottom-cta-copy"><span class="wsc-dossier-eyebrow">Complete Ring Total</span><h3>' + esc(formatMoney(totalNum)) + "</h3></div>" +
+              '<button type="button" class="wsc-choose-btn" id="wsc-review-bottom-add">Add Complete Ring to Bag &rarr;</button>' +
+              "</section>"
+            : "");
+        hostMain.appendChild(lowerEl);
+
+        // Fetch Similar Combos (same diamond shape paired with this setting)
+        var simComboSlot = lowerEl.querySelector("#wsc-review-similar-combos");
+        if (simComboSlot && diamond.shape) {
+          var apiBase = (cfg.appUrl || "").replace(/\/+$/, "");
+          var sParams = new URLSearchParams();
+          if (cfg.shop) sParams.set("shop", cfg.shop);
+          sParams.set("shape", String(diamond.shape));
+          sParams.set("limit", "6");
+          fetch(apiBase + "/api/diamonds?" + sParams.toString())
+            .then(function (r) {
+              return r.json();
+            })
+            .then(function (dRes) {
+              var list = ((dRes && dRes.diamonds) || [])
+                .filter(function (x) {
+                  return x && String(x.id) !== String(diamond.id || "");
+                })
+                .slice(0, 4);
+              if (!list.length || !simComboSlot.isConnected) return;
+              simComboSlot.innerHTML =
+                '<section class="wsc-pdp-dossier wsc-pdp-rec-section">' +
+                '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">Compare Combos</span><h2 class="wsc-dossier-title">Similar Diamond + Setting Combos</h2></div></div>' +
+                '<div class="wsc-pdp-rec-grid">' +
+                list
+                  .map(function (stItem) {
+                    var comboTotal = Number(stItem.price || 0) + sPriceNum;
+                    return (
+                      '<div class="wsc-rec-card">' +
+                      '<div class="wsc-rec-media">' +
+                      (stItem.image ? '<img class="wsc-rec-img" src="' + esc(stItem.image) + '" alt="" loading="lazy" />' : "") +
+                      "</div>" +
+                      '<div class="wsc-rec-body">' +
+                      '<div class="wsc-rec-title">' + esc(stItem.title || (stItem.carats + "ct " + stItem.shape)) + "</div>" +
+                      '<div class="wsc-rec-specs">+ ' + esc(setting.title || "This Setting") + "</div>" +
+                      '<div class="wsc-rec-foot"><strong class="wsc-rec-price">' + esc(formatMoney(comboTotal)) + '</strong><span class="wsc-rec-cta">Combo</span></div>' +
+                      "</div></div>"
+                    );
+                  })
+                  .join("") +
+                "</div></section>";
+            })
+            .catch(function () {
+              /* ignore */
+            });
+        }
+        var bAdd = lowerEl.querySelector("#wsc-review-bottom-add");
+        if (bAdd) {
+          bAdd.addEventListener("click", function () {
+            var mainAdd = document.querySelector(".product-form__submit, [data-wsc-review-add]");
+            if (mainAdd) mainAdd.click();
+          });
+        }
       }
     }
     strip.innerHTML = buildStripMarkup({

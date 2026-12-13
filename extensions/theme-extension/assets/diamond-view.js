@@ -1616,17 +1616,14 @@
       window.WscByor && typeof window.WscByor.getSetting === "function"
         ? window.WscByor.getSetting()
         : null;
-    var pairedBadgeHtml = pairedSetting
-      ? '<div class="wsc-paired-corner-badge">' +
-        (pairedSetting.image
-          ? '<img class="wsc-paired-corner-thumb" src="' + esc(pairedSetting.image) + '" alt="" />'
-          : "") +
-        '<div class="wsc-paired-corner-meta">' +
-        '<span class="wsc-paired-corner-lbl">Paired Setting</span>' +
-        '<span class="wsc-paired-corner-title">' +
-        esc((pairedSetting.title || "Ring Setting") + (pairedSetting.price ? " · " + formatMoney(pairedSetting.price) : "")) +
-        "</span></div></div>"
-      : "";
+    var pairedBadgeHtml =
+      pairedSetting && pairedSetting.image
+        ? '<div class="wsc-paired-corner-badge" title="' +
+          esc("Paired Setting: " + (pairedSetting.title || "Ring Setting")) +
+          '">' +
+          '<img class="wsc-paired-corner-thumb" src="' + esc(pairedSetting.image) + '" alt="Paired setting" />' +
+          "</div>"
+        : "";
 
     return (
       '<div class="wsc-pdp-stage wsc-pdp-stage--hd' + (diamond.video ? " has-video" : "") + '"' +

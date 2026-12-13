@@ -12,8 +12,8 @@ const SAMPLE_STONES = [
 ];
 
 function previewTotals(previewState) {
-  if (previewState === "empty") {
-    return { hasD: false, hasS: false, activeStep: 1, total: "$0" };
+  if (previewState === "empty" || previewState === "setting") {
+    return { hasD: false, hasS: true, activeStep: 1, total: "$1,250" };
   }
   if (previewState === "diamond") {
     return { hasD: true, hasS: false, activeStep: 2, total: "$6,850" };
@@ -256,7 +256,7 @@ function StripPreview({ draft, theme, previewState, mobile, startWith, onToggleS
   );
 }
 
-function DetailReviewPreview({ draft, theme, mobile }) {
+function DetailReviewPreview({ draft, theme, mobile, previewState = "diamond" }) {
   const [hlPart2d, setHlPart2d] = useState(null);
   const p = draft.primaryColor;
   const pTxt = theme.primaryTextColor;
@@ -297,6 +297,121 @@ function DetailReviewPreview({ draft, theme, mobile }) {
   const showRecent = draft.showRecentlyViewed !== false;
   const showRecentAct = draft.showRecentActivity !== false;
   const showExtras = draft.showDetailExtras !== false;
+  const showRevSpecs = draft.showReviewSpecsAndPrice !== false;
+  const showRevTime = draft.showReviewTimeline !== false;
+  const showRevCombos = draft.showReviewCombos !== false;
+  const showRevFaq = draft.showReviewFaq !== false;
+  const startWithSetting = (draft.defaultStartWith || "diamond") === "setting";
+
+  if (previewState === "setting" || previewState === "empty") {
+    return (
+      <div style={{ padding: mobile ? "10px" : "16px", background: "#fff", display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "1.15fr 1fr", gap: "14px", alignItems: "start" }}>
+          <div style={{ border: "1px solid #e5e7eb", borderRadius: `${r}px`, background: "#f8fafc", padding: "14px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "190px", position: "relative" }}>
+            {!startWithSetting ? (
+              <span title="Paired Diamond" style={{ position: "absolute", top: "10px", left: "10px", width: "32px", height: "32px", borderRadius: "8px", background: "#fff", border: "1px solid #cbd5e1", boxShadow: "0 2px 6px rgba(15,23,42,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <polygon points="12,3 20,10 12,21 4,10" fill="#dbeafe" stroke="#0f172a" strokeWidth="1.5" />
+                </svg>
+              </span>
+            ) : (
+              <span style={{ position: "absolute", top: "10px", left: "10px", fontSize: "9px", fontWeight: 700, padding: "2px 7px", borderRadius: "999px", background: "#111827", color: "#fff" }}>
+                Setting Preview
+              </span>
+            )}
+            <svg viewBox="0 0 120 120" width="110" height="110" aria-hidden="true">
+              <circle cx="60" cy="68" r="34" fill="none" stroke="#94a3b8" strokeWidth="8" />
+              <circle cx="60" cy="68" r="34" fill="none" stroke="#e2e8f0" strokeWidth="3" />
+              <polygon points="60,18 72,32 60,44 48,32" fill="#e0f2fe" stroke="#0f172a" strokeWidth="1.5" />
+            </svg>
+            <div style={{ fontSize: "9.5px", color: "#64748b", marginTop: "6px" }}>14K White Gold · 4-Prong Solitaire</div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.06em", color: p, textTransform: "uppercase" }}>
+              RING SETTING · #WSC-SET-101
+            </div>
+            <div style={{ fontSize: "16px", fontWeight: 700, color: "#111827", lineHeight: 1.2 }}>
+              Classic 4-Prong Solitaire
+            </div>
+            <div style={{ fontSize: "14px", fontWeight: 700, color: "#111827" }}>$1,250</div>
+            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "2px" }}>
+              {["14K White", "14K Yellow", "18K Rose", "Platinum"].map((m, idx) => (
+                <span key={m} style={{ fontSize: "9.5px", padding: "4px 8px", borderRadius: `${Math.min(r, 6)}px`, border: idx === 0 ? `1.5px solid ${p}` : "1px solid #e5e7eb", background: idx === 0 ? "#111827" : "#fff", color: idx === 0 ? "#fff" : "#374151", fontWeight: 600 }}>
+                  {m}
+                </span>
+              ))}
+            </div>
+            <button type="button" style={{ marginTop: "6px", width: "100%", border: "none", borderRadius: `${Math.min(r, 10)}px`, padding: "10px 14px", background: p, color: pTxt, fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
+              Select This Setting
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (previewState === "complete") {
+    return (
+      <div style={{ padding: mobile ? "10px" : "16px", background: "#fff", display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "1.15fr 1fr", gap: "14px", alignItems: "start" }}>
+          <div style={{ border: "1px solid #e5e7eb", borderRadius: `${r}px`, background: "#f8fafc", padding: "14px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "190px", position: "relative" }}>
+            <span style={{ position: "absolute", top: "10px", left: "10px", fontSize: "9px", fontWeight: 700, padding: "2px 7px", borderRadius: "999px", background: p, color: pTxt }}>
+              Complete Ring
+            </span>
+            <svg viewBox="0 0 120 120" width="110" height="110" aria-hidden="true">
+              <circle cx="60" cy="68" r="34" fill="none" stroke="#94a3b8" strokeWidth="8" />
+              <polygon points="60,16 74,31 60,46 46,31" fill="#dbeafe" stroke="#0f172a" strokeWidth="1.6" />
+            </svg>
+            <div style={{ fontSize: "9.5px", color: "#64748b", marginTop: "6px" }}>0.52ct Round + Classic Solitaire</div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.06em", color: p, textTransform: "uppercase" }}>
+              COMPLETE RING REVIEW
+            </div>
+            <div style={{ fontSize: "15px", fontWeight: 700, color: "#111827", lineHeight: 1.25 }}>
+              0.52ct Round Diamond + Classic Solitaire
+            </div>
+            <div style={{ fontSize: "15px", fontWeight: 700, color: "#111827" }}>$8,100</div>
+            <div style={{ fontSize: "10px", color: "#475569" }}>
+              Ring Size: <strong>6.0</strong> · Engraving: <strong>Free</strong>
+            </div>
+            <button type="button" style={{ marginTop: "4px", width: "100%", border: "none", borderRadius: `${Math.min(r, 10)}px`, padding: "10px 14px", background: p, color: pTxt, fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
+              Add Complete Ring to Cart
+            </button>
+          </div>
+        </div>
+
+        {(showRevSpecs || showRevTime || showRevCombos || showRevFaq) && (
+          <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: "10px", display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
+            {showRevSpecs && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Specifications &amp; Breakdown</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Ring Specs &amp; Price Breakdown</div>
+              </div>
+            )}
+            {showRevTime && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Delivery &amp; Care</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Your Ring Timeline (4 Steps)</div>
+              </div>
+            )}
+            {showRevCombos && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Curated Pairings</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Recent, Most Selected &amp; Similar Combos</div>
+              </div>
+            )}
+            {showRevFaq && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Buyer Confidence</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Complete Ring FAQ</div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: mobile ? "10px" : "16px", background: "#fff", display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -821,6 +936,40 @@ function DetailReviewPreview({ draft, theme, mobile }) {
           <span style={{ color: p, fontWeight: 700 }}>Pair With Setting &rarr;</span>
         </div>
       )}
+
+      {(showRevSpecs || showRevTime || showRevCombos || showRevFaq) && (
+        <div style={{ borderTop: "1px dashed #cbd5e1", paddingTop: "8px", display: "flex", flexDirection: "column", gap: "6px" }}>
+          <div style={{ fontSize: "8.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "#64748b" }}>
+            Complete Ring Review Page Sections
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
+            {showRevSpecs && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Specifications &amp; Breakdown</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Ring Specs &amp; Price Breakdown</div>
+              </div>
+            )}
+            {showRevTime && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Delivery &amp; Care</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Your Ring Timeline (4 Steps)</div>
+              </div>
+            )}
+            {showRevCombos && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Curated Pairings</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Recent, Most Selected &amp; Similar Combos</div>
+              </div>
+            )}
+            {showRevFaq && (
+              <div style={{ border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "7px 9px", background: "#fff" }}>
+                <div style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" }}>Buyer Confidence</div>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#111827", marginTop: "1px" }}>Complete Ring FAQ</div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
     </div>
   );
@@ -895,6 +1044,14 @@ export default function CustomizePreviewPane({
             3D
           </span>
         )}
+        {(draft.defaultStartWith || "diamond") === "setting" && (
+          <span title="Paired Band" style={{ position: "absolute", bottom: "5px", right: "5px", width: "20px", height: "20px", borderRadius: "5px", background: "#fff", border: "1px solid #cbd5e1", boxShadow: "0 1px 4px rgba(15,23,42,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+              <circle cx="12" cy="14" r="6" fill="none" stroke="#64748b" strokeWidth="2.2" />
+              <polygon points="12,3 15,7 12,10 9,7" fill="#dbeafe" stroke="#0f172a" strokeWidth="1.2" />
+            </svg>
+          </span>
+        )}
         {draft.showCompareOnCards && (
           <span style={{ position: "absolute", top: "5px", right: "5px", fontSize: "8px", fontWeight: 600, padding: "2px 5px", borderRadius: "999px", background: "#fff", border: "1px solid #e5e7eb", color: "#111827" }}>
             ⇄
@@ -948,7 +1105,7 @@ export default function CustomizePreviewPane({
 
         <div className="wsc-ed-seg">
           {[
-            { id: "empty", label: "Empty" },
+            { id: "setting", label: "Setting" },
             { id: "diamond", label: "Diamond" },
             { id: "complete", label: "Complete" },
           ].map((opt) => (
@@ -956,7 +1113,7 @@ export default function CustomizePreviewPane({
               key={opt.id}
               type="button"
               onClick={() => onPreviewStateChange(opt.id)}
-              className={`wsc-ed-seg-btn ${previewState === opt.id ? "is-active" : ""}`}
+              className={`wsc-ed-seg-btn ${previewState === opt.id || (opt.id === "setting" && previewState === "empty") ? "is-active" : ""}`}
             >
               {opt.label}
             </button>
@@ -1002,7 +1159,86 @@ export default function CustomizePreviewPane({
             />
 
             {previewSurface === "detail" ? (
-              <DetailReviewPreview draft={draft} theme={theme} mobile={mobile} />
+              <DetailReviewPreview draft={draft} theme={theme} mobile={mobile} previewState={previewState} />
+            ) : previewState === "setting" || previewState === "empty" ? (
+              <div style={{ padding: mobile ? "10px" : "14px", background: "#fff" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                  <strong style={{ fontSize: "12.5px", color: "#111827" }}>24 Ring Settings</strong>
+                  <span style={{ fontSize: "9.5px", color: "#64748b" }}>Solitaire · Halo · Pavé · Three-Stone</span>
+                </div>
+                <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "10px" }}>
+                  {["All Styles", "Solitaire", "Halo", "Pavé", "14K White", "14K Yellow", "Platinum"].map((chip, idx) => (
+                    <span
+                      key={chip}
+                      style={{
+                        padding: "3px 8px",
+                        fontSize: "9.5px",
+                        borderRadius: `${Math.min(r, 999)}px`,
+                        background: idx === 0 ? p : "#f8fafc",
+                        color: idx === 0 ? pTxt : "#334155",
+                        border: idx === 0 ? `1px solid ${p}` : "1px solid #e5e7eb",
+                        fontWeight: idx === 0 ? 700 : 500,
+                      }}
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
+                  {[
+                    { title: "Classic 4-Prong Solitaire", spec: "14K White Gold · Solitaire", price: "$1,250" },
+                    { title: "Hidden Halo Cathedral", spec: "18K Yellow Gold · Halo", price: "$1,580" },
+                    { title: "Pavé Band Solitaire", spec: "Platinum · Pavé", price: "$1,420" },
+                  ].map((item) => (
+                    <div
+                      key={item.title}
+                      style={{
+                        border: "1px solid #e5e7eb",
+                        borderRadius: `${r}px`,
+                        padding: "10px",
+                        background: "#fff",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        gap: "6px",
+                      }}
+                    >
+                      <div style={{ height: "64px", borderRadius: `${Math.min(r, 8)}px`, background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
+                        {(draft.defaultStartWith || "diamond") === "diamond" && (
+                          <span title="Paired Diamond" style={{ position: "absolute", top: "5px", left: "5px", width: "22px", height: "22px", borderRadius: "6px", background: "#fff", border: "1px solid #cbd5e1", boxShadow: "0 1px 4px rgba(15,23,42,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                              <polygon points="12,3 20,10 12,21 4,10" fill="#dbeafe" stroke="#0f172a" strokeWidth="1.6" />
+                            </svg>
+                          </span>
+                        )}
+                        <svg viewBox="0 0 100 100" width="52" height="52" aria-hidden="true">
+                          <circle cx="50" cy="58" r="24" fill="none" stroke="#94a3b8" strokeWidth="6" />
+                          <polygon points="50,18 60,30 50,40 40,30" fill="#e0f2fe" stroke="#0f172a" strokeWidth="1.4" />
+                        </svg>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "10.5px", fontWeight: 600, color: "#111827" }}>{item.title}</div>
+                        <div style={{ fontSize: "9px", color: "#6b7280", marginTop: "2px" }}>{item.spec}</div>
+                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#111827", margin: "4px 0 6px" }}>{item.price}</div>
+                        <div
+                          style={{
+                            background: p,
+                            color: pTxt,
+                            border: "1px solid rgba(0,0,0,0.08)",
+                            borderRadius: `${btnRad}px`,
+                            textAlign: "center",
+                            padding: "5px",
+                            fontSize: "10px",
+                            fontWeight: 600,
+                          }}
+                        >
+                          Choose Setting
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             ) : (
               <div style={{ padding: mobile ? "10px" : "14px", background: "#fff" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", marginBottom: "10px" }}>

@@ -423,6 +423,10 @@ export default function Customize() {
         "showRecentlyViewed",
         "showRecentActivity",
         "showDetailExtras",
+        "showReviewSpecsAndPrice",
+        "showReviewTimeline",
+        "showReviewCombos",
+        "showReviewFaq",
       ]) {
         if (typeof input[boolKey] === "boolean") patch[boolKey] = input[boolKey];
       }
