@@ -76,3 +76,85 @@ Fresh repo — **no commits yet**, everything untracked on `main`.
 - MongoDB: `prisma migrate` is **not** supported — use `prisma db push`. Prisma Mongo needs a replica set (Atlas free tier is fine)
 - `PRISMA_CLIENT_ENGINE_TYPE=binary` if Prisma engine DLL errors on Windows ARM64
 - Local dev uses cloudflare tunnel; streaming (`defer`/`await`) needs localhost mode
+
+---
+# Ring Builder — Modular React & CSS Architecture Plan
+
+## 1. Goals
+- Replace monolithic files (`byor-strip.js`, `diamond-view.js`, `CustomizePreviewPane.jsx`, `dr-builder.css`) with small, single-responsibility React components and modular CSS files.
+- Eliminate duplicated UI markup (paired badges, spec pills, combo cards, filter bars).
+- Keep Shopify Theme App Extension compatibility by compiling the storefront React app into `extensions/theme-extension/assets/` via Vite.
+
+---
+
+## 2. Proposed Folder & File Structure
+
+```text
+Diamond-Builder/
+├── app/                                # Shopify Embedded Admin App (React Router v7)
+│   ├── components/
+│   │   ├── customize/
+│   │   │   ├── CustomizePreviewPane.jsx
+│   │   │   ├── PreviewStrip.jsx
+│   │   │   ├── CatalogPreview.jsx
+│   │   │   ├── DetailPreview.jsx
+│   │   │   └── ReviewPreview.jsx
+│   │   └── shared/
+│   │       ├── ColorPickerField.jsx
+│   │       └── ToggleRow.jsx
+│   ├── lib/                            # Pure business logic & unit tests
+│   ├── routes/                         # React Router routes & API endpoints
+│   └── styles/
+│       └── customize-preview.css
+│
+├── storefront-src/                     # Modular Storefront React + CSS Source
+│   ├── main.jsx                        # Mounts BYOR strip, catalog, detail, review
+│   ├── state/
+│   │   ├── builderStore.js             # Selected diamond, setting, startWith flow
+│   │   └── storage.js                  # localStorage / URL param helpers
+│   ├── components/
+│   │   ├── strip/
+│   │   │   └── ByorStrip.jsx           # 3-step progress bar (Diamond <-> Setting)
+│   │   ├── catalog/
+│   │   │   ├── DiamondCatalog.jsx
+│   │   │   ├── DiamondFilterBar.jsx
+│   │   │   ├── DiamondGridCard.jsx
+│   │   │   ├── DiamondListRow.jsx      # Structured spec pills + 360° + Compare
+│   │   │   ├── SettingCatalog.jsx
+│   │   │   └── SettingFilterBar.jsx    # Metal swatches, Price/Width/Weight scales
+│   │   ├── detail/
+│   │   │   ├── DiamondDetail.jsx
+│   │   │   ├── SettingDetail.jsx
+│   │   │   ├── MetalCylindricalBar.jsx # Silver -> Gold -> Platinum pill bar
+│   │   │   └── PairedBadgePopover.jsx  # Shared Paired Diamond / Paired Band badge
+│   │   └── review/
+│   │       ├── CompleteRingReview.jsx
+│   │       ├── RingSpecsBreakdown.jsx
+│   │       ├── RingTimeline.jsx
+│   │       ├── CombosSection.jsx       # Recent, Most Selected & Similar Combos
+│   │       └── CompleteRingFaq.jsx
+│   └── styles/
+│       ├── tokens.css                  # CSS variables (--wsc-primary, --wsc-radius)
+│       ├── strip.css
+│       ├── catalog.css
+│       ├── detail.css
+│       └── review.css
+│
+├── extensions/theme-extension/
+│   ├── assets/                         # Compiled Vite bundle output (byor-bundle.js / .css)
+│   ├── blocks/
+│   └── snippets/
+│
+├── prisma/
+│   └── schema.prisma
+└── vite.storefront.config.js           # Builds storefront-src/ -> extensions/.../assets/
+```
+
+---
+
+## 3. Migration Phases
+1. **Phase 1 — Admin Preview Split:** Split `app/components/CustomizePreviewPane.jsx` into `app/components/customize/*` with no behavior changes.
+2. **Phase 2 — Storefront Vite Setup:** Add `vite.storefront.config.js` to bundle `storefront-src/` into `extensions/theme-extension/assets/`.
+3. **Phase 3 — Extract Shared Storefront Components:** Move `PairedBadgePopover`, `ByorStrip`, `DiamondListRow`, `SettingFilterBar`, and `CompleteRingReview` into modular `.jsx` + `.css` files.
+4. **Phase 4 — Verify & Clean Up:** Run `npm test`, `npx eslint`, and `shopify app dev` to verify all flows (`Start with Diamond` and `Start with Setting`).
+

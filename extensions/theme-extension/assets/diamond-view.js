@@ -2965,7 +2965,7 @@
   function renderListTable(diamonds) {
     var selectedId = getSelectedDiamondId();
     var wishlist = getWishlistSet();
-    var showCompare = cu.showCompareOnCards === true;
+    var showCompare = cu.showCompareOnCards !== false;
     var allow3D = cu.enable3DViewer !== false;
 
     return (
@@ -2976,14 +2976,14 @@
           var isSelected = Boolean(selectedId && sid === selectedId);
           var isWish = wishlist.has(sid);
           var isComp = showCompare && isInCompare(sid);
-          var specBits = [
-            d.gemType,
-            d.intensity,
-            d.color || d.colore,
-            d.clarity,
-            d.cut,
-            d.table != null ? "Table " + d.table + "%" : "",
-            d.depth != null ? "Depth " + d.depth + "%" : "",
+          var specChips = [
+            d.shape ? { k: "Shape", v: d.shape } : null,
+            d.carat != null ? { k: "Carat", v: d.carat + "ct" } : null,
+            (d.color || d.colore) ? { k: "Color", v: d.color || d.colore } : null,
+            d.clarity ? { k: "Clarity", v: d.clarity } : null,
+            d.cut ? { k: "Cut", v: d.cut } : null,
+            d.table != null ? { k: "Table", v: d.table + "%" } : null,
+            d.depth != null ? { k: "Depth", v: d.depth + "%" } : null,
           ].filter(Boolean);
 
           return (
@@ -2993,21 +2993,37 @@
             esc(d.id) +
             '">' +
             '<div class="wsc-lrow-media">' +
-            (allow3D ? '<span class="wsc-lcard-360">360°</span>' : "") +
             renderStoneVisual(d, "wsc-lrow-img", "wsc-diamond-svg--list") +
+            (allow3D
+              ? '<button type="button" class="wsc-lrow-360-btn" data-wsc-quick="' +
+                esc(d.id) +
+                '" title="Open 360° view" aria-label="Open 360° view">360°</button>'
+              : "") +
             "</div>" +
             '<div class="wsc-lrow-info">' +
+            '<div class="wsc-lrow-head">' +
             '<h3 class="wsc-lrow-title">' +
             esc(d.title || "Diamond") +
             "</h3>" +
-            '<p class="wsc-lrow-meta">' +
-            esc(specBits.join(" · ")) +
-            "</p>" +
-            '<div class="wsc-lcard-cert">' +
+            '<span class="wsc-lcard-cert">' +
             ICON_SHIELD +
             "<span>" +
             esc((d.certificate || "Lab") + " Certified") +
-            "</span></div></div>" +
+            "</span></span>" +
+            "</div>" +
+            '<div class="wsc-lrow-specs-grid">' +
+            specChips
+              .map(function (s) {
+                return (
+                  '<span class="wsc-lrow-spec-pill"><em>' +
+                  esc(s.k) +
+                  "</em><strong>" +
+                  esc(s.v) +
+                  "</strong></span>"
+                );
+              })
+              .join("") +
+            "</div></div>" +
             '<div class="wsc-lrow-actions">' +
             '<strong class="wsc-lrow-price">' +
             esc(formatMoney(d.price)) +

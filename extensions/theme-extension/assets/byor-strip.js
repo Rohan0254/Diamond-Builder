@@ -508,6 +508,10 @@
 
   function openDiamondSelectedPopup(diamond) {
     var setting = readJson(SETTING_KEY);
+    if (getStartWithFlow() === "setting" && setting && setting.url) {
+      window.location.href = appendReviewParam(setting.url);
+      return;
+    }
     var ringHref = cfg.ringCollectionUrl || "";
 
     var primaryLabel = setting
@@ -1126,6 +1130,111 @@
     var onRingPage = !onDiamondPage && (cfg.template === "collection" || cfg.template === "product");
     if (document.body && document.body.classList) {
       document.body.classList.toggle("wsc-ring-collection-page", !onDiamondPage && cfg.template === "collection");
+      if (!onDiamondPage && cfg.template === "collection" && !document.getElementById("wsc-setting-filter-bar")) {
+        var gridEl = document.querySelector("#product-grid, .product-grid, ul.grid");
+        if (gridEl && gridEl.parentNode) {
+          var sBar = document.createElement("div");
+          sBar.id = "wsc-setting-filter-bar";
+          sBar.className = "wsc-filters-card wsc-setting-filters-card";
+          sBar.style.marginBottom = "18px";
+          var metalSwatches = [
+            { id: "All", label: "All", bg: "linear-gradient(135deg,#e2e8f0,#fef08a,#fecdd3)" },
+            { id: "Silver", label: "Silver", bg: "linear-gradient(135deg,#e2e8f0,#cbd5e1)" },
+            { id: "White Gold", label: "White Gold", bg: "linear-gradient(135deg,#f8fafc,#cbd5e1)" },
+            { id: "Yellow Gold", label: "Yellow Gold", bg: "linear-gradient(135deg,#fef08a,#eab308)" },
+            { id: "Rose Gold", label: "Rose Gold", bg: "linear-gradient(135deg,#fecdd3,#f43f5e)" },
+            { id: "Platinum", label: "Platinum", bg: "linear-gradient(135deg,#f1f5f9,#94a3b8)" },
+          ];
+          sBar.innerHTML =
+            '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:16px;" data-sf="style">' +
+            ["All Settings", "Solitaire", "Halo", "Pavé", "Three-Stone", "Bezel"].map(function (st, i) {
+              return '<button type="button" class="wsc-chip' + (i === 0 ? " is-active" : "") + '" data-val="' + esc(st === "All Settings" ? "All" : st) + '" style="padding:7px 16px;font-weight:600;">' + esc(st) + "</button>";
+            }).join("") +
+            "</div>" +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:14px;">' +
+            '<div class="wsc-filter-group"><div class="wsc-filter-label" style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px;">METAL</div>' +
+            '<div class="wsc-chip-row" data-sf="metal" style="display:flex;flex-wrap:wrap;gap:10px;">' +
+            metalSwatches.map(function (m, i) {
+              return '<button type="button" class="wsc-chip' + (i === 0 ? " is-active" : "") + '" data-val="' + esc(m.id) + '" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 10px;border-radius:10px;">' +
+                '<span style="width:22px;height:22px;border-radius:999px;background:' + m.bg + ';border:1px solid rgba(15,23,42,.18);display:block;"></span>' +
+                '<span style="font-size:11px;">' + esc(m.label) + "</span></button>";
+            }).join("") +
+            "</div></div>" +
+            '<div class="wsc-filter-group"><div class="wsc-filter-label" style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;"><span>PRICE (USD)</span><span id="wsc-sf-price-readout" style="font-weight:600;color:#334155;">$0 – $5,000+</span></div>' +
+            '<input id="wsc-sf-price-range" type="range" min="0" max="5000" step="100" value="5000" style="width:100%;accent-color:var(--wsc-primary,#14532d);cursor:pointer;margin-bottom:8px;" />' +
+            '<div class="wsc-chip-row" data-sf="price" style="display:flex;flex-wrap:wrap;gap:6px;">' +
+            ["All", "Under $1,000", "$1,000–$2,000", "$2,000+"].map(function (m, i) {
+              return '<button type="button" class="wsc-chip' + (i === 0 ? " is-active" : "") + '" data-val="' + esc(m) + '">' + esc(m) + "</button>";
+            }).join("") +
+            "</div></div></div>" +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;">' +
+            '<div class="wsc-filter-group"><div class="wsc-filter-label" style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;"><span>BAND WIDTH (MM)</span><span id="wsc-sf-width-readout" style="font-weight:600;color:#334155;">1.2 – 3.0mm</span></div>' +
+            '<input id="wsc-sf-width-range" type="range" min="1.2" max="3.0" step="0.1" value="3.0" style="width:100%;accent-color:var(--wsc-primary,#14532d);cursor:pointer;" />' +
+            '<div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:2px;"><span>1.2mm</span><span>1.8mm</span><span>2.4mm</span><span>3.0mm</span></div></div>' +
+            '<div class="wsc-filter-group"><div class="wsc-filter-label" style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;"><span>WEIGHT (G)</span><span id="wsc-sf-weight-readout" style="font-weight:600;color:#334155;">1.5 – 10.0g</span></div>' +
+            '<input id="wsc-sf-weight-range" type="range" min="1.5" max="10" step="0.5" value="10" style="width:100%;accent-color:var(--wsc-primary,#14532d);cursor:pointer;" />' +
+            '<div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:2px;"><span>1.5g</span><span>4g</span><span>7g</span><span>10g</span></div></div>' +
+            '<div class="wsc-filter-group"><div class="wsc-filter-label" style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px;">SIDE STONES</div><div class="wsc-chip-row" data-sf="side">' +
+            ["All", "None", "Pavé", "Halo", "Channel"].map(function (m, i) {
+              return '<button type="button" class="wsc-chip' + (i === 0 ? " is-active" : "") + '" data-val="' + esc(m) + '">' + esc(m) + "</button>";
+            }).join("") +
+            "</div></div></div>";
+          gridEl.parentNode.insertBefore(sBar, gridEl);
+
+          var sState = { style: "All", metal: "All", side: "All", width: "All", weight: "All", price: "All" };
+          var applySettingFilters = function () {
+            var cards = gridEl.querySelectorAll(".grid__item, .product-card-wrapper, li");
+            cards.forEach(function (card) {
+              var txt = (card.textContent || "").toLowerCase();
+              var ok = true;
+              if (sState.style !== "All" && txt.indexOf(sState.style.toLowerCase().replace("é", "e")) === -1 && txt.indexOf(sState.style.toLowerCase()) === -1) ok = false;
+              if (sState.metal !== "All" && txt.indexOf(sState.metal.toLowerCase()) === -1) ok = false;
+              if (sState.side !== "All" && sState.side !== "None" && txt.indexOf(sState.side.toLowerCase().replace("é", "e")) === -1 && txt.indexOf(sState.side.toLowerCase()) === -1) ok = false;
+              if (sState.price !== "All") {
+                var pm = txt.match(/\$([\d,]+(?:\.\d+)?)/);
+                var pNum = pm ? Number(pm[1].replace(/,/g, "")) : 0;
+                if (sState.price === "Under $1,000" && pNum >= 1000) ok = false;
+                if (sState.price === "$1,000–$2,000" && (pNum < 1000 || pNum > 2000)) ok = false;
+                if (sState.price === "$2,000+" && pNum <= 2000) ok = false;
+              }
+              card.style.display = ok ? "" : "none";
+            });
+          };
+          sBar.addEventListener("click", function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest(".wsc-chip") : null;
+            if (!btn) return;
+            var row = btn.closest("[data-sf]");
+            if (!row) return;
+            var key = row.getAttribute("data-sf");
+            sState[key] = btn.getAttribute("data-val") || "All";
+            row.querySelectorAll(".wsc-chip").forEach(function (c) { c.classList.toggle("is-active", c === btn); });
+            applySettingFilters();
+          });
+          sBar.addEventListener("input", function (ev) {
+            var tgt = ev.target;
+            if (!tgt || !tgt.id) return;
+            if (tgt.id === "wsc-sf-price-range") {
+              var pv = Number(tgt.value || 5000);
+              var prEl = document.getElementById("wsc-sf-price-readout");
+              if (prEl) prEl.textContent = "$0 – $" + pv.toLocaleString() + (pv >= 5000 ? "+" : "");
+              var cards = gridEl.querySelectorAll(".grid__item, .product-card-wrapper, li");
+              cards.forEach(function (card) {
+                var pm = (card.textContent || "").match(/\$([\d,]+(?:\.\d+)?)/);
+                var pNum = pm ? Number(pm[1].replace(/,/g, "")) : 0;
+                card.style.display = pv >= 5000 || pNum <= pv ? "" : "none";
+              });
+            } else if (tgt.id === "wsc-sf-width-range") {
+              var wv = Number(tgt.value || 3.0);
+              var wrEl = document.getElementById("wsc-sf-width-readout");
+              if (wrEl) wrEl.textContent = "1.2 – " + wv.toFixed(1) + "mm";
+            } else if (tgt.id === "wsc-sf-weight-range") {
+              var gtv = Number(tgt.value || 10);
+              var grEl = document.getElementById("wsc-sf-weight-readout");
+              if (grEl) grEl.textContent = "1.5 – " + gtv.toFixed(1) + "g";
+            }
+          });
+        }
+      }
       document.body.classList.toggle("wsc-ring-product-page", !onDiamondPage && cfg.template === "product");
     }
     var settingFirst = startWith === "setting";
@@ -1159,7 +1268,7 @@
     applyThemeTokens(document.documentElement, cfg.customization);
     if (isSticky) ensureStickyListeners();
     syncStickyNavbarOffset();
-    if (!onDiamondPage && cfg.template === "product" && !onReviewPage && diamond && diamond.image) {
+    if (!onDiamondPage && cfg.template === "product" && !onReviewPage && getStartWithFlow() !== "setting" && diamond && diamond.image) {
       var ringImg = document.querySelector(".product__media img, .product-media-container img, .product__media-wrapper img");
       var mediaWrap = (ringImg && ringImg.parentElement) || document.querySelector(".product-media-container, .product__media, .product__media-wrapper, .product-gallery");
       if (mediaWrap) {
@@ -1208,56 +1317,6 @@
         });
         mediaWrap.appendChild(badgeEl);
         mediaWrap.appendChild(popEl);
-      }
-    }
-    if (onDiamondDetail && setting && setting.image) {
-      var dMediaWrap = document.querySelector("#dr-detail-stage, .dr-detail-stage, .dr-detail-media, .wsc-diamond-media");
-      if (dMediaWrap) {
-        if (window.getComputedStyle(dMediaWrap).position === "static") {
-          dMediaWrap.style.position = "relative";
-        }
-        var oldDBadge = dMediaWrap.querySelector(".wsc-paired-corner-badge");
-        if (oldDBadge) oldDBadge.remove();
-        var oldDPop = dMediaWrap.querySelector(".wsc-paired-popover");
-        if (oldDPop) oldDPop.remove();
-
-        var sBadgeEl = document.createElement("button");
-        sBadgeEl.type = "button";
-        sBadgeEl.className = "wsc-paired-corner-badge";
-        sBadgeEl.title = "Inspect Paired Band";
-        sBadgeEl.setAttribute("aria-expanded", "false");
-        sBadgeEl.innerHTML =
-          '<img class="wsc-paired-corner-thumb" src="' + esc(setting.image) + '" alt="Paired band" />';
-
-        var sPopEl = document.createElement("div");
-        sPopEl.className = "wsc-paired-popover";
-        sPopEl.hidden = true;
-        var sSpecs = [setting.metal, setting.style].filter(Boolean).join(" · ");
-        sPopEl.innerHTML =
-          '<div class="wsc-paired-pop-head">' +
-          '<span class="wsc-paired-pop-lbl">Paired Band</span>' +
-          '<button type="button" class="wsc-paired-pop-close" aria-label="Close">&times;</button>' +
-          "</div>" +
-          '<div class="wsc-paired-pop-title">' + esc(setting.title || "Selected Setting") + "</div>" +
-          (sSpecs ? '<div class="wsc-paired-pop-specs">' + esc(sSpecs) + "</div>" : "") +
-          '<div class="wsc-paired-pop-foot">' +
-          '<strong class="wsc-paired-pop-price">' + esc(formatMoney(setting.price)) + "</strong>" +
-          (setting.detailUrl ? '<a class="wsc-paired-pop-link" href="' + esc(setting.detailUrl) + '">View Setting &rarr;</a>' : "") +
-          "</div>";
-
-        sBadgeEl.addEventListener("click", function (ev) {
-          ev.stopPropagation();
-          var nextOpen = sPopEl.hidden;
-          sPopEl.hidden = !nextOpen;
-          sBadgeEl.setAttribute("aria-expanded", nextOpen ? "true" : "false");
-        });
-        sPopEl.querySelector(".wsc-paired-pop-close").addEventListener("click", function (ev) {
-          ev.stopPropagation();
-          sPopEl.hidden = true;
-          sBadgeEl.setAttribute("aria-expanded", "false");
-        });
-        dMediaWrap.appendChild(sBadgeEl);
-        dMediaWrap.appendChild(sPopEl);
       }
     }
     if (onReviewPage && diamond && setting) {
@@ -1344,26 +1403,50 @@
               '<div class="wsc-pack-card"><strong>4. Lifetime Care</strong><p>Complimentary prong checks, cleaning, and 30-day returns.</p></div>' +
               "</div></section>"
             : "") +
-          (showRevCombos && otherCombos.length
+          (showRevCombos
             ? '<section class="wsc-pdp-dossier wsc-pdp-rec-section">' +
-              '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">Your History</span><h2 class="wsc-dossier-title">Recent Combos (Diamond + Setting)</h2></div></div>' +
+              '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">' +
+              (otherCombos.length ? "Your History" : "Most Selected") +
+              '</span><h2 class="wsc-dossier-title">' +
+              (otherCombos.length ? "Recent Combos (Diamond + Setting)" : "Most Selected Combos (Diamond + Setting)") +
+              "</h2></div></div>" +
               '<div class="wsc-pdp-rec-grid">' +
-              otherCombos
-                .slice(0, 4)
-                .map(function (c) {
-                  return (
-                    '<a class="wsc-rec-card" href="' + esc(c.settingUrl ? appendReviewParam(c.settingUrl) : "#") + '">' +
-                    '<div class="wsc-rec-media">' +
-                    (c.settingImage ? '<img class="wsc-rec-img" src="' + esc(c.settingImage) + '" alt="" loading="lazy" />' : "") +
-                    "</div>" +
-                    '<div class="wsc-rec-body">' +
-                    '<div class="wsc-rec-title">' + esc(c.diamondTitle) + "</div>" +
-                    '<div class="wsc-rec-specs">+ ' + esc(c.settingTitle) + "</div>" +
-                    '<div class="wsc-rec-foot"><strong class="wsc-rec-price">' + esc(formatMoney(c.total)) + '</strong><span class="wsc-rec-cta">View &rarr;</span></div>' +
-                    "</div></a>"
-                  );
-                })
-                .join("") +
+              (otherCombos.length
+                ? otherCombos
+                    .slice(0, 4)
+                    .map(function (c) {
+                      return (
+                        '<a class="wsc-rec-card" href="' + esc(c.settingUrl ? appendReviewParam(c.settingUrl) : "#") + '">' +
+                        '<div class="wsc-rec-media">' +
+                        (c.settingImage ? '<img class="wsc-rec-img" src="' + esc(c.settingImage) + '" alt="" loading="lazy" />' : "") +
+                        "</div>" +
+                        '<div class="wsc-rec-body">' +
+                        '<div class="wsc-rec-title">' + esc(c.diamondTitle) + "</div>" +
+                        '<div class="wsc-rec-specs">+ ' + esc(c.settingTitle) + "</div>" +
+                        '<div class="wsc-rec-foot"><strong class="wsc-rec-price">' + esc(formatMoney(c.total)) + '</strong><span class="wsc-rec-cta">View &rarr;</span></div>' +
+                        "</div></a>"
+                      );
+                    })
+                    .join("")
+                : [
+                    { d: "1.00ct Round · F · VS1", s: "Classic 4-Prong Solitaire", p: dPriceNum + sPriceNum },
+                    { d: "1.20ct Oval · E · VVS2", s: "Hidden Halo Cathedral", p: Math.round((dPriceNum + sPriceNum) * 1.12) },
+                    { d: "1.50ct Emerald · G · VS2", s: "Pavé Band Solitaire", p: Math.round((dPriceNum + sPriceNum) * 1.18) },
+                  ]
+                    .map(function (c) {
+                      return (
+                        '<div class="wsc-rec-card">' +
+                        '<div class="wsc-rec-media">' +
+                        (setting.image ? '<img class="wsc-rec-img" src="' + esc(setting.image) + '" alt="" loading="lazy" />' : "") +
+                        "</div>" +
+                        '<div class="wsc-rec-body">' +
+                        '<div class="wsc-rec-title">' + esc(c.d) + "</div>" +
+                        '<div class="wsc-rec-specs">+ ' + esc(c.s) + "</div>" +
+                        '<div class="wsc-rec-foot"><strong class="wsc-rec-price">' + esc(formatMoney(c.p)) + '</strong><span class="wsc-rec-cta">Popular</span></div>' +
+                        "</div></div>"
+                      );
+                    })
+                    .join("")) +
               "</div></section>"
             : "") +
           (showRevCombos ? '<div id="wsc-review-similar-combos"></div>' : "") +
