@@ -1268,7 +1268,7 @@
     applyThemeTokens(document.documentElement, cfg.customization);
     if (isSticky) ensureStickyListeners();
     syncStickyNavbarOffset();
-    if (!onDiamondPage && cfg.template === "product" && !onReviewPage && getStartWithFlow() !== "setting" && diamond && diamond.image) {
+    if (!onDiamondPage && cfg.template === "product" && (onReviewPage || getStartWithFlow() !== "setting") && diamond && diamond.image) {
       var ringImg = document.querySelector(".product__media img, .product-media-container img, .product__media-wrapper img");
       var mediaWrap = (ringImg && ringImg.parentElement) || document.querySelector(".product-media-container, .product__media, .product__media-wrapper, .product-gallery");
       if (mediaWrap) {
@@ -1371,8 +1371,34 @@
         var showRevTime = rCu.showReviewTimeline !== false;
         var showRevCombos = rCu.showReviewCombos !== false;
         var showRevFaq = rCu.showReviewFaq !== false;
+        var estDate = new Date(Date.now() + 10 * 86400000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+        var reviewTopHtml =
+          '<section class="wsc-pdp-dossier" style="margin-bottom:18px;">' +
+          '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px;">' +
+          '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#f8fafc;display:flex;align-items:center;gap:12px;">' +
+          '<span style="font-size:20px;">🎁</span>' +
+          '<div><span style="display:inline-block;font-size:10px;font-weight:700;background:#111827;color:#fff;padding:2px 8px;border-radius:999px;margin-bottom:4px;">Complimentary Gift</span>' +
+          '<div style="font-size:12.5px;font-weight:700;color:#0f172a;">Free Lab-Grown Diamond Studs on orders over $3,000</div>' +
+          '<div style="font-size:11px;color:#64748b;">1/2 Carat Total Weight in Sterling Silver</div></div></div>' +
+          '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#f8fafc;display:flex;align-items:center;gap:10px;font-size:12.5px;color:#0f172a;">' +
+          '<span>🚚</span><span>Order now for insured delivery by <strong>' + esc(estDate) + "</strong>.</span></div></div>" +
+          '<div style="border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;padding:12px 0;margin-bottom:14px;text-align:center;">' +
+          '<div style="font-size:12px;color:#475569;margin-bottom:8px;">Need real-time customization or assistance?</div>' +
+          '<div style="display:flex;justify-content:center;gap:28px;flex-wrap:wrap;font-size:12px;font-weight:600;color:#0f172a;">' +
+          '<a href="/pages/contact" style="color:inherit;text-decoration:none;">📞 Call Concierge</a>' +
+          '<a href="/pages/contact" style="color:inherit;text-decoration:none;">💬 Text Us</a>' +
+          '<a href="/pages/contact" style="color:inherit;text-decoration:none;">✉️ Email Us</a>' +
+          "</div></div>" +
+          '<div class="wsc-faq-list">' +
+          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Description</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Custom-crafted ' + esc(setting.title || "ring setting") + " paired with your " + esc(diamond.title || "selected diamond") + ", hand-set and inspected by our master jewelers.</div></details>" +
+          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Product Details</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Center Stone: ' + esc(diamond.title || "Diamond") + " (" + esc(dCert) + " Certified) · Setting: " + esc(setting.title || "Ring Setting") + " · Total: " + esc(formatMoney(totalNum)) + ".</div></details>" +
+          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Free Shipping &amp; Returns</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Complimentary insured express shipping and 30-day hassle-free returns on every complete ring.</div></details>' +
+          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Lifetime Warranty &amp; Resizing</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Includes complimentary resizing within 30 days and lifetime prong, polish, and manufacturing coverage.</div></details>' +
+          "</div></section>";
 
         lowerEl.innerHTML =
+          reviewTopHtml +
           (showRevSpecs
             ? '<section class="wsc-pdp-dossier">' +
               '<div class="wsc-dossier-head"><div><span class="wsc-dossier-eyebrow">Paired Ring Summary</span><h2 class="wsc-dossier-title">Diamond &amp; Setting Specifications</h2></div></div>' +

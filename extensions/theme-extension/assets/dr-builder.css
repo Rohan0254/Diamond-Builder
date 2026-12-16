@@ -2471,6 +2471,12 @@ body.wsc-review-mode [id^="price-"],
 body.wsc-review-mode .product__vendor {
   display: none !important;
 }
+body.wsc-review-mode .product__media-wrapper,
+body.wsc-review-mode .product-media-container {
+  max-width: 80% !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
 
 /* Setting Catalog Filter Bar — match Diamond Catalog filter UI */
 .wsc-setting-filters-card {
