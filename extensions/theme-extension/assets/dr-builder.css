@@ -5163,3 +5163,33 @@ button.wsc-scale-cell.is-active.is-stone::after {
 .wsc-2d-shell.is-dark .wsc-2d-tooltip {
   color: #94a3b8;
 }
+
+/* Hide Diamond Detail eyebrow labels and Loose Stone / APR / Selected for Ring sub-bar */
+.wsc-dossier-eyebrow,
+.wsc-pdp-subbar,
+.wsc-pdp-apr,
+.wsc-pdp-selected-pill { display: none !important; }
+
+
+/* Sticky floating bottom CTA on Diamond Detail (50% width, shown when hero CTA scrolls out) */
+.wsc-pdp-bottom-cta {
+  position: fixed !important;
+  bottom: 14px !important;
+  left: 50% !important;
+  transform: translate(-50%, 16px) !important;
+  width: min(460px, calc(100% - 24px)) !important;
+  padding: 12px 16px !important;
+  z-index: 90 !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.22s ease, transform 0.22s ease !important;
+}
+.wsc-pdp-bottom-cta.is-visible {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: translate(-50%, 0) !important;
+}
+

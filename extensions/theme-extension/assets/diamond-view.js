@@ -681,7 +681,7 @@
       "</div>" +
       '<div class="wsc-cert-dossier">' +
       '<div class="wsc-cert-dossier-top">' +
-      '<div><span class="wsc-cert-eyebrow">Certified Dossier</span><div class="wsc-cert-num">' +
+      '<div><div class="wsc-cert-num">' +
       esc([diamond.certificate, certNum].filter(Boolean).join(" ")) +
       "</div></div>" +
       '<span class="wsc-cert-verified">VERIFIED</span>' +
@@ -2004,15 +2004,7 @@
           list.forEach(function (it) {
             rbMap[String(it.id)] = it;
           });
-          recentBuysSlot.innerHTML =
-            '<section class="wsc-pdp-dossier wsc-pdp-rec-section">' +
-            '<div class="wsc-dossier-head">' +
-            '<div><span class="wsc-dossier-eyebrow">Community Activity</span><h2 class="wsc-dossier-title">Recently Paired &amp; Added Diamonds</h2></div>' +
-            "</div>" +
-            '<div class="wsc-pdp-rec-grid">' +
-            list.map(buildRecCardHtml).join("") +
-            "</div></section>";
-          wireRecCardClicks(recentBuysSlot, rbMap, inPopup);
+          recentBuysSlot.innerHTML = "";
         })
         .catch(function () {
           /* ignore recent activity fetch errors */
@@ -2050,7 +2042,7 @@
       simSlot.innerHTML =
         '<section class="wsc-pdp-dossier wsc-pdp-rec-section">' +
         '<div class="wsc-dossier-head">' +
-        '<div><span class="wsc-dossier-eyebrow">Curated Matches</span><h2 class="wsc-dossier-title">Similar Diamonds</h2></div>' +
+        '<div><h2 class="wsc-dossier-title">Similar Diamonds</h2></div>' +
         '<a class="wsc-dossier-link" href="' +
         esc(backInfo.url) +
         '">Browse All ' +
@@ -2243,25 +2235,7 @@
         desc: "Includes ultrasonic cleaning, prong inspections, and 30-day no-questions returns.",
       },
     ];
-    return (
-      '<section class="wsc-pdp-dossier wsc-pdp-packaging">' +
-      '<div class="wsc-dossier-head">' +
-      '<div><span class="wsc-dossier-eyebrow">White-Glove Delivery</span><h2 class="wsc-dossier-title">What\'s Included With Your Order</h2></div>' +
-      "</div>" +
-      '<div class="wsc-pack-grid">' +
-      items
-        .map(function (it) {
-          return (
-            '<div class="wsc-pack-card">' +
-            '<span class="wsc-pack-ico">' + it.icon + "</span>" +
-            "<strong>" + esc(it.title) + "</strong>" +
-            "<p>" + esc(it.desc) + "</p>" +
-            "</div>"
-          );
-        })
-        .join("") +
-      "</div></section>"
-    );
+    return "";
   }
 
   function buildPdpBottomCtaHtml(diamond, isSelected) {
@@ -2274,9 +2248,9 @@
       '<div class="wsc-bottom-steps">' +
       '<span class="is-done">1. Select Diamond</span>' +
       "<span>&rarr;</span>" +
-      "<span>2. Choose Ring Setting</span>" +
+      "<span>2. Choose Setting</span>" +
       "<span>&rarr;</span>" +
-      "<span>3. Handcrafted &amp; Insured Delivery</span>" +
+      "<span>3. Review Ring</span>" +
       "</div></div>" +
       '<button type="button" class="wsc-choose-btn' +
       (isSelected ? " wsc-choose-btn--selected" : "") +
@@ -2554,7 +2528,7 @@
       '<h1 class="wsc-pdp-title">' + esc(diamond.title || "Diamond") + "</h1>" +
       '<div class="wsc-pdp-price-row">' +
       '<span class="wsc-pdp-price">' + esc(formatMoney(diamond.price)) + "</span>" +
-      '<span class="wsc-pdp-monthly">Loose Stone · From <strong>' + esc(formatMoney(monthly)) + "/mo</strong> at 0% APR</span>" +
+      "" +
       (isSelected ? '<span class="wsc-detail-selected-pill">' + ICON_DIAMOND + " Selected for Ring</span>" : "") +
       "</div></div>" +
       (function () {
@@ -2622,11 +2596,7 @@
       '" id="wsc-choose-diamond-btn">' +
       (isSelected ? "Selected — Continue Pairing Setting &rarr;" : "Select This Diamond") +
       "</button>" +
-      '<div id="wsc-detail-cart-status">' +
-      '<button type="button" class="wsc-btn-outline-full" id="wsc-add-loose-btn">' +
-      "Add Loose Diamond · " + esc(formatMoney(diamond.price)) +
-      "</button>" +
-      "</div></div>" +
+      '<div id="wsc-detail-cart-status"></div></div>' +
       '<div class="wsc-pdp-trust">' +
       [
         { icon: ICON_TRUCK, label: "Free Insured Shipping" },
@@ -2645,7 +2615,7 @@
       "</div></div></div>" +
       '<section class="wsc-pdp-dossier">' +
       '<div class="wsc-dossier-head">' +
-      '<div><span class="wsc-dossier-eyebrow">Certified Dossier</span><h2 class="wsc-dossier-title">Technical Specifications</h2></div>' +
+      '<div><h2 class="wsc-dossier-title">Technical Specifications</h2></div>' +
       '<button type="button" class="wsc-dossier-link" id="wsc-open-cert-link">' +
       "View Official Certificate" +
       ((diamond.reportNo || diamond.ReportNo) ? " (" + esc(diamond.reportNo || diamond.ReportNo) + ")" : "") +
@@ -2729,6 +2699,17 @@
     }
 
     var chooseBtn = document.getElementById("wsc-choose-diamond-btn");
+    var bottomCtaEl = host.querySelector(".wsc-pdp-bottom-cta");
+    if (chooseBtn && bottomCtaEl && typeof IntersectionObserver !== "undefined") {
+      var ctaObs = new IntersectionObserver(
+        function (entries) {
+          var ent = entries && entries[0];
+          if (ent) bottomCtaEl.classList.toggle("is-visible", !ent.isIntersecting);
+        },
+        { threshold: 0.05 },
+      );
+      ctaObs.observe(chooseBtn);
+    }
     if (chooseBtn && window.WscByor) {
       chooseBtn.addEventListener("click", function () {
         window.WscByor.chooseDiamond(diamond);
