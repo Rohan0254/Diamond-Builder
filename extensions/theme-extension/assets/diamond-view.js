@@ -1910,54 +1910,135 @@
       .slice(0, 4);
   }
 
-  function buildRecCardHtml(item) {
-    var specs = [
-      item.carats != null ? item.carats + " ct" : "",
-      item.color || item.colore || "",
-      item.clarity || "",
-      item.cut || "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    var cert = String(item.report || item.lab || "").toUpperCase();
-    var href = detailUrlFor(item.id, cfg.pageType);
+  function buildRecCardHtml(d) {
+    var selectedId = getSelectedDiamondId();
+    var wishlist = getWishlistSet();
+    var showCompare = cu.showCompareOnCards === true;
+    var sid = String(d.id);
+    var isSelected = Boolean(selectedId && sid === selectedId);
+    var isWish = wishlist.has(sid);
+    var isComp = showCompare && isInCompare(sid);
+    var specParts = [d.gemType, d.intensity, d.color || d.colore, d.clarity, d.cut].filter(Boolean);
+    if (!specParts.length && (d.shape || d.category)) specParts = [d.shape || d.category];
+    var specHtml = esc(specParts.join(" · "));
+    var certText = (d.certificate || d.report || d.lab || "Lab") + " Certified";
+
     return (
-      '<a class="wsc-rec-card" href="' +
-      esc(href) +
-      '" data-wsc-rec-id="' +
-      esc(item.id) +
+      '<article class="wsc-lcard' +
+      (isSelected ? " is-selected" : "") +
+      '" data-wsc-open="' +
+      esc(d.id) +
       '">' +
-      '<div class="wsc-rec-media">' +
-      renderStoneVisual(item, "wsc-rec-img", "wsc-diamond-svg--card") +
-      (cert ? '<span class="wsc-rec-cert">' + esc(cert) + "</span>" : "") +
+      '<div class="wsc-lcard-media">' +
+      '<div class="wsc-lcard-icons">' +
+      '<button type="button" class="wsc-icon-circle' +
+      (isWish ? " is-wish" : "") +
+      '" data-wsc-wish="' +
+      esc(d.id) +
+      '" aria-label="Wishlist">' +
+      iconHeart(isWish) +
+      "</button>" +
       "</div>" +
-      '<div class="wsc-rec-body">' +
-      '<div class="wsc-rec-title">' +
-      esc(item.title || (item.shape ? item.shape + " Diamond" : "Certified Diamond")) +
+      '<div class="wsc-lcard-visual">' +
+      renderStoneVisual(d, "wsc-lcard-img", "wsc-diamond-svg--card") +
       "</div>" +
-      (specs ? '<div class="wsc-rec-specs">' + esc(specs) + "</div>" : "") +
-      '<div class="wsc-rec-foot">' +
-      '<strong class="wsc-rec-price">' +
-      esc(formatMoney(item.price)) +
+      '<button type="button" class="wsc-icon-circle wsc-lcard-quick" data-wsc-quick="' +
+      esc(d.id) +
+      '" title="Quick view" aria-label="Quick view diamond details">' +
+      ICON_EYE +
+      "</button></div>" +
+      '<div class="wsc-lcard-body">' +
+      '<div class="wsc-lcard-title-row">' +
+      '<h3 class="wsc-lcard-title">' +
+      esc(d.title || (d.shape ? d.shape + " Diamond" : "Certified Diamond")) +
+      "</h3>" +
+      (showCompare
+        ? '<button type="button" class="wsc-icon-circle wsc-lcard-compare' +
+          (isComp ? " is-comp" : "") +
+          '" data-wsc-compare="' +
+          esc(d.id) +
+          '" title="Compare" aria-label="Compare">' +
+          ICON_COMPARE +
+          "</button>"
+        : "") +
+      "</div>" +
+      '<div class="wsc-lcard-specs">' +
+      specHtml +
+      "</div>" +
+      '<div class="wsc-lcard-cert">' +
+      ICON_SHIELD +
+      "<span>" +
+      esc(certText) +
+      "</span></div>" +
+      '<div class="wsc-lcard-price-row">' +
+      '<strong class="wsc-lcard-price">' +
+      esc(formatMoney(d.price)) +
       "</strong>" +
-      '<span class="wsc-rec-cta">Inspect &rarr;</span>' +
-      "</div></div></a>"
+      '<button type="button" class="wsc-lcard-choose' +
+      (isSelected ? " is-selected" : "") +
+      '" data-wsc-choose="' +
+      esc(d.id) +
+      '" title="' +
+      (isSelected ? "Selected Diamond" : "Select This Diamond") +
+      '" aria-label="' +
+      (isSelected ? "Selected Diamond" : "Select This Diamond") +
+      '">' +
+      (isSelected ? ICON_DIAMOND : ICON_PLUS) +
+      "</button></div></div></article>"
     );
   }
 
   function wireRecCardClicks(container, itemMap, inPopup) {
     if (!container) return;
     wireImageFallbacks(container);
-    container.querySelectorAll("[data-wsc-rec-id]").forEach(function (link) {
-      link.addEventListener("click", function (e) {
-        var id = link.getAttribute("data-wsc-rec-id");
+    container.querySelectorAll("[data-wsc-wish]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute("data-wsc-wish");
+        if (!id) return;
+        var added = toggleWishlistId(id);
+        btn.classList.toggle("is-wish", added);
+        btn.innerHTML = iconHeart(added);
+      });
+    });
+    container.querySelectorAll("[data-wsc-compare]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute("data-wsc-compare");
         var stone = id ? itemMap[id] : null;
-        if (stone && window.WscByor && typeof window.WscByor.savePreviewDiamond === "function") {
+        if (!stone) return;
+        toggleCompareStone(stone);
+        btn.classList.toggle("is-comp", isInCompare(id));
+      });
+    });
+    container.querySelectorAll("[data-wsc-quick]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute("data-wsc-quick");
+        var stone = id ? itemMap[id] : null;
+        if (stone) openDiamondQuickView(stone);
+      });
+    });
+    container.querySelectorAll("[data-wsc-choose]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute("data-wsc-choose");
+        var stone = id ? itemMap[id] : null;
+        if (stone) chooseStoneForBuilder(stone);
+      });
+    });
+    container.querySelectorAll("[data-wsc-open]").forEach(function (card) {
+      card.addEventListener("click", function () {
+        var id = card.getAttribute("data-wsc-open");
+        var stone = id ? itemMap[id] : null;
+        if (!stone) return;
+        if (window.WscByor && typeof window.WscByor.savePreviewDiamond === "function") {
           window.WscByor.savePreviewDiamond(stone);
         }
-        if (inPopup && stone) {
-          e.preventDefault();
+        if (inPopup) {
           openDiamondQuickView(stone);
+        } else {
+          window.location.href = detailUrlFor(stone.id, cfg.pageType);
         }
       });
     });
@@ -1978,7 +2059,7 @@
           '<div class="wsc-dossier-head">' +
           '<div><span class="wsc-dossier-eyebrow">Your History</span><h2 class="wsc-dossier-title">Recently Viewed Diamonds</h2></div>' +
           "</div>" +
-          '<div class="wsc-pdp-rec-grid">' +
+          '<div class="wsc-grid wsc-pdp-rec-grid">' +
           recentItems.map(buildRecCardHtml).join("") +
           "</div></section>";
         wireRecCardClicks(recentSlot, recentMap, inPopup);
@@ -2049,7 +2130,7 @@
         esc(shapeLabel ? shapeLabel + " " : "") +
         "Diamonds &rarr;</a>" +
         "</div>" +
-        '<div class="wsc-pdp-rec-grid">' +
+        '<div class="wsc-grid wsc-pdp-rec-grid">' +
         filtered.map(buildRecCardHtml).join("") +
         "</div></section>";
       wireRecCardClicks(simSlot, simMap, inPopup);

@@ -1,4 +1,4 @@
-/* Diamond Ring Builder — All classes strictly use the `wsc-` prefix */
+﻿/* Diamond Ring Builder â€” All classes strictly use the `wsc-` prefix */
 
 .wsc-hidden-control {
   display: none !important;
@@ -1201,7 +1201,7 @@ button.wsc-up-shape-item {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  /* Same footprint as the 360° video / Fast shipping toggle pills. */
+  /* Same footprint as the 360Â° video / Fast shipping toggle pills. */
   height: 40px;
   padding: 0 18px 0 14px;
   border: 1px solid #d9d9d9;
@@ -1386,7 +1386,7 @@ button.wsc-up-shape-item {
 .wsc-up-more-head:hover,
 .wsc-up-more-head[aria-expanded="true"] { border-color: var(--wsc-primary, #1a1a1a); }
 
-/* One footprint for every filter pill button (certificate, 360° video, Fast shipping,
+/* One footprint for every filter pill button (certificate, 360Â° video, Fast shipping,
    More Filters). Element+class specificity keeps theme `button` styles (padding,
    min-height, font size, line height, letter spacing) from inflating any of them. */
 button.wsc-toggle-pill,
@@ -2403,7 +2403,7 @@ html.wsc-quickview-open body { overflow: hidden; }
 }
 .wsc-lrow-360-btn:hover { background: #111827; color: #ffffff; border-color: #111827; }
 
-/* Ring Settings Collection & Product Pages — align Shopify pages with Diamond Page */
+/* Ring Settings Collection & Product Pages â€” align Shopify pages with Diamond Page */
 .wsc-ring-collection-page .page-width,
 .wsc-ring-product-page .page-width {
   max-width: min(var(--wsc-page-width, 1280px), 100%) !important;
@@ -2478,7 +2478,7 @@ body.wsc-review-mode .product-media-container {
   margin-right: auto !important;
 }
 
-/* Setting Catalog Filter Bar — match Diamond Catalog filter UI */
+/* Setting Catalog Filter Bar â€” match Diamond Catalog filter UI */
 .wsc-setting-filters-card {
   background: #ffffff;
   border: 1px solid #e5e7eb;
@@ -5192,4 +5192,39 @@ button.wsc-scale-cell.is-active.is-stone::after {
   pointer-events: auto !important;
   transform: translate(-50%, 0) !important;
 }
+
+
+/* Smooth transitions on BYOR strip steps & badges */
+.wsc-byor-strip .wsc-step, .wsc-byor-strip .wsc-step-badge { transition: all 0.22s ease; }
+
+
+/* Setting Catalog Cards — match Diamond Catalog .wsc-lcard UI */
+.wsc-ring-collection-page .card__badge { display: none !important; }
+.wsc-ring-collection-page .card-wrapper { border: 1px solid #e5e7eb; border-radius: var(--wsc-radius, 14px); background: #fff; overflow: hidden; padding: 10px; }
+.wsc-ring-collection-page .wsc-set-card-actions { position: absolute; top: 8px; left: 8px; z-index: 4; }
+
+
+.wsc-ring-collection-page .wsc-icon-circle { width: 30px; height: 30px; border-radius: 999px; border: 1px solid #e5e7eb; background: rgba(255,255,255,0.94); color: #111827; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.wsc-ring-collection-page .wsc-icon-circle.is-wish { color: #e11d48; border-color: #fecdd3; background: #fff1f2; }
+.wsc-ring-collection-page .wsc-lcard-quick { position: absolute; bottom: 8px; right: 8px; z-index: 4; }
+.wsc-ring-collection-page .wsc-lcard-choose { width: 30px; height: 30px; border-radius: 999px; background: var(--wsc-primary, #111827); color: #fff; }
+
+
+.wsc-ring-collection-page .wsc-set-lcard { border: 1px solid #e5e7eb; border-radius: var(--wsc-radius, 14px); background: #fff; overflow: hidden; display: flex; flex-direction: column; height: auto; cursor: pointer; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-media { position: relative; aspect-ratio: 1 / 1; background: #f8fafc; overflow: hidden; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-visual { width: 100%; height: 100%; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-icons { position: absolute; top: 8px; right: 8px; z-index: 4; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-title { margin: 0; font-size: 14px; font-weight: 600; color: #111827; line-height: 1.3; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-specs { font-size: 12px; color: #64748b; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-cert { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: #334155; margin-top: 2px; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-price-row { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 8px; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-price { font-size: 15px; font-weight: 700; color: #0f172a; }
+
+
+
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-media { border-bottom: 1px solid #f1f5f9; }
+.wsc-ring-collection-page .wsc-set-lcard .wsc-lcard-choose { width: 32px; height: 32px; }
 

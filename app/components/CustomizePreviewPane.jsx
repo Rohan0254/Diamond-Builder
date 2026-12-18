@@ -205,24 +205,26 @@ export default function CustomizePreviewPane({
                   <strong style={{ fontSize: "12.5px", color: "#111827" }}>24 Ring Settings</strong>
                   <span style={{ fontSize: "9.5px", color: "#64748b" }}>Solitaire · Halo · Pavé · Three-Stone</span>
                 </div>
-                <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "10px" }}>
-                  {["All Styles", "Solitaire", "Halo", "Pavé", "14K White", "14K Yellow", "Platinum"].map((chip, idx) => (
-                    <span
-                      key={chip}
-                      style={{
-                        padding: "3px 8px",
-                        fontSize: "9.5px",
-                        borderRadius: `${Math.min(r, 999)}px`,
-                        background: idx === 0 ? p : "#f8fafc",
-                        color: idx === 0 ? pTxt : "#334155",
-                        border: idx === 0 ? `1px solid ${p}` : "1px solid #e5e7eb",
-                        fontWeight: idx === 0 ? 700 : 500,
-                      }}
-                    >
-                      {chip}
-                    </span>
-                  ))}
-                </div>
+                {draft.showSettingFilters === true && (
+                  <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "10px" }}>
+                    {["All Styles", "Solitaire", "Halo", "Pavé", "14K White", "14K Yellow", "Platinum"].map((chip, idx) => (
+                      <span
+                        key={chip}
+                        style={{
+                          padding: "3px 8px",
+                          fontSize: "9.5px",
+                          borderRadius: `${Math.min(r, 999)}px`,
+                          background: idx === 0 ? p : "#f8fafc",
+                          color: idx === 0 ? pTxt : "#334155",
+                          border: idx === 0 ? `1px solid ${p}` : "1px solid #e5e7eb",
+                          fontWeight: idx === 0 ? 700 : 500,
+                        }}
+                      >
+                        {chip}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
                   {[
                     { title: "Classic 4-Prong Solitaire", spec: "14K White Gold · Solitaire", price: "$1,250" },

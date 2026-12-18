@@ -174,6 +174,7 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   filterLayout: "upper",
   pageWidth: "1280",
   showCompareOnCards: false,
+  showSettingFilters: false,
   enable3DViewer: true,
   detailGalleryLayout: "side",
   diamondStructureView: "3d",
@@ -388,6 +389,10 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
       typeof src.showCompareOnCards === "boolean"
         ? src.showCompareOnCards
         : DEFAULT_CUSTOMIZATION.showCompareOnCards,
+    showSettingFilters:
+      typeof src.showSettingFilters === "boolean"
+        ? src.showSettingFilters
+        : DEFAULT_CUSTOMIZATION.showSettingFilters,
     enable3DViewer:
       typeof src.enable3DViewer === "boolean"
         ? src.enable3DViewer

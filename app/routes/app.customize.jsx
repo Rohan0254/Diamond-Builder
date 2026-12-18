@@ -416,6 +416,7 @@ export default function Customize() {
         "stickyBar",
         "showLiveTotal",
         "showCompareOnCards",
+        "showSettingFilters",
         "enable3DViewer",
         "enableEngraving",
         "showVerifiedReviews",
@@ -764,6 +765,14 @@ export default function Customize() {
                         checked={draft.showCompareOnCards}
                         onChange={(e) =>
                           updateField("showCompareOnCards", Boolean(e.currentTarget?.checked ?? e.target?.checked))
+                        }
+                      />
+
+                      <s-checkbox
+                        label="Show Setting Catalog Filters (Metal, Price, Width, Weight, Side Stones)"
+                        checked={Boolean(draft.showSettingFilters)}
+                        onChange={(e) =>
+                          updateField("showSettingFilters", Boolean(e.currentTarget?.checked ?? e.target?.checked))
                         }
                       />
 
