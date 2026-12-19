@@ -509,7 +509,9 @@
   var ICON_COMPARE =
     '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 4.5V20 M8.5 20H15.5 M4.5 7H19.5 M4.5 7V10 M19.5 7V10 M3 10H6L8 12.5L4.5 17L1 12.5Z M18 10H21L23 12.5L19.5 17L16 12.5Z"/></svg>';
   var ICON_PLUS =
-    '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="14.5" r="5.2"/><path d="M7.5 9.3 9.5 5.5l2 3.8"/><path d="M18.5 3.5v5M16 6h5"/></svg>';
+  var ICON_CART =
+    '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.5" cy="19.5" r="1.2"/><circle cx="15" cy="19.5" r="1.2"/><path d="M2.5 5.5H5l1.8 9.2a1 1 0 0 0 1 .8h7.4a1 1 0 0 0 1-.8l1-4.7H6"/><path d="M18.5 3.5v5M16 6h5"/></svg>';
   var ICON_EYE =
     '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
   var ICON_DIAMOND =
@@ -1974,17 +1976,23 @@
       '<strong class="wsc-lcard-price">' +
       esc(formatMoney(d.price)) +
       "</strong>" +
+      '<div style="display:inline-flex;align-items:center;gap:6px;">' +
+      '<button type="button" class="wsc-icon-circle wsc-lcard-cart" data-wsc-cart-direct="' +
+      esc(d.id) +
+      '" title="Add Diamond Directly to Cart" aria-label="Add Diamond Directly to Cart">' +
+      ICON_CART +
+      "</button>" +
       '<button type="button" class="wsc-lcard-choose' +
       (isSelected ? " is-selected" : "") +
       '" data-wsc-choose="' +
       esc(d.id) +
       '" title="' +
-      (isSelected ? "Selected Diamond" : "Select This Diamond") +
+      (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
       '" aria-label="' +
-      (isSelected ? "Selected Diamond" : "Select This Diamond") +
+      (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
       '">' +
       (isSelected ? ICON_DIAMOND : ICON_PLUS) +
-      "</button></div></div></article>"
+      "</button></div></div></div></article>"
     );
   }
 
@@ -2017,6 +2025,19 @@
         var id = btn.getAttribute("data-wsc-quick");
         var stone = id ? itemMap[id] : null;
         if (stone) openDiamondQuickView(stone);
+      });
+    });
+    container.querySelectorAll("[data-wsc-cart-direct]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute("data-wsc-cart-direct");
+        var stone = id ? itemMap[id] : null;
+        if (stone && window.WscByor && typeof window.WscByor.addLooseDiamond === "function") {
+          btn.disabled = true;
+          window.WscByor.addLooseDiamond(stone).finally(function () {
+            btn.disabled = false;
+          });
+        }
       });
     });
     container.querySelectorAll("[data-wsc-choose]").forEach(function (btn) {
@@ -2683,7 +2704,6 @@
         { icon: ICON_TRUCK, label: "Free Insured Shipping" },
         { icon: ICON_RETURN, label: "30-Day Returns" },
         { icon: ICON_SHIELD, label: "Lifetime Warranty" },
-        { icon: ICON_AWARD, label: certLabel + " Verified" },
       ]
         .map(function (badge) {
           return (
@@ -3006,17 +3026,23 @@
             '<strong class="wsc-lcard-price">' +
             esc(formatMoney(d.price)) +
             "</strong>" +
+            '<div style="display:inline-flex;align-items:center;gap:6px;">' +
+            '<button type="button" class="wsc-icon-circle wsc-lcard-cart" data-wsc-cart-direct="' +
+            esc(d.id) +
+            '" title="Add Diamond Directly to Cart" aria-label="Add Diamond Directly to Cart">' +
+            ICON_CART +
+            "</button>" +
             '<button type="button" class="wsc-lcard-choose' +
             (isSelected ? " is-selected" : "") +
             '" data-wsc-choose="' +
             esc(d.id) +
             '" title="' +
-            (isSelected ? "Selected Diamond" : "Select This Diamond") +
+            (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
             '" aria-label="' +
-            (isSelected ? "Selected Diamond" : "Select This Diamond") +
+            (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
             '">' +
             (isSelected ? ICON_DIAMOND : ICON_PLUS) +
-            "</button></div></div></article>"
+            "</button></div></div></div></article>"
           );
         })
         .join("") +
@@ -3110,6 +3136,11 @@
             esc(d.id) +
             '" title="Quick view" aria-label="Quick view diamond details">' +
             ICON_EYE +
+            "</button>" +
+            '<button type="button" class="wsc-icon-circle wsc-lcard-cart" data-wsc-cart-direct="' +
+            esc(d.id) +
+            '" title="Add Diamond Directly to Cart" aria-label="Add Diamond Directly to Cart">' +
+            ICON_CART +
             "</button>" +
             '<button type="button" class="wsc-icon-circle wsc-lrow-choose' +
             (isSelected ? " is-selected" : "") +
@@ -3283,6 +3314,19 @@
       });
     });
 
+    viewEl.querySelectorAll("[data-wsc-cart-direct]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var stone = byId.get(String(btn.getAttribute("data-wsc-cart-direct")));
+        if (stone && window.WscByor && typeof window.WscByor.addLooseDiamond === "function") {
+          btn.disabled = true;
+          window.WscByor.addLooseDiamond(stone).finally(function () {
+            btn.disabled = false;
+          });
+        }
+      });
+    });
+
     viewEl.querySelectorAll("[data-wsc-choose]").forEach(function (btn) {
       btn.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -3303,7 +3347,7 @@
 
     viewEl.querySelectorAll("[data-wsc-open], [data-wsc-open-btn], [data-wsc-open-360]").forEach(function (el) {
       el.addEventListener("click", function (e) {
-        if (e.target.closest("button[data-wsc-wish], button[data-wsc-compare], button[data-wsc-choose], button[data-wsc-quick]")) {
+        if (e.target.closest("button[data-wsc-wish], button[data-wsc-compare], button[data-wsc-cart-direct], button[data-wsc-choose], button[data-wsc-quick]")) {
           return;
         }
         e.stopPropagation();

@@ -513,82 +513,11 @@
       return;
     }
     var ringHref = cfg.ringCollectionUrl || "";
-
-    var primaryLabel = setting
-      ? "Complete Your Ring (Review)"
-      : "Choose a Ring Setting";
-    var primarySub = setting
-      ? "Pair with " + setting.title
-      : ringHref
-        ? "Browse " + (cfg.ringCollectionTitle || "Ring Settings")
-        : "Select a Ring Collection in Dashboard";
-
-    var body =
-      '<div class="wsc-popup-stack">' +
-      '<button type="button" class="wsc-popup-btn wsc-popup-btn--primary" data-wsc-action="ring"' +
-      (!setting && !ringHref ? " disabled" : "") +
-      ">" +
-      "<strong>" +
-      esc(primaryLabel) +
-      "</strong>" +
-      "<span>" +
-      esc(primarySub) +
-      "</span>" +
-      "</button>" +
-      '<button type="button" class="wsc-popup-btn" data-wsc-action="cart">' +
-      "<strong>Add Diamond Directly</strong>" +
-      "<span>" +
-      esc(diamond.title || "Selected Diamond") +
-      " · " +
-      esc(formatMoney(diamond.price)) +
-      "</span>" +
-      "</button>" +
-      "</div>";
-
-    var modal = openPopup(
-      "Diamond Selected for Builder",
-      (diamond.title || "Selected Diamond") +
-        " (" +
-        formatMoney(diamond.price) +
-        ")",
-      body,
-    );
-
-    modal
-      .querySelector('[data-wsc-action="ring"]')
-      .addEventListener("click", function () {
-
-        if (getStartWithFlow() === "setting" && setting && setting.url) {
-          window.location.href = appendReviewParam(setting.url);
-        } else if (ringHref) {
-          window.location.href = ringHref;
-        } else if (setting && setting.url) {
-          window.location.href = appendReviewParam(setting.url);
-        }
-      });
-
-    modal
-      .querySelector('[data-wsc-action="cart"]')
-      .addEventListener("click", function () {
-        var actionBtn = modal.querySelector('[data-wsc-action="cart"]');
-        var titleEl = actionBtn ? actionBtn.querySelector("strong") : null;
-        var origLabel = titleEl ? titleEl.textContent : "";
-        if (actionBtn) actionBtn.disabled = true;
-        if (titleEl) titleEl.textContent = "Preparing Diamond for Cart…";
-        if (setting && setting.variantId) {
-          addCombinedToCart(setting, diamond).finally(function () {
-            closePopup();
-            if (actionBtn) actionBtn.disabled = false;
-            if (titleEl) titleEl.textContent = origLabel;
-          });
-        } else {
-          addLooseDiamondToCart(diamond).finally(function () {
-            closePopup();
-            if (actionBtn) actionBtn.disabled = false;
-            if (titleEl) titleEl.textContent = origLabel;
-          });
-        }
-      });
+    if (ringHref) {
+      window.location.href = ringHref;
+    } else if (setting && setting.url) {
+      window.location.href = appendReviewParam(setting.url);
+    }
   }
 
   var STRIP_ICONS = {
@@ -1142,81 +1071,7 @@
     var onRingPage = !onDiamondPage && (cfg.template === "collection" || cfg.template === "product");
     if (document.body && document.body.classList) {
       document.body.classList.toggle("wsc-ring-collection-page", !onDiamondPage && cfg.template === "collection");
-      if (!onDiamondPage && cfg.template === "collection") {
-        var sGrid = document.querySelector("#product-grid, .product-grid, ul.grid");
-        if (sGrid) {
-          sGrid.querySelectorAll(":scope > .grid__item, :scope > li").forEach(function (cardEl) {
-            if (cardEl.querySelector(".wsc-set-lcard")) return;
-            var linkEl = cardEl.querySelector("a[href*='/products/']");
-            var href = linkEl ? linkEl.getAttribute("href") : "";
-            var imgEl = cardEl.querySelector("img");
-            var imgSrc = imgEl ? (imgEl.currentSrc || imgEl.getAttribute("src") || "") : "";
-            var titleEl = cardEl.querySelector(".card__heading a, .card__heading, h3");
-            var titleTxt = titleEl ? titleEl.textContent.trim() : "Ring Setting";
-            var priceEl = cardEl.querySelector(".price__regular .price-item--regular, .price-item--regular, .price-item");
-            var rawPrice = priceEl ? priceEl.textContent.trim() : "";
-            var pm = rawPrice.match(/\$[\d,]+(?:\.\d{2})?/);
-            var priceTxt = pm ? pm[0] : rawPrice;
-            var origWrapper = cardEl.querySelector(".card-wrapper, .card");
-            if (origWrapper) origWrapper.style.display = "none";
-
-            var art = document.createElement("article");
-            art.className = "wsc-lcard wsc-set-lcard";
-            art.innerHTML =
-              '<div class="wsc-lcard-media">' +
-              '<div class="wsc-lcard-icons" style="left:auto;right:8px;">' +
-              '<button type="button" class="wsc-icon-circle" data-wsc-set-wish="' + esc(href) + '" aria-label="Wishlist" title="Save setting">' +
-              '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20.5s-7.5-4.7-9.5-9A5.4 5.4 0 0 1 12 6.2a5.4 5.4 0 0 1 9.5 5.3c-2 4.3-9.5 9-9.5 9Z"/></svg>' +
-              "</button></div>" +
-              '<div class="wsc-lcard-visual">' +
-              (imgSrc ? '<img class="wsc-lcard-img" src="' + esc(imgSrc) + '" alt="' + esc(titleTxt) + '" loading="lazy" />' : "") +
-              "</div>" +
-              (href
-                ? '<a class="wsc-icon-circle wsc-lcard-quick" href="' + esc(href) + '" title="View setting details" aria-label="View setting details">' +
-                  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.8"/></svg></a>'
-                : "") +
-              "</div>" +
-              '<div class="wsc-lcard-body">' +
-              '<div class="wsc-lcard-title-row"><h3 class="wsc-lcard-title">' + esc(titleTxt) + "</h3></div>" +
-              '<div class="wsc-lcard-specs">Engagement Ring Setting</div>' +
-              '<div class="wsc-lcard-cert">' +
-              '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>' +
-              "<span>Certified Setting</span></div>" +
-              '<div class="wsc-lcard-price-row">' +
-              '<strong class="wsc-lcard-price">' + esc(priceTxt) + "</strong>" +
-              (href
-                ? '<a class="wsc-lcard-choose" href="' + esc(href) + '" title="Select This Setting" aria-label="Select This Setting" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">' +
-                  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg></a>'
-                : "") +
-              "</div></div>";
-            art.addEventListener("click", function (ev) {
-              if (ev.target && ev.target.closest && ev.target.closest("button, a")) return;
-              if (href) window.location.assign(href);
-            });
-            var wishBtn = art.querySelector("[data-wsc-set-wish]");
-            if (wishBtn) {
-              var SET_WISH_KEY = "wsc_byor_set_wishlist";
-              try {
-                var savedW = JSON.parse(window.localStorage.getItem(SET_WISH_KEY) || "[]");
-                if (Array.isArray(savedW) && savedW.indexOf(href) !== -1) wishBtn.classList.add("is-wish");
-              } catch { /* ignore */ }
-              wishBtn.addEventListener("click", function (ev) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                var isNow = wishBtn.classList.toggle("is-wish");
-                try {
-                  var listW = JSON.parse(window.localStorage.getItem(SET_WISH_KEY) || "[]");
-                  if (!Array.isArray(listW)) listW = [];
-                  listW = isNow ? (listW.indexOf(href) === -1 ? listW.concat([href]) : listW) : listW.filter(function (u) { return u !== href; });
-                  window.localStorage.setItem(SET_WISH_KEY, JSON.stringify(listW));
-                } catch { /* ignore */ }
-              });
-            }
-            cardEl.appendChild(art);
-          });
-        }
-      }
-      if (!onDiamondPage && cfg.template === "collection" && cfg.customization && cfg.customization.showSettingFilters === true && !document.getElementById("wsc-setting-filter-bar")) {
+      if (false && !onDiamondPage && cfg.template === "collection" && !document.getElementById("wsc-setting-filter-bar")) {
         var gridEl = document.querySelector("#product-grid, .product-grid, ul.grid");
         if (gridEl && gridEl.parentNode) {
           var sBar = document.createElement("div");
@@ -1354,7 +1209,7 @@
     applyThemeTokens(document.documentElement, cfg.customization);
     if (isSticky) ensureStickyListeners();
     syncStickyNavbarOffset();
-    if (!onDiamondPage && cfg.template === "product" && (onReviewPage || getStartWithFlow() !== "setting") && diamond && diamond.image) {
+    if (!onDiamondPage && cfg.template === "product" && onReviewPage && diamond && diamond.image) {
       var ringImg = document.querySelector(".product__media img, .product-media-container img, .product__media-wrapper img");
       var mediaWrap = (ringImg && ringImg.parentElement) || document.querySelector(".product-media-container, .product__media, .product__media-wrapper, .product-gallery");
       if (mediaWrap) {
@@ -1429,6 +1284,7 @@
         };
         badgeEl.addEventListener("click", function (ev) {
           ev.stopPropagation();
+          if (!onReviewPage) return;
           var thumbImg = badgeEl.querySelector(".wsc-paired-corner-thumb");
           if (ringImg && thumbImg && ringImg.src && thumbImg.src) {
             var prevMain = ringImg.currentSrc || ringImg.src;
@@ -2536,7 +2392,7 @@
         });
 
         // Case C: Setting-only fallback (buy mounting without a diamond)
-        if (!productScope.querySelector("#wsc-add-setting-only-btn")) {
+        if (false && !productScope.querySelector("#wsc-add-setting-only-btn")) {
           var settingOnlyBtn = document.createElement("button");
           settingOnlyBtn.type = "button";
           settingOnlyBtn.id = "wsc-add-setting-only-btn";
