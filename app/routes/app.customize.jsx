@@ -768,14 +768,6 @@ export default function Customize() {
                         }
                       />
 
-                      <s-checkbox
-                        label="Show Setting Catalog Filters (Metal, Price, Width, Weight, Side Stones)"
-                        checked={Boolean(draft.showSettingFilters)}
-                        onChange={(e) =>
-                          updateField("showSettingFilters", Boolean(e.currentTarget?.checked ?? e.target?.checked))
-                        }
-                      />
-
                       <s-divider />
 
                       <CertificateLogosEditor
