@@ -69,3 +69,9 @@ redirect_urls = [ "https://diamond-builder.onrender.com/api/auth" ]
 
 [build]
 automatically_update_urls_on_dev = true
+
+[network_access]
+allowed_sources = [
+  "https://diamond-builder.onrender.com",
+  "https://cdnjs.cloudflare.com"
+]
