@@ -7,6 +7,9 @@
 #   VPS_USER         SSH user (root)
 #   VPS_SSH_KEY      private key whose public half is in the VPS authorized_keys
 #   VPS_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <VPS_IP>`
+#   SHOPIFY_API_SECRET  app client secret (sent to the VPS on each deploy)
+#   DATABASE_URL        MongoDB connection string (sent to the VPS on each deploy)
+# Non-secret settings (PORT, SHOPIFY_APP_URL, ...) live in deploy/production.env.
 
 name: Deploy to VPS
 
@@ -32,9 +35,15 @@ jobs:
           printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
       - name: Deploy
+        env:
+          SHOPIFY_API_SECRET: ${{ secrets.SHOPIFY_API_SECRET }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o BatchMode=yes \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" deploy
+          # Secrets go over SSH stdin (never on the command line); deploy.sh
+          # saves non-empty ones to /etc/diamond-builder.secrets.env.
+          printf 'SHOPIFY_API_SECRET=%s\nDATABASE_URL=%s\n' "$SHOPIFY_API_SECRET" "$DATABASE_URL" \
+            | ssh -i ~/.ssh/deploy_key -o BatchMode=yes \
+              "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" deploy
 
       - name: Health check
         run: |

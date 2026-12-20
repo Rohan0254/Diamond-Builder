@@ -1,4 +1,22 @@
-# Deploying — Render (Node host, MongoDB)
+# Deploying — VPS (auto-deploy from `main`)
+
+Production runs on the VPS at `https://diamond-builder.speedscratchers.com`.
+Every push to `main` runs `.github/workflows/deploy-vps.yml`, which SSHes in
+and runs `/usr/local/bin/deploy-diamond-builder.sh` (pull) → `deploy/deploy.sh`
+(npm ci, prisma generate, prisma db push, build, install service, restart, wait
+for the port).
+
+| Setting | Where it lives |
+| --- | --- |
+| `PORT`, `SHOPIFY_APP_URL`, `SHOPIFY_API_KEY`, `SCOPES`, `NODE_ENV` | `deploy/production.env` (committed, non-secret) |
+| `SHOPIFY_API_SECRET`, `DATABASE_URL` | GitHub Actions secrets → `/etc/diamond-builder.secrets.env` on the VPS |
+| Anything else (e.g. `BILLING_TEST_MODE`) | `/etc/diamond-builder.env` on the VPS (lowest priority) |
+
+The systemd unit is `deploy/diamond-builder.service`; `deploy.sh` reinstalls it
+on each deploy. Never commit `.env` — GitHub push protection rejects the secret.
+Extension and `shopify.app.toml` changes still need `npm run deploy`.
+
+# Deploying — Render (legacy, Node host, MongoDB)
 
 Everything here is the checklist for running the next build on
 `webspeedy.onrender.com`. The app uses Prisma 6 against MongoDB, and Shopify

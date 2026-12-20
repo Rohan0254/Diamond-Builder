@@ -1,0 +1,21 @@
+# Installed to /etc/systemd/system/ by deploy/deploy.sh on every deploy.
+# __APP_DIR__ is replaced with the checkout path at install time.
+[Unit]
+Description=Diamond Builder Shopify app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=__APP_DIR__
+# Later files override earlier ones. "-" means the file may be missing.
+EnvironmentFile=-/etc/diamond-builder.env
+EnvironmentFile=__APP_DIR__/deploy/production.env
+EnvironmentFile=-/etc/diamond-builder.secrets.env
+# Schema sync (prisma db push) runs once per deploy in deploy.sh, not on every
+# start, so restarts are fast.
+ExecStart=/usr/bin/env npm run start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
