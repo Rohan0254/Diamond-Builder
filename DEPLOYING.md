@@ -4,7 +4,7 @@ Everything here is the checklist for running the next build on
 `webspeedy.onrender.com`. The app uses Prisma 6 against MongoDB, and Shopify
 App Bridge for the embedded admin UI — both are unforgiving about environment
 setup. A misconfigured host shows up as `500 Unexpected Server Error` on the
-authenticated data requests, exactly what `https://diamond-builder.onrender.com/app/plan.data`
+authenticated data requests, exactly what `https://diamond-builder.speedscratchers.com/app/plan.data`
 was returning.
 
 ## Why the plan page 500s
@@ -81,7 +81,7 @@ yet every authenticated request 500s) is:
 | `SHOPIFY_API_KEY` | The app's API key (already set — the App Bridge script on the deployed pages shows a non-empty key). |
 | `SHOPIFY_API_SECRET` | The app's API secret. Session-token verification falls back to a reauthorize flow when this is wrong, so a bad value here causes redirect loops rather than a 500 — but set it anyway. |
 | `SCOPES` | e.g. `read_themes,write_products,write_metaobjects,write_metaobject_definitions` — must match what the app requested at install. `read_themes` powers Setup verification. |
-| `SHOPIFY_APP_URL` | `https://diamond-builder.onrender.com` — used as the OAuth/app base. The billing `returnUrl` is built from `SHOPIFY_API_KEY` + the shop as the **Shopify admin** URL (`https://admin.shopify.com/store/<shop>/apps/<apiKey>`), not from this value. |
+| `SHOPIFY_APP_URL` | `https://diamond-builder.speedscratchers.com` — used as the OAuth/app base. The billing `returnUrl` is built from `SHOPIFY_API_KEY` + the shop as the **Shopify admin** URL (`https://admin.shopify.com/store/<shop>/apps/<apiKey>`), not from this value. |
 | `BILLING_TEST_MODE` | Set to `true` unless you've created real plans for the app. Billing runs in test mode by default. |
 | `PORT` | Render sets this automatically; `react-router-serve` binds to it. |
 | `SPEED_SCRATCHER_OPTIMIZATION_SCRIPT_URL` | Optional static storefront optimization script URL. When unset the Setup page shows a clearly-marked placeholder block that loads nothing (no invented endpoints are ever emitted). |

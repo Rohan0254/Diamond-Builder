@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "2e6b0617670406ffee9c3c98b0aafe39"
-application_url = "https://diamond-builder.onrender.com"
+application_url = "https://diamond-builder.speedscratchers.com"
 embedded = true
 name = "Diamond Builder By WS"
 
@@ -65,13 +65,13 @@ api_version = "2027-01"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
 [auth]
-redirect_urls = [ "https://diamond-builder.onrender.com/api/auth" ]
+redirect_urls = [ "https://diamond-builder.speedscratchers.com/api/auth" ]
 
 [build]
 automatically_update_urls_on_dev = true
 
 [network_access]
 allowed_sources = [
-  "https://diamond-builder.onrender.com",
+  "https://diamond-builder.speedscratchers.com",
   "https://cdnjs.cloudflare.com"
 ]

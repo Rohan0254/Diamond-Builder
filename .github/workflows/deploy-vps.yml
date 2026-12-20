@@ -1,0 +1,47 @@
+# Auto-deploy to the VPS on every push to main.
+# The VPS side lives in /usr/local/bin/deploy-diamond-builder.sh, and the SSH key
+# used here is locked to running only that script (see authorized_keys command=).
+#
+# Required repository secrets (GitHub → Settings → Secrets and variables → Actions):
+#   VPS_HOST         VPS IP or hostname
+#   VPS_USER         SSH user (root)
+#   VPS_SSH_KEY      private key whose public half is in the VPS authorized_keys
+#   VPS_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <VPS_IP>`
+
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Deploy
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" deploy
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://diamond-builder.speedscratchers.com/ || true)
+            echo "attempt $i: HTTP $code"
+            if [ "$code" -ge 200 ] && [ "$code" -lt 500 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "App did not come back healthy" && exit 1
