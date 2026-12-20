@@ -1685,8 +1685,8 @@
       { label: "2.0 ct", val: 2.0 },
       { label: "3.0 ct", val: 3.0 },
     ];
-    var colorScale = ["J", "I", "H", "G", "F", "E", "D"];
-    var clarityScale = ["SI2", "SI1", "VS2", "VS1", "VVS2", "VVS1", "IF", "FL"];
+    var colorScale = ["D", "E", "F", "G", "H", "I", "J", "K", "L"];
+    var clarityScale = ["FL", "IF", "VVS1", "VVS2", "VS1", "VS2", "SI1", "SI2", "I1"];
     var cutScale = ["Good", "Very Good", "Excellent", "Ideal"];
 
     var curCaratNum = Number(diamond.carats || 0);
@@ -1715,7 +1715,7 @@
     }
 
     var colorRowHtml = isColorInScale
-      ? '<div class="wsc-scale-seg wsc-scale-seg--color wsc-scale-grid--7" data-wsc-scale-group="color">' +
+      ? '<div class="wsc-scale-seg wsc-scale-seg--color wsc-scale-grid--9" data-wsc-scale-group="color">' +
         colorScale
           .map(function (c) {
             var isStone = c === curColorUp;
@@ -1771,7 +1771,7 @@
       "</div></div>" +
       '<div class="wsc-scale-row' + (activeTab === "color" ? " is-open" : "") + '" data-wsc-scale-panel="color"' + (activeTab === "color" ? "" : " hidden") + ">" +
       '<div class="wsc-scale-meta"><span>Color Grade ' +
-      (isColorInScale ? "(J &rarr; D)" : "") +
+      (isColorInScale ? "(D &rarr; L)" : "") +
       '</span><strong data-wsc-scale-readout="color">' +
       esc(curColor || "—") +
       "</strong></div>" +
@@ -1779,10 +1779,10 @@
       (colorNote ? '<div class="wsc-scale-note" data-wsc-scale-note="color">' + esc(colorNote) + "</div>" : "") +
       "</div>" +
       '<div class="wsc-scale-row' + (activeTab === "clarity" ? " is-open" : "") + '" data-wsc-scale-panel="clarity"' + (activeTab === "clarity" ? "" : " hidden") + ">" +
-      '<div class="wsc-scale-meta"><span>Clarity Grade (SI2 &rarr; FL)</span><strong data-wsc-scale-readout="clarity">' +
+      '<div class="wsc-scale-meta"><span>Clarity Grade (FL &rarr; I1)</span><strong data-wsc-scale-readout="clarity">' +
       esc(diamond.clarity || "—") +
       "</strong></div>" +
-      '<div class="wsc-scale-seg wsc-scale-grid--8" data-wsc-scale-group="clarity">' +
+      '<div class="wsc-scale-seg wsc-scale-grid--9" data-wsc-scale-group="clarity">' +
       clarityScale
         .map(function (cl) {
           var isStone = cl === curClarity;
@@ -2145,11 +2145,6 @@
         '<section class="wsc-pdp-dossier wsc-pdp-rec-section">' +
         '<div class="wsc-dossier-head">' +
         '<div><h2 class="wsc-dossier-title">Similar Diamonds</h2></div>' +
-        '<a class="wsc-dossier-link" href="' +
-        esc(backInfo.url) +
-        '">Browse All ' +
-        esc(shapeLabel ? shapeLabel + " " : "") +
-        "Diamonds &rarr;</a>" +
         "</div>" +
         '<div class="wsc-grid wsc-pdp-rec-grid">' +
         filtered.map(buildRecCardHtml).join("") +
@@ -2682,7 +2677,6 @@
                 '">' +
                 '<span class="wsc-quick-lbl">' + esc(box.lbl) + "</span>" +
                 '<strong class="wsc-quick-val">' + esc(box.val) + "</strong>" +
-                (box.sub ? '<span class="wsc-quick-sub">' + esc(box.sub) + "</span>" : "") +
                 "</button>"
               );
             })
@@ -2693,11 +2687,18 @@
         );
       })() +
       '<div class="wsc-pdp-cta-stack">' +
+      '<div style="display:flex;align-items:stretch;gap:10px;width:100%;">' +
       '<button type="button" class="wsc-choose-btn' +
       (isSelected ? " wsc-choose-btn--selected" : "") +
-      '" id="wsc-choose-diamond-btn">' +
+      '" id="wsc-choose-diamond-btn" title="Choose The Setting" style="flex:4 1 0;display:inline-flex;align-items:center;justify-content:center;gap:8px;">' +
+      ICON_PLUS +
+      "<span>" +
       (isSelected ? "Selected — Continue Pairing Setting &rarr;" : "Select This Diamond") +
-      "</button>" +
+      "</span></button>" +
+      '<button type="button" class="wsc-btn-outline-full" id="wsc-pdp-cart-direct-btn" title="Add Diamond Directly to Cart" style="flex:1 1 0;min-width:96px;margin:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;">' +
+      ICON_CART +
+      "<span>Add</span></button>" +
+      "</div>" +
       '<div id="wsc-detail-cart-status"></div></div>' +
       '<div class="wsc-pdp-trust">' +
       [
@@ -2716,12 +2717,7 @@
       "</div></div></div>" +
       '<section class="wsc-pdp-dossier">' +
       '<div class="wsc-dossier-head">' +
-      '<div><h2 class="wsc-dossier-title">Technical Specifications</h2></div>' +
-      '<button type="button" class="wsc-dossier-link" id="wsc-open-cert-link">' +
-      "View Official Certificate" +
-      ((diamond.reportNo || diamond.ReportNo) ? " (" + esc(diamond.reportNo || diamond.ReportNo) + ")" : "") +
-      " &rarr;</button></div>" +
-      buildDossierHighlightsHtml(diamond, certLabel) +
+      '<div><h2 class="wsc-dossier-title">Technical Specifications</h2></div></div>' +
       '<div class="wsc-dossier-grid">' +
       dossierSpecs
         .map(function (pair, idx) {
@@ -2800,6 +2796,17 @@
     }
 
     var chooseBtn = document.getElementById("wsc-choose-diamond-btn");
+    var cartDirectBtn = document.getElementById("wsc-pdp-cart-direct-btn");
+    if (cartDirectBtn) {
+      cartDirectBtn.addEventListener("click", function () {
+        if (window.WscByor && typeof window.WscByor.addLooseDiamond === "function") {
+          cartDirectBtn.disabled = true;
+          window.WscByor.addLooseDiamond(diamond).finally(function () {
+            cartDirectBtn.disabled = false;
+          });
+        }
+      });
+    }
     var bottomCtaEl = host.querySelector(".wsc-pdp-bottom-cta");
     if (chooseBtn && bottomCtaEl && typeof IntersectionObserver !== "undefined") {
       var ctaObs = new IntersectionObserver(

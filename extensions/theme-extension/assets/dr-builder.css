@@ -5173,3 +5173,19 @@ button.wsc-scale-cell.is-active.is-stone::after {
 
 
 
+
+.wsc-scale-grid--9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+
+
+.wsc-choose-btn.wsc-choose-btn--selected { background: var(--wsc-primary, #111827) !important; color: var(--wsc-primary-text, #ffffff) !important; border-color: var(--wsc-primary, #111827) !important; }
+
+
+.wsc-spec-pill { display: none !important; }
+
+
+.wsc-pdp-trust { display: flex !important; align-items: stretch !important; justify-content: space-between !important; gap: 8px !important; }
+.wsc-trust-item { flex: 1 1 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; gap: 7px !important; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; border-radius: 10px !important; padding: 8px 10px !important; font-weight: 500 !important; color: #334155 !important; white-space: nowrap !important; }
+
+
+.wsc-choose-btn.wsc-choose-btn--selected { background: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; color: var(--wsc-accent-text, #ffffff) !important; border-color: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; }
+

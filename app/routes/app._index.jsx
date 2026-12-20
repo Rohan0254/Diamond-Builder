@@ -921,25 +921,47 @@ export default function Dashboard() {
                   Uncheck any category to hide it from your storefront builder strip, popups, and listing pages.
                 </s-text>
                 <s-grid
-                  gridTemplateColumns="repeat(auto-fit, minmax(180px, 1fr))"
-                  gap="small-100"
+                  gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))"
+                  gap="small"
                 >
-                  {CATEGORY_OPTIONS.map((cat) => (
-                    <s-checkbox
-                      key={cat.key}
-                      label={cat.label}
-                      checked={enabledCategories[cat.key]}
-                      onChange={(e) => {
-                        const checked = Boolean(
-                          e.currentTarget?.checked ?? e.target?.checked,
-                        );
-                        setEnabledCategories((prev) => ({
-                          ...prev,
-                          [cat.key]: checked,
-                        }));
-                      }}
-                    />
-                  ))}
+                  {CATEGORY_OPTIONS.map((cat) => {
+                    const pageItem = pages.find((p) => p.key === cat.key);
+                    return (
+                      <s-box
+                        key={cat.key}
+                        background="subdued"
+                        border="base"
+                        borderRadius="base"
+                        padding="small"
+                      >
+                        <s-stack
+                          direction="inline"
+                          gap="small"
+                          alignItems="center"
+                          justifyContent="space-between"
+                        >
+                          <s-checkbox
+                            label={cat.label}
+                            checked={enabledCategories[cat.key]}
+                            onChange={(e) => {
+                              const checked = Boolean(
+                                e.currentTarget?.checked ?? e.target?.checked,
+                              );
+                              setEnabledCategories((prev) => ({
+                                ...prev,
+                                [cat.key]: checked,
+                              }));
+                            }}
+                          />
+                          {pageItem?.liveUrl && (
+                            <s-link href={pageItem.liveUrl} target="_blank">
+                              ↗
+                            </s-link>
+                          )}
+                        </s-stack>
+                      </s-box>
+                    );
+                  })}
                 </s-grid>
               </s-stack>
 
@@ -949,7 +971,7 @@ export default function Dashboard() {
                     Active storefront collection:
                   </s-text>
                   <s-link href={ringCollectionLiveUrl} target="_blank">
-                    {ringCollectionLiveUrl}
+                    View Ring Collection ↗
                   </s-link>
                 </s-stack>
               )}
@@ -989,10 +1011,18 @@ export default function Dashboard() {
               Direct storefront links for your Diamond Builder experience.
             </s-text>
 
-            <s-stack direction="block" gap="small">
+            <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="small">
               {pages.map((p) => {
                 const isHidden =
                   p.key !== "detail" && enabledCategories[p.key] === false;
+                const pageMeta = {
+                  natural: { label: "Natural Diamonds" },
+                  lab: { label: "Lab Grown Diamonds" },
+                  gemstones: { label: "Gemstones" },
+                  colored: { label: "Colored Diamonds" },
+                  naturalColored: { label: "Natural Colored Diamonds" },
+                  detail: { label: "Diamond Details" },
+                }[p.key] || { label: p.title || p.key };
                 return (
                   <s-box
                     key={p.key}
@@ -1007,21 +1037,25 @@ export default function Dashboard() {
                       alignItems="center"
                       justifyContent="space-between"
                     >
-                      {p.liveUrl ? (
-                        <s-link href={p.liveUrl} target="_blank">
-                          {p.liveUrl}
-                        </s-link>
-                      ) : (
-                        <s-text color="subdued">
-                          Pending creation — click Sync Storefront Pages below.
-                        </s-text>
-                      )}
-                      {isHidden && <s-badge tone="neutral">Hidden on storefront</s-badge>}
+                      <s-stack direction="inline" gap="small" alignItems="center">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M6 3h12l4 6-10 12L2 9l4-6Z" />
+                          <path d="M2 9h20" />
+                        </svg>
+                        {p.liveUrl ? (
+                          <s-link href={p.liveUrl} target="_blank">
+                            {pageMeta.label} ↗
+                          </s-link>
+                        ) : (
+                          <s-text color="subdued">{pageMeta.label} (Pending)</s-text>
+                        )}
+                      </s-stack>
+                      {isHidden && <s-badge tone="neutral">Hidden</s-badge>}
                     </s-stack>
                   </s-box>
                 );
               })}
-            </s-stack>
+            </s-grid>
 
             <s-stack direction="inline" gap="small">
               <s-button
