@@ -48,7 +48,6 @@ export default function CustomizePreviewPane({
   const a = draft.accentColor;
   const aTxt = theme.accentTextColor;
   const r = draft.radiusPx;
-  const btnRad = Math.min(r, 10);
 
   const cards = SAMPLE_STONES.slice(0, mobile ? 4 : 6).map((stone) => (
     <div
@@ -104,20 +103,16 @@ export default function CustomizePreviewPane({
       <div>
         <div style={{ fontSize: "11px", fontWeight: 600, color: "#111827" }}>{stone.title}</div>
         <div style={{ fontSize: "9.5px", color: "#6b7280", marginTop: "2px" }}>{stone.spec}</div>
-        <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#111827", margin: "4px 0 7px" }}>{stone.price}</div>
-        <div
-          style={{
-            background: p,
-            color: pTxt,
-            border: "1px solid rgba(0,0,0,0.08)",
-            borderRadius: `${btnRad}px`,
-            textAlign: "center",
-            padding: "5px",
-            fontSize: "10px",
-            fontWeight: 600,
-          }}
-        >
-          Choose Diamond
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "6px" }}>
+          <span style={{ fontSize: "11.5px", fontWeight: 700, color: "#111827" }}>{stone.price}</span>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+            <span title="Add Diamond Directly to Cart" style={{ width: "22px", height: "22px", borderRadius: "999px", border: "1px solid #cbd5e1", background: "#fff", color: "#111827", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", fontWeight: 700 }}>
+              🛒
+            </span>
+            <span title="Choose Setting" style={{ width: "22px", height: "22px", borderRadius: "999px", background: p, color: pTxt, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "11px", fontWeight: 700 }}>
+              +
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -244,14 +239,7 @@ export default function CustomizePreviewPane({
                         gap: "6px",
                       }}
                     >
-                      <div style={{ height: "64px", borderRadius: `${Math.min(r, 8)}px`, background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
-                        {(draft.defaultStartWith || "diamond") === "diamond" && (
-                          <span title="Paired Diamond" style={{ position: "absolute", top: "5px", left: "5px", width: "22px", height: "22px", borderRadius: "6px", background: "#fff", border: "1px solid #cbd5e1", boxShadow: "0 1px 4px rgba(15,23,42,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-                              <polygon points="12,3 20,10 12,21 4,10" fill="#dbeafe" stroke="#0f172a" strokeWidth="1.6" />
-                            </svg>
-                          </span>
-                        )}
+                      <div style={{ height: "64px", borderRadius: `${Math.min(r, 8)}px`, background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center" }}>
                         <svg viewBox="0 0 100 100" width="52" height="52" aria-hidden="true">
                           <circle cx="50" cy="58" r="24" fill="none" stroke="#94a3b8" strokeWidth="6" />
                           <polygon points="50,18 60,30 50,40 40,30" fill="#e0f2fe" stroke="#0f172a" strokeWidth="1.4" />
@@ -259,22 +247,7 @@ export default function CustomizePreviewPane({
                       </div>
                       <div>
                         <div style={{ fontSize: "10.5px", fontWeight: 600, color: "#111827" }}>{item.title}</div>
-                        <div style={{ fontSize: "9px", color: "#6b7280", marginTop: "2px" }}>{item.spec}</div>
-                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#111827", margin: "4px 0 6px" }}>{item.price}</div>
-                        <div
-                          style={{
-                            background: p,
-                            color: pTxt,
-                            border: "1px solid rgba(0,0,0,0.08)",
-                            borderRadius: `${btnRad}px`,
-                            textAlign: "center",
-                            padding: "5px",
-                            fontSize: "10px",
-                            fontWeight: 600,
-                          }}
-                        >
-                          Choose Setting
-                        </div>
+                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#111827", marginTop: "4px" }}>From {item.price}</div>
                       </div>
                     </div>
                   ))}

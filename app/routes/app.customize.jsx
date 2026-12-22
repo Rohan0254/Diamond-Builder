@@ -671,22 +671,22 @@ export default function Customize() {
 
                       <s-divider />
 
-                      <s-stack direction="block" gap="small-100">
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                         <s-checkbox
-                          label="Stick bar to top on scroll"
+                          label="Stick bar to top"
                           checked={draft.stickyBar}
                           onChange={(e) =>
                             updateField("stickyBar", Boolean(e.currentTarget?.checked ?? e.target?.checked))
                           }
                         />
                         <s-checkbox
-                          label="Show live estimated total"
+                          label="Show live total"
                           checked={draft.showLiveTotal}
                           onChange={(e) =>
                             updateField("showLiveTotal", Boolean(e.currentTarget?.checked ?? e.target?.checked))
                           }
                         />
-                      </s-stack>
+                      </div>
                     </s-stack>
                   )}
 
@@ -741,39 +741,46 @@ export default function Customize() {
 
                       <s-divider />
 
-                      <s-select
-                        label="Page Width"
-                        value={draft.pageWidth || "1280"}
-                        onChange={(e) =>
-                          updateField(
-                            "pageWidth",
-                            normalizePageWidth(e.currentTarget?.value ?? e.target?.value),
-                          )
-                        }
-                      >
-                        {PAGE_WIDTH_OPTIONS.map((opt) => (
-                          <s-option key={opt.id} value={opt.id}>
-                            {opt.label}
-                          </s-option>
-                        ))}
-                      </s-select>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", alignItems: "end" }}>
+                        <s-select
+                          label="Page Width"
+                          value={draft.pageWidth || "1280"}
+                          onChange={(e) =>
+                            updateField(
+                              "pageWidth",
+                              normalizePageWidth(e.currentTarget?.value ?? e.target?.value),
+                            )
+                          }
+                        >
+                          {PAGE_WIDTH_OPTIONS.map((opt) => (
+                            <s-option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </s-option>
+                          ))}
+                        </s-select>
+
+                        <s-checkbox
+                          label="Compare button on cards"
+                          checked={draft.showCompareOnCards}
+                          onChange={(e) =>
+                            updateField("showCompareOnCards", Boolean(e.currentTarget?.checked ?? e.target?.checked))
+                          }
+                        />
+                      </div>
 
                       <s-divider />
 
-                      <s-checkbox
-                        label="Show Compare button on cards"
-                        checked={draft.showCompareOnCards}
-                        onChange={(e) =>
-                          updateField("showCompareOnCards", Boolean(e.currentTarget?.checked ?? e.target?.checked))
-                        }
-                      />
-
-                      <s-divider />
-
-                      <CertificateLogosEditor
-                        value={draft.certificateLogos}
-                        onChange={(next) => updateField("certificateLogos", next)}
-                      />
+                      <details style={{ border: "1px solid #e2e8f0", borderRadius: "10px", padding: "8px 12px", background: "#f8fafc" }}>
+                        <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "#111827" }}>
+                          Certificate Lab Logos ({Object.keys(draft.certificateLogos || {}).length})
+                        </summary>
+                        <div style={{ marginTop: "10px" }}>
+                          <CertificateLogosEditor
+                            value={draft.certificateLogos}
+                            onChange={(next) => updateField("certificateLogos", next)}
+                          />
+                        </div>
+                      </details>
                     </s-stack>
                   )}
 
@@ -782,7 +789,7 @@ export default function Customize() {
                       <s-text fontWeight="semibold" fontSize="small">
                         Default Builder Order (01 &rarr; 02)
                       </s-text>
-                      <s-stack direction="block" gap="extra-small">
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                         {DEFAULT_START_WITH_OPTIONS.map((opt) => {
                           const isAct = (draft.defaultStartWith || "diamond") === opt.id;
                           return (
@@ -802,7 +809,7 @@ export default function Customize() {
                             </s-clickable>
                           );
                         })}
-                      </s-stack>
+                      </div>
 
                       <s-divider />
 
@@ -855,11 +862,20 @@ export default function Customize() {
 
                       <s-divider />
 
-                      {PAGE_FEATURE_OPTIONS.map((opt) => (
+                      {PAGE_FEATURE_OPTIONS.filter(
+                        (opt) =>
+                          ![
+                            "showRecentActivity",
+                            "showDetailExtras",
+                            "showReviewSpecsAndPrice",
+                            "showReviewTimeline",
+                            "showReviewCombos",
+                            "showReviewFaq",
+                          ].includes(opt.key),
+                      ).map((opt) => (
                         <s-switch
                           key={opt.key}
                           label={opt.label}
-                          details={opt.description}
                           checked={draft[opt.key]}
                           onChange={(e) =>
                             updateField(opt.key, Boolean(e.currentTarget?.checked ?? e.target?.checked))
@@ -870,64 +886,66 @@ export default function Customize() {
                       {draft.enable3DViewer !== false && (
                         <>
                           <s-divider />
-                          <s-select
-                            label="Diamond Structure View (Detail Page)"
-                            value={draft.diamondStructureView || "3d"}
-                            onChange={(e) =>
-                              updateField(
-                                "diamondStructureView",
-                                normalizeDiamondStructureView(
-                                  e.currentTarget?.value ?? e.target?.value,
-                                ),
-                              )
-                            }
-                          >
-                            {DIAMOND_STRUCTURE_VIEW_OPTIONS.map((opt) => (
-                              <s-option key={opt.id} value={opt.id}>
-                                {opt.label}
-                              </s-option>
-                            ))}
-                          </s-select>
+                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                            <s-select
+                              label="Diamond Structure View"
+                              value={draft.diamondStructureView || "3d"}
+                              onChange={(e) =>
+                                updateField(
+                                  "diamondStructureView",
+                                  normalizeDiamondStructureView(
+                                    e.currentTarget?.value ?? e.target?.value,
+                                  ),
+                                )
+                              }
+                            >
+                              {DIAMOND_STRUCTURE_VIEW_OPTIONS.map((opt) => (
+                                <s-option key={opt.id} value={opt.id}>
+                                  {opt.label}
+                                </s-option>
+                              ))}
+                            </s-select>
 
-                          {(draft.diamondStructureView || "3d") === "3d" ? (
-                            <s-select
-                              label="3D Diamond Visual Style"
-                              value={draft.diamond3dStyle || "crystal"}
-                              onChange={(e) =>
-                                updateField(
-                                  "diamond3dStyle",
-                                  normalizeDiamond3dStyle(
-                                    e.currentTarget?.value ?? e.target?.value,
-                                  ),
-                                )
-                              }
-                            >
-                              {DIAMOND_3D_STYLE_OPTIONS.map((opt) => (
-                                <s-option key={opt.id} value={opt.id}>
-                                  {opt.label}
-                                </s-option>
-                              ))}
-                            </s-select>
-                          ) : (
-                            <s-select
-                              label="2D Diagram Visual Style"
-                              value={draft.diamond2dStyle || "blueprint"}
-                              onChange={(e) =>
-                                updateField(
-                                  "diamond2dStyle",
-                                  normalizeDiamond2dStyle(
-                                    e.currentTarget?.value ?? e.target?.value,
-                                  ),
-                                )
-                              }
-                            >
-                              {DIAMOND_2D_STYLE_OPTIONS.map((opt) => (
-                                <s-option key={opt.id} value={opt.id}>
-                                  {opt.label}
-                                </s-option>
-                              ))}
-                            </s-select>
-                          )}
+                            {(draft.diamondStructureView || "3d") === "3d" ? (
+                              <s-select
+                                label="3D Visual Style"
+                                value={draft.diamond3dStyle || "crystal"}
+                                onChange={(e) =>
+                                  updateField(
+                                    "diamond3dStyle",
+                                    normalizeDiamond3dStyle(
+                                      e.currentTarget?.value ?? e.target?.value,
+                                    ),
+                                  )
+                                }
+                              >
+                                {DIAMOND_3D_STYLE_OPTIONS.map((opt) => (
+                                  <s-option key={opt.id} value={opt.id}>
+                                    {opt.label}
+                                  </s-option>
+                                ))}
+                              </s-select>
+                            ) : (
+                              <s-select
+                                label="2D Visual Style"
+                                value={draft.diamond2dStyle || "blueprint"}
+                                onChange={(e) =>
+                                  updateField(
+                                    "diamond2dStyle",
+                                    normalizeDiamond2dStyle(
+                                      e.currentTarget?.value ?? e.target?.value,
+                                    ),
+                                  )
+                                }
+                              >
+                                {DIAMOND_2D_STYLE_OPTIONS.map((opt) => (
+                                  <s-option key={opt.id} value={opt.id}>
+                                    {opt.label}
+                                  </s-option>
+                                ))}
+                              </s-select>
+                            )}
+                          </div>
                         </>
                       )}
                     </s-stack>
