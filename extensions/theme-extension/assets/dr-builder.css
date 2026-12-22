@@ -5189,3 +5189,12 @@ button.wsc-scale-cell.is-active.is-stone::after {
 
 .wsc-choose-btn.wsc-choose-btn--selected { background: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; color: var(--wsc-accent-text, #ffffff) !important; border-color: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; }
 
+
+/* Zoom in Top View, Side View, and Certificate icons in Diamond Detail gallery rail */
+.wsc-rail-thumb svg { width: 76% !important; height: 76% !important; transform: scale(1.22); }
+.wsc-rail-thumb img[src*='detail-cert-'] { transform: scale(1.45); }
+
+
+.wsc-rail-item:not(.wsc-rail-item--photo) .wsc-rail-thumb svg { width: 42px !important; height: 42px !important; transform: scale(1.25) !important; }
+.wsc-rail-cert-logo { width: 46px !important; height: 46px !important; max-width: none !important; max-height: none !important; transform: scale(1.35) !important; object-fit: contain !important; }
+
