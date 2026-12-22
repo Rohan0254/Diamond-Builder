@@ -1,0 +1,71 @@
+# Local development configuration (Microsoft Dev Tunnel).
+# Production remains in `shopify.app.toml`.
+# Run with:
+#   npm run dev -- --config shopify.app.dev.toml --tunnel-url https://rfnz17q6-4000.inc1.devtunnels.ms:4000
+
+client_id = "1fc56afaaf998bf83981e7ba99d50713"
+application_url = "https://rfnz17q6-4000.inc1.devtunnels.ms"
+embedded = true
+name = "Diamond Builder By WS"
+
+[access_scopes]
+scopes = "read_themes,write_products,write_metaobjects,write_metaobject_definitions,write_content,read_publications,write_publications"
+use_legacy_install_flow = false
+
+[sidekick]
+extensions_summary = "Check Diamond Ring Builder setup status, toggle storefront diamond categories (natural, lab, gemstones, colored), configure ring collection settings, search diamond inventory, and view live builder URLs."
+
+[product.metafields.app.demo_info]
+type = "single_line_text_field"
+name = "Demo Source Info"
+description = "Tracks products created by the Shopify app template for development"
+
+  [product.metafields.app.demo_info.access]
+  admin = "merchant_read_write"
+
+[metaobjects.app.example]
+name = "Example"
+description = "An example metaobject definition created by this template"
+
+  [metaobjects.app.example.access]
+  admin = "merchant_read_write"
+
+[metaobjects.app.example.fields.title]
+name = "Title"
+type = "single_line_text_field"
+required = true
+
+[metaobjects.app.example.fields.description]
+name = "Description"
+type = "multi_line_text_field"
+
+[webhooks]
+api_version = "2027-01"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = [ "app/uninstalled" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app_subscriptions/update"
+  topics = [ "app_subscriptions/update" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/compliance"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+[auth]
+redirect_urls = [ "https://rfnz17q6-4000.inc1.devtunnels.ms/api/auth" ]
+
+[build]
+automatically_update_urls_on_dev = true
+
+[network_access]
+allowed_sources = [
+  "https://rfnz17q6-4000.inc1.devtunnels.ms",
+  "https://cdnjs.cloudflare.com"
+]
