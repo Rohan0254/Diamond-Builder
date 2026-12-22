@@ -657,15 +657,6 @@ export default function Dashboard() {
     fetcher.submit({ intent: "repair_pages" }, { method: "post" });
   };
 
-  const inventoryCards = [
-    { label: "Total Diamonds", value: counts.all },
-    { label: "Natural", value: counts.natural },
-    { label: "Lab Grown", value: counts.lab },
-    { label: "Gemstones", value: counts.gemstones },
-    { label: "Colored", value: counts.colored },
-    { label: "Natural Colored", value: counts.naturalColored || 0 },
-  ];
-
   return (
     <>
       <SaveBar id="wsc-settings-save-bar" open={isDirty} discardConfirmation>
@@ -734,9 +725,9 @@ export default function Dashboard() {
         )}
 
         <div ref={step1Ref}>
-          <s-section heading="Step 1: Enable Theme App Embed">
-            <s-stack direction="block" gap="small">
-              <s-stack direction="inline" gap="small" alignItems="center">
+          <s-section heading="Step 1: Theme App Embed">
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                 <s-badge tone={embedStatus?.enabled ? "success" : "warning"}>
                   {embedStatus?.enabled
                     ? `Enabled${embedStatus?.themeName ? ` · ${embedStatus.themeName}` : ""}`
@@ -744,15 +735,11 @@ export default function Dashboard() {
                       ? `Not enabled${embedStatus?.themeName ? ` · ${embedStatus.themeName}` : ""}`
                       : "Status unavailable"}
                 </s-badge>
-              </s-stack>
-
-              <s-text color="subdued">
-                Open your Shopify Theme Customizer, go to App Embeds, turn on{" "}
-                <strong>Diamond Ring Builder</strong>, click Save in the theme editor, then
-                click Check Embed Status here.
-              </s-text>
-
-              <s-stack direction="inline" gap="small">
+                <s-text color="subdued" fontSize="small">
+                  Turn on <strong>Diamond Ring Builder</strong> in Theme Customizer &amp; Save.
+                </s-text>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 {themeEditorUrl && (
                   <s-button
                     variant={embedStatus?.enabled ? "secondary" : "primary"}
@@ -768,10 +755,10 @@ export default function Dashboard() {
                   disabled={isCheckingEmbed}
                   onClick={checkEmbed}
                 >
-                  {isCheckingEmbed ? "Checking…" : "Check Embed Status"}
+                  {isCheckingEmbed ? "Checking…" : "Check Status"}
                 </s-button>
-              </s-stack>
-            </s-stack>
+              </div>
+            </div>
           </s-section>
         </div>
 
@@ -914,18 +901,55 @@ export default function Dashboard() {
               />
 
               <s-stack direction="block" gap="small-100">
-                <s-text fontWeight="semibold">
-                  Visible Diamond Categories on Storefront
-                </s-text>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                  <s-text fontWeight="semibold">
+                    Visible Diamond Categories on Storefront
+                  </s-text>
+                  <s-badge tone="info">
+                    Total Inventory: {(counts.all || 0).toLocaleString()}
+                  </s-badge>
+                </div>
                 <s-text color="subdued" fontSize="small">
                   Uncheck any category to hide it from your storefront builder strip, popups, and listing pages.
                 </s-text>
                 <s-grid
-                  gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))"
-                  gap="small"
+                  gridTemplateColumns="repeat(auto-fit, minmax(260px, 1fr))"
+                  gap="small-100"
                 >
                   {CATEGORY_OPTIONS.map((cat) => {
                     const pageItem = pages.find((p) => p.key === cat.key);
+                    const catIcon = {
+                      natural: (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M6 3h12l4 6-10 12L2 9l4-6Z" />
+                          <path d="M2 9h20M12 21V9M8.5 3l-2 6 5.5 12M15.5 3l2 6-5.5 12" />
+                        </svg>
+                      ),
+                      lab: (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M9 3h6M10 3v5l-5.5 9.5A2 2 0 0 0 6.2 20.5h11.6a2 2 0 0 0 1.7-3L14 8V3" />
+                          <path d="M7.5 14.5h9" />
+                        </svg>
+                      ),
+                      gemstones: (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polygon points="12 2 20 7 20 17 12 22 4 17 4 7" />
+                          <polygon points="12 6 16.5 9 16.5 15 12 18 7.5 15 7.5 9" />
+                        </svg>
+                      ),
+                      colored: (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="4" y="4" width="16" height="16" rx="3" />
+                          <path d="M8 8h8v8H8zM4 4l4 4M20 4l-4 4M4 20l4-4M20 20l-4-4" />
+                        </svg>
+                      ),
+                      naturalColored: (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="4.5" />
+                          <path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+                        </svg>
+                      ),
+                    }[cat.key];
                     return (
                       <s-box
                         key={cat.key}
@@ -934,141 +958,69 @@ export default function Dashboard() {
                         borderRadius="base"
                         padding="small"
                       >
-                        <s-stack
-                          direction="inline"
-                          gap="small"
-                          alignItems="center"
-                          justifyContent="space-between"
-                        >
-                          <s-checkbox
-                            label={cat.label}
-                            checked={enabledCategories[cat.key]}
-                            onChange={(e) => {
-                              const checked = Boolean(
-                                e.currentTarget?.checked ?? e.target?.checked,
-                              );
-                              setEnabledCategories((prev) => ({
-                                ...prev,
-                                [cat.key]: checked,
-                              }));
-                            }}
-                          />
-                          {pageItem?.liveUrl && (
-                            <s-link href={pageItem.liveUrl} target="_blank">
-                              ↗
-                            </s-link>
-                          )}
-                        </s-stack>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+                            <s-checkbox
+                              checked={enabledCategories[cat.key]}
+                              onChange={(e) => {
+                                const checked = Boolean(
+                                  e.currentTarget?.checked ?? e.target?.checked,
+                                );
+                                setEnabledCategories((prev) => ({
+                                  ...prev,
+                                  [cat.key]: checked,
+                                }));
+                              }}
+                            />
+                            <s-text fontWeight="medium">{cat.label}</s-text>
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                            <s-badge tone="neutral">{(counts[cat.key] || 0).toLocaleString()}</s-badge>
+                            <span style={{ display: "inline-flex", color: "#475569" }}>{catIcon}</span>
+                            {pageItem?.liveUrl && (
+                              <s-button variant="tertiary" href={pageItem.liveUrl} target="_blank">
+                                View
+                              </s-button>
+                            )}
+                          </div>
+                        </div>
                       </s-box>
                     );
                   })}
                 </s-grid>
               </s-stack>
 
-              {ringCollectionLiveUrl && (
-                <s-stack direction="inline" gap="small" alignItems="center">
-                  <s-text color="subdued" fontSize="small">
-                    Active storefront collection:
-                  </s-text>
-                  <s-link href={ringCollectionLiveUrl} target="_blank">
-                    View Ring Collection ↗
-                  </s-link>
-                </s-stack>
-              )}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px" }}>
+                  {ringCollectionLiveUrl && (
+                    <s-stack direction="inline" gap="small" alignItems="center">
+                      <s-text color="subdued" fontSize="small">
+                        Active collection:
+                      </s-text>
+                      <s-link href={ringCollectionLiveUrl} target="_blank">
+                        View Ring Collection
+                      </s-link>
+                    </s-stack>
+                  )}
+                  {pages.find((p) => p.key === "detail")?.liveUrl && (
+                    <s-link href={pages.find((p) => p.key === "detail").liveUrl} target="_blank">
+                      Diamond Details Page
+                    </s-link>
+                  )}
+                </div>
+                <s-button
+                  variant="secondary"
+                  loading={isRepairing}
+                  disabled={isRepairing}
+                  onClick={repairPages}
+                >
+                  {isRepairing ? "Syncing pages…" : "Sync Storefront Pages"}
+                </s-button>
+              </div>
             </s-stack>
           </s-section>
         </div>
 
-        <s-section heading="Diamond Inventory">
-          <s-grid
-            gridTemplateColumns="repeat(auto-fit, minmax(150px, 1fr))"
-            gap="small"
-          >
-            {inventoryCards.map((item) => (
-              <s-box
-                key={item.label}
-                background="subdued"
-                border="base"
-                borderRadius="base"
-                padding="small"
-              >
-                <s-stack direction="block" gap="small-100">
-                  <s-text color="subdued" fontSize="small">
-                    {item.label}
-                  </s-text>
-                  <s-text fontWeight="bold" fontSize="large">
-                    {item.value.toLocaleString()}
-                  </s-text>
-                </s-stack>
-              </s-box>
-            ))}
-          </s-grid>
-        </s-section>
-
-        <s-section heading="Live Storefront Pages">
-          <s-stack direction="block" gap="base">
-            <s-text color="subdued">
-              Direct storefront links for your Diamond Builder experience.
-            </s-text>
-
-            <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="small">
-              {pages.map((p) => {
-                const isHidden =
-                  p.key !== "detail" && enabledCategories[p.key] === false;
-                const pageMeta = {
-                  natural: { label: "Natural Diamonds" },
-                  lab: { label: "Lab Grown Diamonds" },
-                  gemstones: { label: "Gemstones" },
-                  colored: { label: "Colored Diamonds" },
-                  naturalColored: { label: "Natural Colored Diamonds" },
-                  detail: { label: "Diamond Details" },
-                }[p.key] || { label: p.title || p.key };
-                return (
-                  <s-box
-                    key={p.key}
-                    background="subdued"
-                    border="base"
-                    borderRadius="base"
-                    padding="small"
-                  >
-                    <s-stack
-                      direction="inline"
-                      gap="small"
-                      alignItems="center"
-                      justifyContent="space-between"
-                    >
-                      <s-stack direction="inline" gap="small" alignItems="center">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M6 3h12l4 6-10 12L2 9l4-6Z" />
-                          <path d="M2 9h20" />
-                        </svg>
-                        {p.liveUrl ? (
-                          <s-link href={p.liveUrl} target="_blank">
-                            {pageMeta.label} ↗
-                          </s-link>
-                        ) : (
-                          <s-text color="subdued">{pageMeta.label} (Pending)</s-text>
-                        )}
-                      </s-stack>
-                      {isHidden && <s-badge tone="neutral">Hidden</s-badge>}
-                    </s-stack>
-                  </s-box>
-                );
-              })}
-            </s-grid>
-
-            <s-stack direction="inline" gap="small">
-              <s-button
-                variant="secondary"
-                loading={isRepairing}
-                disabled={isRepairing}
-                onClick={repairPages}
-              >
-                {isRepairing ? "Syncing pages…" : "Sync Storefront Pages"}
-              </s-button>
-            </s-stack>
-          </s-stack>
-        </s-section>
       </s-stack>
     </s-page>
     </>
