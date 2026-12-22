@@ -95,7 +95,7 @@ yet every authenticated request 500s) is:
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | Your MongoDB connection string, e.g. `mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/Diamond-Builder?retryWrites=true&w=majority`. Prisma's MongoDB provider requires this env var — without it every session lookup throws. |
+| `DATABASE_URL` | Your MongoDB connection string, e.g. `mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/Diamond-builder?retryWrites=true&w=majority`. Prisma's MongoDB provider requires this env var — without it every session lookup throws. |
 | `SHOPIFY_API_KEY` | The app's API key (already set — the App Bridge script on the deployed pages shows a non-empty key). |
 | `SHOPIFY_API_SECRET` | The app's API secret. Session-token verification falls back to a reauthorize flow when this is wrong, so a bad value here causes redirect loops rather than a 500 — but set it anyway. |
 | `SCOPES` | e.g. `read_themes,write_products,write_metaobjects,write_metaobject_definitions` — must match what the app requested at install. `read_themes` powers Setup verification. |
