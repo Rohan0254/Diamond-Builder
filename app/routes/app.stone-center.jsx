@@ -531,8 +531,9 @@ export default function StoneCenterPage() {
   const shopify = useAppBridge();
 
   const [activeCategory, setActiveCategory] = useState("all");
-  const [showAddFeed, setShowAddFeed] = useState(false);
+  const [vendorSearch, setVendorSearch] = useState("");
   const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
+  const addFeedModalRef = useRef(null);
   const markupModalRef = useRef(null);
   const filterModalRef = useRef(null);
 
@@ -593,6 +594,10 @@ export default function StoneCenterPage() {
     }));
   };
 
+  const openAddFeedModal = () => {
+    addFeedModalRef.current?.showOverlay?.();
+  };
+
   const openMarkupModal = (scope = "default") => {
     setPricingScope(scope);
     markupModalRef.current?.showOverlay?.();
@@ -628,7 +633,7 @@ export default function StoneCenterPage() {
     } else if (fetcher.data.intent === "save_filters" && fetcher.data.ok) {
       filterModalRef.current?.hideOverlay?.();
     } else if (fetcher.data.intent === "import_csv" && fetcher.data.ok) {
-      setShowAddFeed(false);
+      addFeedModalRef.current?.hideOverlay?.();
       setFeedName("");
       setFeedUrl("");
       setCsvText("");
@@ -699,9 +704,16 @@ export default function StoneCenterPage() {
   }, [shopify]);
 
   const filteredVendors = useMemo(() => {
-    if (activeCategory === "all") return vendors;
-    return vendors.filter((v) => v.stoneKey === activeCategory);
-  }, [vendors, activeCategory]);
+    const q = vendorSearch.trim().toLowerCase();
+    return vendors.filter((v) => {
+      if (activeCategory !== "all" && v.stoneKey !== activeCategory) return false;
+      if (!q) return true;
+      return (
+        String(v.name || "").toLowerCase().includes(q) ||
+        String(v.category || "").toLowerCase().includes(q)
+      );
+    });
+  }, [vendors, activeCategory, vendorSearch]);
 
   const totalActiveStones = useMemo(
     () =>
@@ -1034,9 +1046,9 @@ export default function StoneCenterPage() {
       <s-button
         slot="primary-action"
         variant="primary"
-        onClick={() => setShowAddFeed((v) => !v)}
+        onClick={openAddFeedModal}
       >
-        {showAddFeed ? "Close CSV Importer" : "Add CSV Feed"}
+        Add CSV Feed
       </s-button>
       <s-button
         slot="secondary-actions"
@@ -1071,147 +1083,137 @@ export default function StoneCenterPage() {
       </SaveBar>
 
       <s-stack direction="block" gap="base">
-        <s-grid gridTemplateColumns="repeat(auto-fit, minmax(200px, 1fr))" gap="base">
-          <s-section>
-            <s-stack direction="block" gap="small-100">
-              <s-text color="subdued" fontSize="small">Active Store Stones</s-text>
-              <s-text fontSize="large" fontWeight="bold">
-                {totalActiveStones.toLocaleString()}
-              </s-text>
-            </s-stack>
-          </s-section>
-          <s-section>
-            <s-stack direction="block" gap="small-100">
-              <s-text color="subdued" fontSize="small">Active Vendors</s-text>
-              <s-text fontSize="large" fontWeight="bold">
-                {activeVendorCount} / {vendors.length}
-              </s-text>
-            </s-stack>
-          </s-section>
-          <s-section>
-            <s-stack direction="block" gap="small-100">
-              <s-text color="subdued" fontSize="small">Store Markup</s-text>
-              <s-text fontSize="large" fontWeight="bold">
-                +{Number(pricingConfig?.marginPercent || 0)}% ({savedNormalizedPricing.roundoff})
-              </s-text>
-            </s-stack>
-          </s-section>
-        </s-grid>
-
-        {showAddFeed && (
-          <s-section heading="Add Private CSV Feed">
-            <s-stack direction="block" gap="base">
-              <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
-                <s-text-field
-                  label="Vendor Name"
-                  value={feedName}
-                  placeholder="e.g., My In-House Diamonds"
-                  onInput={(e) => setFeedName(e.currentTarget?.value ?? e.target?.value ?? "")}
-                />
-                <s-select
-                  label="Stone Category"
-                  value={feedStoneKey}
-                  onChange={(e) => {
-                    setFeedStoneKey(e.currentTarget?.value ?? e.target?.value ?? "natural");
-                    setPreviewData(null);
-                  }}
-                >
-                  {stoneTypes.map((st) => (
-                    <s-option key={st.stoneKey} value={st.stoneKey}>
-                      {st.displayName}
-                    </s-option>
-                  ))}
-                </s-select>
-              </s-grid>
-
-              <s-grid gridTemplateColumns="repeat(auto-fit, minmax(240px, 1fr))" gap="base">
-                <s-text-field
-                  label="CSV Feed URL (Optional)"
-                  value={feedUrl}
-                  placeholder="https://example.com/diamonds.csv"
-                  onInput={(e) => {
-                    setFeedUrl(e.currentTarget?.value ?? e.target?.value ?? "");
-                    setPreviewData(null);
-                  }}
-                />
-                <s-stack direction="block" gap="small-100">
-                  <s-text fontWeight="semibold" fontSize="small">
-                    Or Upload CSV File {fileName ? `(${fileName})` : ""}
-                  </s-text>
-                  <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFile} />
-                </s-stack>
-              </s-grid>
-
-              <s-stack direction="inline" gap="small" alignItems="center">
-                <s-button
-                  variant="secondary"
-                  disabled={isBusy}
-                  onClick={() =>
-                    fetcher.submit(
-                      {
-                        intent: "preview_csv",
-                        stoneKey: feedStoneKey,
-                        feedUrl,
-                        csvText,
-                      },
-                      { method: "post" },
-                    )
-                  }
-                >
-                  Preview CSV
-                </s-button>
-                <s-button
-                  variant="primary"
-                  disabled={isBusy}
-                  onClick={() =>
-                    fetcher.submit(
-                      {
-                        intent: "import_csv",
-                        name: feedName,
-                        stoneKey: feedStoneKey,
-                        feedUrl,
-                        csvText,
-                        fileName,
-                      },
-                      { method: "post" },
-                    )
-                  }
-                >
-                  Import & Enable
-                </s-button>
-                <s-link href={`?downloadSample=${encodeURIComponent(feedStoneKey)}`} target="_blank">
-                  Download Sample CSV
-                </s-link>
+        <s-section>
+          <s-stack direction="inline" justifyContent="space-between" alignItems="center" gap="base">
+            <s-grid gridTemplateColumns="repeat(3, minmax(140px, 1fr))" gap="base" style={{ flex: 1 }}>
+              <s-stack direction="block" gap="small-100">
+                <s-text color="subdued" fontSize="small">Active Store Stones</s-text>
+                <s-text fontSize="large" fontWeight="bold">
+                  {totalActiveStones.toLocaleString()}
+                </s-text>
               </s-stack>
-
-              {previewData && (
-                <s-banner tone={previewData.validRows > 0 ? "info" : "warning"}>
-                  Found {previewData.totalRows} rows ({previewData.validRows} valid,{" "}
-                  {previewData.skippedRows} skipped) for {previewData.stoneDisplayName}.
-                </s-banner>
-              )}
-            </s-stack>
-          </s-section>
-        )}
-
-        <s-section heading="Retail Pricing & Markup">
-          <s-stack direction="inline" justifyContent="space-between" alignItems="center">
-            <s-stack direction="block" gap="small-100">
-              <s-text>
-                Store Default: <strong>+{Number(savedNormalizedPricing.marginPercent || 0)}%</strong>{" "}
-                ({savedNormalizedPricing.formulaMode}, rounding: {savedNormalizedPricing.roundoff})
-              </s-text>
-              <s-text color="subdued" fontSize="small">
-                Custom rules: {Object.keys(savedNormalizedPricing.byCategory || {}).length} categories ·{" "}
-                {Object.keys(savedNormalizedPricing.byVendor || {}).length} vendors. Click{" "}
-                <strong>Markup</strong> on any supplier row or configure store-wide rules.
-              </s-text>
-            </s-stack>
+              <s-stack direction="block" gap="small-100">
+                <s-text color="subdued" fontSize="small">Active Vendors</s-text>
+                <s-text fontSize="large" fontWeight="bold">
+                  {activeVendorCount} / {vendors.length}
+                </s-text>
+              </s-stack>
+              <s-stack direction="block" gap="small-100">
+                <s-text color="subdued" fontSize="small">Store Markup</s-text>
+                <s-stack direction="inline" gap="small-100" alignItems="baseline">
+                  <s-text fontSize="large" fontWeight="bold">
+                    +{Number(savedNormalizedPricing.marginPercent || 0)}%
+                  </s-text>
+                  <s-text color="subdued" fontSize="small">
+                    ({savedNormalizedPricing.roundoff} · {Object.keys(savedNormalizedPricing.byCategory || {}).length} cat · {Object.keys(savedNormalizedPricing.byVendor || {}).length} vendor)
+                  </s-text>
+                </s-stack>
+              </s-stack>
+            </s-grid>
             <s-button variant="secondary" onClick={() => openMarkupModal("default")}>
               Configure Pricing
             </s-button>
           </s-stack>
         </s-section>
+
+        <s-modal
+          ref={addFeedModalRef}
+          id="wsc-add-feed-modal"
+          heading="Add Private CSV Feed"
+          size="large"
+        >
+          <s-stack direction="block" gap="base">
+            <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
+              <s-text-field
+                label="Vendor Name"
+                value={feedName}
+                placeholder="e.g., My In-House Diamonds"
+                onInput={(e) => setFeedName(e.currentTarget?.value ?? e.target?.value ?? "")}
+              />
+              <s-select
+                label="Stone Category"
+                value={feedStoneKey}
+                onChange={(e) => {
+                  setFeedStoneKey(e.currentTarget?.value ?? e.target?.value ?? "natural");
+                  setPreviewData(null);
+                }}
+              >
+                {stoneTypes.map((st) => (
+                  <s-option key={st.stoneKey} value={st.stoneKey}>
+                    {st.displayName}
+                  </s-option>
+                ))}
+              </s-select>
+            </s-grid>
+
+            <s-grid gridTemplateColumns="repeat(auto-fit, minmax(240px, 1fr))" gap="base">
+              <s-text-field
+                label="CSV Feed URL (Optional)"
+                value={feedUrl}
+                placeholder="https://example.com/diamonds.csv"
+                onInput={(e) => {
+                  setFeedUrl(e.currentTarget?.value ?? e.target?.value ?? "");
+                  setPreviewData(null);
+                }}
+              />
+              <s-stack direction="block" gap="small-100">
+                <s-text fontWeight="semibold" fontSize="small">
+                  Or Upload CSV File {fileName ? `(${fileName})` : ""}
+                </s-text>
+                <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFile} />
+              </s-stack>
+            </s-grid>
+
+            <s-stack direction="inline" gap="small" alignItems="center">
+              <s-button
+                variant="secondary"
+                disabled={isBusy}
+                onClick={() =>
+                  fetcher.submit(
+                    {
+                      intent: "preview_csv",
+                      stoneKey: feedStoneKey,
+                      feedUrl,
+                      csvText,
+                    },
+                    { method: "post" },
+                  )
+                }
+              >
+                Preview CSV
+              </s-button>
+              <s-button
+                variant="primary"
+                disabled={isBusy}
+                onClick={() =>
+                  fetcher.submit(
+                    {
+                      intent: "import_csv",
+                      name: feedName,
+                      stoneKey: feedStoneKey,
+                      feedUrl,
+                      csvText,
+                      fileName,
+                    },
+                    { method: "post" },
+                  )
+                }
+              >
+                Import & Enable
+              </s-button>
+              <s-link href={`?downloadSample=${encodeURIComponent(feedStoneKey)}`} target="_blank">
+                Download Sample CSV
+              </s-link>
+            </s-stack>
+
+            {previewData && (
+              <s-banner tone={previewData.validRows > 0 ? "info" : "warning"}>
+                Found {previewData.totalRows} rows ({previewData.validRows} valid,{" "}
+                {previewData.skippedRows} skipped) for {previewData.stoneDisplayName}.
+              </s-banner>
+            )}
+          </s-stack>
+        </s-modal>
 
         <s-modal
           ref={markupModalRef}
@@ -2136,27 +2138,38 @@ export default function StoneCenterPage() {
 
         <s-section heading="Vendors & Sample Diamonds">
           <s-stack direction="block" gap="base">
-            <s-stack direction="inline" gap="small-100" alignItems="center">
-              <s-button
-                size="slim"
-                variant={activeCategory === "all" ? "primary" : "secondary"}
-                onClick={() => setActiveCategory("all")}
-              >
-                All ({vendors.length})
-              </s-button>
-              {stoneTypes.map((st) => {
-                const count = vendors.filter((v) => v.stoneKey === st.stoneKey).length;
-                return (
-                  <s-button
-                    key={st.stoneKey}
-                    size="slim"
-                    variant={activeCategory === st.stoneKey ? "primary" : "secondary"}
-                    onClick={() => setActiveCategory(st.stoneKey)}
-                  >
-                    {st.displayName} ({count})
-                  </s-button>
-                );
-              })}
+            <s-stack direction="inline" justifyContent="space-between" alignItems="center" gap="small">
+              <s-stack direction="inline" gap="small-100" alignItems="center">
+                <s-button
+                  size="slim"
+                  variant={activeCategory === "all" ? "primary" : "secondary"}
+                  onClick={() => setActiveCategory("all")}
+                >
+                  All ({vendors.length})
+                </s-button>
+                {stoneTypes.map((st) => {
+                  const count = vendors.filter((v) => v.stoneKey === st.stoneKey).length;
+                  return (
+                    <s-button
+                      key={st.stoneKey}
+                      size="slim"
+                      variant={activeCategory === st.stoneKey ? "primary" : "secondary"}
+                      onClick={() => setActiveCategory(st.stoneKey)}
+                    >
+                      {st.displayName} ({count})
+                    </s-button>
+                  );
+                })}
+              </s-stack>
+              <div style={{ minWidth: "200px" }}>
+                <s-text-field
+                  label="Search vendors"
+                  labelHidden
+                  value={vendorSearch}
+                  placeholder="Search vendors..."
+                  onInput={(e) => setVendorSearch(e.currentTarget?.value ?? e.target?.value ?? "")}
+                />
+              </div>
             </s-stack>
 
             <s-table>
@@ -2246,7 +2259,7 @@ export default function StoneCenterPage() {
                         )}
                         {!v.isPrivate && !isVendorMarkupEligible(v) && (
                           <s-text color="subdued" fontSize="small">
-                            Managed feed
+                            —
                           </s-text>
                         )}
                       </s-stack>
