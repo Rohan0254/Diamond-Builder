@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
+import { InfoIconButton } from "../components/InfoIconButton.jsx";
 import prisma from "../db.server.js";
 import { authenticate } from "../shopify.server.js";
 import {
@@ -1226,11 +1227,8 @@ export default function StoneCenterPage() {
           size="large"
         >
           <s-stack direction="block" gap="base">
-            <s-banner tone="info">
-              Markup adds your profit margin on top of supplier wholesale prices. Storefront prices update immediately without changing the supplier feed.
-            </s-banner>
-
             <s-stack direction="inline" gap="small-100" alignItems="center">
+              <InfoIconButton text="Markup adds your profit margin on top of supplier wholesale prices. Storefront prices update immediately without changing the supplier feed." />
               <s-button
                 size="slim"
                 variant={pricingScope === "default" ? "primary" : "secondary"}
@@ -1269,48 +1267,64 @@ export default function StoneCenterPage() {
             </s-stack>
 
             <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
-              <s-text-field
-                label={
-                  activeScopeRule.formulaMode === "flat"
-                    ? "Profit Markup ($)"
-                    : "Profit Markup (%)"
-                }
-                type="number"
-                value={
-                  activeScopeRule.marginPercent === null ||
-                  activeScopeRule.marginPercent === undefined
-                    ? ""
-                    : String(activeScopeRule.marginPercent)
-                }
-                placeholder={pricingScope === "default" ? "0" : `Inherit (${pricingDraft.marginPercent ?? 0}%)`}
-                details="Example: 20% turns a $1,000 stone into $1,200 on your store."
-                onInput={(e) => {
-                  const val = e.currentTarget?.value ?? e.target?.value ?? "";
-                  updateActiveScopeRule({
-                    marginPercent: pricingScope === "default" ? val || "0" : val,
-                  });
-                }}
-              />
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                  <s-text fontWeight="medium">
+                    {activeScopeRule.formulaMode === "flat"
+                      ? "Profit Markup ($)"
+                      : "Profit Markup (%)"}
+                  </s-text>
+                  <InfoIconButton text="Example: 20% turns a $1,000 stone into $1,200 on your store." />
+                </div>
+                <s-text-field
+                  label=""
+                  aria-label={
+                    activeScopeRule.formulaMode === "flat"
+                      ? "Profit Markup ($)"
+                      : "Profit Markup (%)"
+                  }
+                  type="number"
+                  value={
+                    activeScopeRule.marginPercent === null ||
+                    activeScopeRule.marginPercent === undefined
+                      ? ""
+                      : String(activeScopeRule.marginPercent)
+                  }
+                  placeholder={pricingScope === "default" ? "0" : `Inherit (${pricingDraft.marginPercent ?? 0}%)`}
+                  onInput={(e) => {
+                    const val = e.currentTarget?.value ?? e.target?.value ?? "";
+                    updateActiveScopeRule({
+                      marginPercent: pricingScope === "default" ? val || "0" : val,
+                    });
+                  }}
+                />
+              </div>
 
-              <s-select
-                label="Round Retail Prices"
-                value={activeScopeRule.roundoff || (pricingScope === "default" ? "none" : "inherit")}
-                details="Optional clean rounding for customer-facing prices."
-                onChange={(e) =>
-                  updateActiveScopeRule({
-                    roundoff: e.currentTarget?.value ?? e.target?.value ?? "none",
-                  })
-                }
-              >
-                {pricingScope !== "default" && (
-                  <s-option value="inherit">Use Store Default ({pricingDraft.roundoff || "none"})</s-option>
-                )}
-                {ROUND_OFF_MODES.map((m) => (
-                  <s-option key={m.value} value={m.value}>
-                    {m.label}
-                  </s-option>
-                ))}
-              </s-select>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                  <s-text fontWeight="medium">Round Retail Prices</s-text>
+                  <InfoIconButton text="Optional clean rounding for customer-facing prices." />
+                </div>
+                <s-select
+                  label=""
+                  aria-label="Round Retail Prices"
+                  value={activeScopeRule.roundoff || (pricingScope === "default" ? "none" : "inherit")}
+                  onChange={(e) =>
+                    updateActiveScopeRule({
+                      roundoff: e.currentTarget?.value ?? e.target?.value ?? "none",
+                    })
+                  }
+                >
+                  {pricingScope !== "default" && (
+                    <s-option value="inherit">Use Store Default ({pricingDraft.roundoff || "none"})</s-option>
+                  )}
+                  {ROUND_OFF_MODES.map((m) => (
+                    <s-option key={m.value} value={m.value}>
+                      {m.label}
+                    </s-option>
+                  ))}
+                </s-select>
+              </div>
             </s-grid>
 
             {simBreakdown && (
@@ -1615,13 +1629,19 @@ export default function StoneCenterPage() {
                   3. Custom CSV Fields
                 </s-button>
               )}
+              <InfoIconButton
+                text={
+                  filterModalTab === "filters"
+                    ? "Choose which filters and limits appear on your storefront diamond pages."
+                    : filterModalTab === "icons"
+                      ? "Replace any default diamond shape icon with your own SVG or image, or add a new shape slug below."
+                      : "Add extra columns from your CSV supplier feed (like Mine Origin or No-BGM) so they are saved when you import CSV files."
+                }
+              />
             </s-stack>
 
             {filterModalTab === "filters" && (
               <s-stack direction="block" gap="base">
-                <s-banner tone="info">
-                  Choose which filters and limits appear on your storefront diamond pages.
-                </s-banner>
 
                 <s-stack direction="inline" gap="small-100" alignItems="center">
                   <s-button
@@ -1885,9 +1905,6 @@ export default function StoneCenterPage() {
 
             {filterModalTab === "icons" && (
               <s-stack direction="block" gap="base">
-                <s-banner tone="info">
-                  Replace any default diamond shape icon with your own SVG or image, or add a new shape slug below.
-                </s-banner>
 
                 <s-grid gridTemplateColumns="1fr auto" gap="small" alignItems="end">
                   <s-text-field
@@ -2020,9 +2037,6 @@ export default function StoneCenterPage() {
 
             {hasActiveCsvVendor && filterModalTab === "custom" && (
               <s-stack direction="block" gap="base">
-                <s-banner tone="info">
-                  Add extra columns from your CSV supplier feed (like Mine Origin or No-BGM) so they are saved when you import CSV files.
-                </s-banner>
 
                 <s-grid gridTemplateColumns="1fr 1fr 1fr 1.4fr auto" gap="small" alignItems="end">
                   <s-text-field
@@ -2163,8 +2177,8 @@ export default function StoneCenterPage() {
               </s-stack>
               <div style={{ minWidth: "200px" }}>
                 <s-text-field
-                  label="Search vendors"
-                  labelHidden
+                  label=""
+                  aria-label="Search vendors"
                   value={vendorSearch}
                   placeholder="Search vendors..."
                   onInput={(e) => setVendorSearch(e.currentTarget?.value ?? e.target?.value ?? "")}
@@ -2217,6 +2231,8 @@ export default function StoneCenterPage() {
                             size="slim"
                             variant="secondary"
                             disabled={isBusy}
+                            aria-label="Sync feed"
+                            title="Sync feed"
                             onClick={() =>
                               fetcher.submit(
                                 { intent: "sync_vendor", vendorId: v.id },
@@ -2224,7 +2240,11 @@ export default function StoneCenterPage() {
                               )
                             }
                           >
-                            Sync
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <polyline points="23 4 23 10 17 10" />
+                              <polyline points="1 20 1 14 7 14" />
+                              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                            </svg>
                           </s-button>
                         )}
                         {v.isPrivate && (
@@ -2233,6 +2253,8 @@ export default function StoneCenterPage() {
                             tone="critical"
                             variant="tertiary"
                             disabled={isBusy}
+                            aria-label="Delete feed"
+                            title="Delete feed"
                             onClick={() =>
                               fetcher.submit(
                                 { intent: "delete_vendor", vendorId: v.id },
@@ -2240,7 +2262,10 @@ export default function StoneCenterPage() {
                               )
                             }
                           >
-                            Delete
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                            </svg>
                           </s-button>
                         )}
                         {isVendorMarkupEligible(v) && (

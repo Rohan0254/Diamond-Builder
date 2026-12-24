@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFetcher, useLoaderData, useLocation, useNavigate } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
+import { InfoIconButton } from "../components/InfoIconButton.jsx";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
 import {
@@ -255,7 +256,7 @@ export default function Dashboard() {
   const setting = fetcher.data?.setting ?? loaderData.setting;
   const pages = fetcher.data?.pages ?? loaderData.pages;
   const embedStatus = fetcher.data?.embedStatus ?? loaderData.embedStatus;
-  const { authError, shop, storefrontBaseUrl, collections, counts } = loaderData;
+  const { authError, shop, collections, counts } = loaderData;
 
   const extractInitialCollectionIds = (s) => {
     const ids = Array.isArray(s?.ringCollections)
@@ -592,10 +593,6 @@ export default function Dashboard() {
   const setupReady = Boolean(
     embedStatus?.enabled && hasCollection && setting?.builderEnabled,
   );
-  const ringCollectionLiveUrl =
-    setting?.ringCollectionUrl && storefrontBaseUrl
-      ? `${storefrontBaseUrl}${setting.ringCollectionUrl}`
-      : "";
   const themeEditorUrl = shop
     ? `https://${shop}/admin/themes/current/editor?context=apps`
     : "";
@@ -711,21 +708,15 @@ export default function Dashboard() {
                     ? "Step 2 of 2: Select your Ring Collection to finish onboarding"
                     : "Storefront builder is paused"
             }
-          >
-            <s-text>
-              {setupReady
-                ? `Connected to ${setting.ringCollectionTitle} with ${counts.all.toLocaleString()} active stones.`
-                : !embedStatus?.enabled
-                  ? "Turn on the Diamond Ring Builder embed in your live theme, then verify status below."
-                  : !hasCollection
-                    ? "Choose the Shopify collection containing your ring settings below."
-                    : "Turn on the Build Your Own Ring toggle in Step 2 whenever you are ready to show it to shoppers."}
-            </s-text>
-          </s-banner>
+          />
         )}
 
         <div ref={step1Ref}>
-          <s-section heading="Step 1: Theme App Embed">
+          <s-section>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "8px" }}>
+              <s-text fontWeight="semibold">Step 1: Theme App Embed</s-text>
+              <InfoIconButton text="Turn on Diamond Ring Builder in Theme Customizer & Save." />
+            </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                 <s-badge tone={embedStatus?.enabled ? "success" : "warning"}>
@@ -735,9 +726,6 @@ export default function Dashboard() {
                       ? `Not enabled${embedStatus?.themeName ? ` · ${embedStatus.themeName}` : ""}`
                       : "Status unavailable"}
                 </s-badge>
-                <s-text color="subdued" fontSize="small">
-                  Turn on <strong>Diamond Ring Builder</strong> in Theme Customizer &amp; Save.
-                </s-text>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 {themeEditorUrl && (
@@ -769,126 +757,76 @@ export default function Dashboard() {
                 gridTemplateColumns="repeat(auto-fit, minmax(280px, 1fr))"
                 gap="base"
               >
-                <s-select
-                  label="Primary Ring Collection"
-                  name="ringCollectionId"
-                  value={selectedId}
-                  details='Destination when shoppers click "02 Choose a Setting" on the BYOR strip.'
-                  onChange={(e) => {
-                    const nextId = e.currentTarget?.value ?? e.target?.value ?? "";
-                    setSelectedId(nextId);
-                    if (nextId) {
-                      setSelectedCollectionIds((prev) =>
-                        prev.includes(nextId) ? prev : [nextId, ...prev],
-                      );
-                    }
-                  }}
-                >
-                  <s-option value="" selected={!selectedId}>
-                    Select a primary ring collection…
-                  </s-option>
-                  {collections.map((col) => (
-                    <s-option
-                      key={col.id}
-                      value={col.id}
-                      selected={selectedId === col.id}
-                    >
-                      {col.title} ({col.productsCount} products)
-                    </s-option>
-                  ))}
-                </s-select>
-
-                {collections.length > 1 && (
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                    <s-text fontWeight="medium">Primary Ring Collection</s-text>
+                    <InfoIconButton text='Destination when shoppers click "02 Choose a Setting" on the BYOR strip.' />
+                  </div>
                   <s-select
-                    label="Additional BYOR Strip Collections"
-                    value=""
-                    details="Add extra collections where the BYOR strip should also appear."
+                    label=""
+                    aria-label="Primary Ring Collection"
+                    name="ringCollectionId"
+                    value={selectedId}
                     onChange={(e) => {
-                      const addId = e.currentTarget?.value ?? e.target?.value ?? "";
-                      if (!addId) return;
-                      if (!selectedId) setSelectedId(addId);
-                      setSelectedCollectionIds((prev) =>
-                        prev.includes(addId) ? prev : [...prev, addId],
-                      );
+                      const nextId = e.currentTarget?.value ?? e.target?.value ?? "";
+                      setSelectedId(nextId);
+                      if (nextId) {
+                        setSelectedCollectionIds((prev) =>
+                          prev.includes(nextId) ? prev : [nextId, ...prev],
+                        );
+                      }
                     }}
                   >
-                    <s-option value="">Add an additional collection…</s-option>
-                    {collections
-                      .filter(
-                        (col) =>
-                          col.id !== selectedId &&
-                          !selectedCollectionIds.includes(col.id),
-                      )
-                      .map((col) => (
-                        <s-option key={col.id} value={col.id}>
-                          {col.title} ({col.productsCount} products)
-                        </s-option>
-                      ))}
+                    <s-option value="" selected={!selectedId}>
+                      Select a primary ring collection…
+                    </s-option>
+                    {collections.map((col) => (
+                      <s-option
+                        key={col.id}
+                        value={col.id}
+                        selected={selectedId === col.id}
+                      >
+                        {col.title} ({col.productsCount} products)
+                      </s-option>
+                    ))}
                   </s-select>
-                )}
-              </s-grid>
+                </div>
 
-              {selectedCollectionIds.length > 0 && (
-                <s-box
-                  padding="small"
-                  background="subdued"
-                  borderRadius="base"
-                  borderWidth="small"
-                  borderColor="base"
-                >
-                  <s-stack direction="block" gap="small-100">
-                    <s-stack
-                      direction="inline"
-                      justifyContent="space-between"
-                      alignItems="center"
+                {collections.length > 1 && (
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                      <s-text fontWeight="medium">Additional BYOR Strip Collections</s-text>
+                      <InfoIconButton text="Add extra collections where the BYOR strip should also appear." />
+                    </div>
+                    <s-select
+                      label=""
+                      aria-label="Additional BYOR Strip Collections"
+                      value=""
+                      onChange={(e) => {
+                        const addId = e.currentTarget?.value ?? e.target?.value ?? "";
+                        if (!addId) return;
+                        if (!selectedId) setSelectedId(addId);
+                        setSelectedCollectionIds((prev) =>
+                          prev.includes(addId) ? prev : [...prev, addId],
+                        );
+                      }}
                     >
-                      <s-text fontSize="small" fontWeight="semibold" color="subdued">
-                        Active BYOR Strip Collections ({selectedCollectionIds.length})
-                      </s-text>
-                      {selectedCollectionIds.some((id) => id !== selectedId) && (
-                        <s-button
-                          size="slim"
-                          variant="tertiary"
-                          onClick={() =>
-                            setSelectedCollectionIds(selectedId ? [selectedId] : [])
-                          }
-                        >
-                          Clear additional
-                        </s-button>
-                      )}
-                    </s-stack>
-                    <s-stack direction="inline" gap="small-100" alignItems="center">
+                      <s-option value="">Add an additional collection…</s-option>
                       {collections
                         .filter(
                           (col) =>
-                            col.id === selectedId ||
-                            selectedCollectionIds.includes(col.id),
+                            col.id !== selectedId &&
+                            !selectedCollectionIds.includes(col.id),
                         )
-                        .map((col) => {
-                          const isPrimary = col.id === selectedId;
-                          return isPrimary ? (
-                            <s-badge key={col.id} tone="info">
-                              {col.title} · Primary
-                            </s-badge>
-                          ) : (
-                            <s-button
-                              key={col.id}
-                              size="slim"
-                              variant="secondary"
-                              onClick={() =>
-                                setSelectedCollectionIds((prev) =>
-                                  prev.filter((id) => id !== col.id),
-                                )
-                              }
-                            >
-                              {col.title} ×
-                            </s-button>
-                          );
-                        })}
-                    </s-stack>
-                  </s-stack>
-                </s-box>
-              )}
+                        .map((col) => (
+                          <s-option key={col.id} value={col.id}>
+                            {col.title} ({col.productsCount} products)
+                          </s-option>
+                        ))}
+                    </s-select>
+                  </div>
+                )}
+              </s-grid>
 
               <s-switch
                 label="Enable Build Your Own Ring on storefront"
@@ -902,18 +840,18 @@ export default function Dashboard() {
 
               <s-stack direction="block" gap="small-100">
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
-                  <s-text fontWeight="semibold">
-                    Visible Diamond Categories on Storefront
-                  </s-text>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <s-text fontWeight="semibold">
+                      Visible Diamond Categories on Storefront
+                    </s-text>
+                    <InfoIconButton text="Uncheck any category to hide it from your storefront builder strip, popups, and listing pages." />
+                  </div>
                   <s-badge tone="info">
                     Total Inventory: {(counts.all || 0).toLocaleString()}
                   </s-badge>
                 </div>
-                <s-text color="subdued" fontSize="small">
-                  Uncheck any category to hide it from your storefront builder strip, popups, and listing pages.
-                </s-text>
                 <s-grid
-                  gridTemplateColumns="repeat(auto-fit, minmax(260px, 1fr))"
+                  gridTemplateColumns="repeat(auto-fit, minmax(275px, 1fr))"
                   gap="small-100"
                 >
                   {CATEGORY_OPTIONS.map((cat) => {
@@ -951,63 +889,73 @@ export default function Dashboard() {
                       ),
                     }[cat.key];
                     return (
-                      <s-box
+                      <div
                         key={cat.key}
-                        background="subdued"
-                        border="base"
-                        borderRadius="base"
-                        padding="small"
+                        style={{
+                          background: "#f8fafc",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "8px",
+                          padding: "5px 10px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px",
+                        }}
                       >
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-                            <s-checkbox
-                              checked={enabledCategories[cat.key]}
-                              onChange={(e) => {
-                                const checked = Boolean(
-                                  e.currentTarget?.checked ?? e.target?.checked,
-                                );
-                                setEnabledCategories((prev) => ({
-                                  ...prev,
-                                  [cat.key]: checked,
-                                }));
-                              }}
-                            />
-                            <s-text fontWeight="medium">{cat.label}</s-text>
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-                            <s-badge tone="neutral">{(counts[cat.key] || 0).toLocaleString()}</s-badge>
-                            <span style={{ display: "inline-flex", color: "#475569" }}>{catIcon}</span>
-                            {pageItem?.liveUrl && (
-                              <s-button variant="tertiary" href={pageItem.liveUrl} target="_blank">
-                                View
-                              </s-button>
-                            )}
-                          </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                          <s-checkbox
+                            checked={enabledCategories[cat.key]}
+                            onChange={(e) => {
+                              const checked = Boolean(
+                                e.currentTarget?.checked ?? e.target?.checked,
+                              );
+                              setEnabledCategories((prev) => ({
+                                ...prev,
+                                [cat.key]: checked,
+                              }));
+                            }}
+                          />
+                          <span style={{ fontSize: "12.5px", fontWeight: 500, color: "#111827", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {cat.label}
+                          </span>
                         </div>
-                      </s-box>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                          <s-badge tone="neutral">{(counts[cat.key] || 0).toLocaleString()}</s-badge>
+                          <span style={{ display: "inline-flex", color: "#475569" }}>{catIcon}</span>
+                          {pageItem?.liveUrl && (
+                            <s-button
+                              variant="tertiary"
+                              size="slim"
+                              href={pageItem.liveUrl}
+                              target="_blank"
+                              aria-label={`View ${cat.label}`}
+                              title={`View ${cat.label}`}
+                            >
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                                <polyline points="15 3 21 3 21 9" />
+                                <line x1="10" y1="14" x2="21" y2="3" />
+                              </svg>
+                            </s-button>
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </s-grid>
               </s-stack>
 
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "14px" }}>
-                  {ringCollectionLiveUrl && (
-                    <s-stack direction="inline" gap="small" alignItems="center">
-                      <s-text color="subdued" fontSize="small">
-                        Active collection:
-                      </s-text>
-                      <s-link href={ringCollectionLiveUrl} target="_blank">
-                        View Ring Collection
-                      </s-link>
-                    </s-stack>
-                  )}
-                  {pages.find((p) => p.key === "detail")?.liveUrl && (
-                    <s-link href={pages.find((p) => p.key === "detail").liveUrl} target="_blank">
-                      Diamond Details Page
-                    </s-link>
-                  )}
-                </div>
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <s-button
                   variant="secondary"
                   loading={isRepairing}

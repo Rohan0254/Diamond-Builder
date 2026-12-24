@@ -5,6 +5,7 @@ import { authenticateAdminOrDiagnose } from "../shopify.server";
 import { createSupportTicket, sanitizeSupportInput } from "../support.server";
 import { validateSupportRequest } from "../lib/support";
 import { getFaqItems } from "../lib/faq";
+import { InfoIconButton } from "../components/InfoIconButton.jsx";
 /* eslint-disable react/prop-types -- plain JS internal components, not a public API */
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -81,11 +82,12 @@ function ContactForm() {
   };
 
   return (
-    <s-section heading="Contact Support">
+    <s-section>
       <s-stack direction="block" gap="base">
-        <s-text color="subdued">
-          Tell us how we can help, and our team will get back to you.
-        </s-text>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+          <s-text fontWeight="semibold">Contact Support</s-text>
+          <InfoIconButton text="Tell us how we can help, and our team will get back to you." />
+        </div>
 
         {lastResult && (
           <s-banner tone={lastResult.tone} heading={lastResult.heading}>
@@ -355,11 +357,6 @@ export default function HelpPage() {
       `}</style>
 
       <s-stack direction="block" gap="base">
-        <s-text color="subdued">
-          Need assistance with Diamond Builder? Send us a message or find
-          answers to common questions below.
-        </s-text>
-
         {authError && (
           <s-banner tone="critical" heading="Could not authenticate with Shopify">
             {authError}
@@ -368,12 +365,12 @@ export default function HelpPage() {
 
         <ContactForm />
 
-        <s-section heading="Frequently Asked Questions">
+        <s-section>
           <s-stack direction="block" gap="small">
-            <s-text color="subdued">
-              Find quick answers to common questions about setting up and using
-              Diamond Builder.
-            </s-text>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <s-text fontWeight="semibold">Frequently Asked Questions</s-text>
+              <InfoIconButton text="Find quick answers to common questions about setting up and using Diamond Builder." />
+            </div>
             <FaqAccordion items={faqItems} />
           </s-stack>
         </s-section>

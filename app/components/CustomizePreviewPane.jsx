@@ -157,7 +157,7 @@ export default function CustomizePreviewPane({
         <div className="wsc-ed-seg">
           {[
             { id: "desktop", label: "Desktop" },
-            { id: "mobile", label: "375px" },
+            { id: "mobile", label: "Mobile" },
           ].map((vp) => (
             <button
               key={vp.id}

@@ -19,6 +19,7 @@ function DetailReviewPreview({ draft, theme, mobile, previewState = "diamond", s
   const style2d = draft.diamond2dStyle || "blueprint";
   const styleLabels = {
     crystal: "Luxury Crystal Glass",
+    
     dark_polish: "Dark Obsidian Polish",
     polish: "Brilliant Polish",
     blueprint: "Blueprint Wireframe",

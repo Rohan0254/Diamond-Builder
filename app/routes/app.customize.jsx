@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
+import { InfoIconButton } from "../components/InfoIconButton.jsx";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
 import {
@@ -187,9 +188,9 @@ export const action = async ({ request }) => {
 function ColorControl({ title, hint, customLabel, presets, value, onChange }) {
   return (
     <s-stack direction="block" gap="small-100">
-      <div>
+      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <s-text fontWeight="semibold" fontSize="small">{title}</s-text>
-        <s-text color="subdued" fontSize="small-100"> — {hint}</s-text>
+        {hint && <InfoIconButton text={hint} />}
       </div>
       <div className="wsc-ed-swatches">
         {presets.map((preset) => {
@@ -243,11 +244,9 @@ function CertificateLogosEditor({ value, onChange }) {
 
   return (
     <s-stack direction="block" gap="small">
-      <div>
+      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <s-text fontWeight="semibold" fontSize="small">Certificate logos</s-text>
-        <s-text color="subdued" fontSize="small-100">
-          {" "}— shown on the Certificate filter. Use an https image URL, e.g. from Content → Files.
-        </s-text>
+        <InfoIconButton text="Shown on the Certificate filter. Use an https image URL, e.g. from Content → Files." />
       </div>
       {labs.map((lab) => (
         <s-stack key={lab} direction="inline" gap="small" alignItems="end">
@@ -545,13 +544,12 @@ export default function Customize() {
 
           <div className="wsc-ed-layout">
             <aside>
-              <s-section heading={activeMeta.title}>
+              <s-section>
                 <s-stack direction="block" gap="base">
-                  <s-text color="subdued" fontSize="small">
-                    {activeMeta.intro}
-                  </s-text>
-
-                  <s-divider />
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <s-text fontWeight="semibold">{activeMeta.title}</s-text>
+                    <InfoIconButton text={activeMeta.intro} />
+                  </div>
 
                   {activeStepId === "theme" && (
                     <s-stack direction="block" gap="base">
@@ -692,6 +690,10 @@ export default function Customize() {
 
                   {activeStepId === "listing" && (
                     <s-stack direction="block" gap="base">
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <s-text fontWeight="semibold" fontSize="small">Filter Layout</s-text>
+                        <InfoIconButton text="Mobile storefronts automatically collapse filters into the unified Filter Box." />
+                      </div>
                       <div className="wsc-ed-wf-grid">
                         <s-clickable
                           border="base"
@@ -734,10 +736,6 @@ export default function Customize() {
                           <s-text fontWeight="semibold" fontSize="small">Upper View Filters</s-text>
                         </s-clickable>
                       </div>
-
-                      <s-text color="subdued" fontSize="small">
-                        Mobile storefronts automatically collapse filters into the unified Filter Box.
-                      </s-text>
 
                       <s-divider />
 
@@ -786,12 +784,16 @@ export default function Customize() {
 
                   {activeStepId === "pages" && (
                     <s-stack direction="block" gap="small">
-                      <s-text fontWeight="semibold" fontSize="small">
-                        Default Builder Order (01 &rarr; 02)
-                      </s-text>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <s-text fontWeight="semibold" fontSize="small">
+                          Default Builder Order (01 &rarr; 02)
+                        </s-text>
+                        <InfoIconButton text="Start with Diamond (01 Diamond → 02 Setting) or Start with Setting (01 Setting → 02 Diamond)." />
+                      </div>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                         {DEFAULT_START_WITH_OPTIONS.map((opt) => {
                           const isAct = (draft.defaultStartWith || "diamond") === opt.id;
+                          const shortLabel = opt.id === "setting" ? "Start with Setting" : "Start with Diamond";
                           return (
                             <s-clickable
                               key={opt.id}
@@ -800,12 +802,12 @@ export default function Customize() {
                               borderColor={isAct ? "strong" : "base"}
                               borderRadius="base"
                               background={isAct ? "base" : "subdued"}
-                              padding="small"
+                              padding="small-200"
                               onClick={() => updateField("defaultStartWith", opt.id)}
                             >
-                              <s-text fontWeight={isAct ? "semibold" : "regular"} fontSize="small">
-                                {opt.label}
-                              </s-text>
+                              <div style={{ textAlign: "center", fontSize: "12.5px", fontWeight: isAct ? 600 : 500, whiteSpace: "nowrap" }}>
+                                {shortLabel}
+                              </div>
                             </s-clickable>
                           );
                         })}

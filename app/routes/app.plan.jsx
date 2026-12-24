@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
+import { InfoIconButton } from "../components/InfoIconButton.jsx";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
 /* eslint-disable react/prop-types -- plain JS internal components, not a public API */
@@ -859,14 +860,10 @@ export default function PlanPage() {
       `}</style>
 
       <s-stack direction="block" gap="base">
-        <s-stack direction="block" gap="small">
-          <s-text color="subdued">
-            Choose the diamond builder plan that fits your business.
-          </s-text>
-          <s-stack direction="inline" gap="small" alignItems="center">
-            <s-badge tone="success">Free plan available · 14-day trial on paid plans</s-badge>
-            {testMode && <s-badge tone="warning">Test mode</s-badge>}
-          </s-stack>
+        <s-stack direction="inline" gap="small" alignItems="center">
+          <s-badge tone="success">Free plan available · 14-day trial on paid plans</s-badge>
+          {testMode && <s-badge tone="warning">Test mode</s-badge>}
+          <InfoIconButton text="Choose the diamond builder plan that fits your business. Prices are in USD. Paid plans include a 14-day free trial handled securely by Shopify." />
         </s-stack>
 
         {authError && (
@@ -936,12 +933,6 @@ export default function PlanPage() {
         </s-grid>
 
         <ComparePlans plans={plans} />
-
-        <s-text color="subdued">
-          Prices are in USD. Paid plans include a 14-day free trial, and billing
-          is handled securely by Shopify. Your trial only starts once Shopify
-          confirms the subscription.
-        </s-text>
 
         <CancelSubscriptionModal
           open={confirmCancel}
