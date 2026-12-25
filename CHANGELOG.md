@@ -1,5 +1,8 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Stone Center Vendors
+- Removed the vendor search box; the category buttons filter the list (`app/routes/app.stone-center.jsx`).
+
 ## 2026-12-25 — Plan Features
 - Plans no longer list "Sample diamonds included", and the plan comparison has no sample diamonds row (`app/lib/plans.js`, `Plan` collection).
 

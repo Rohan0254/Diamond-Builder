@@ -569,7 +569,6 @@ export default function StoneCenterPage() {
   const shopify = useAppBridge();
 
   const [activeCategory, setActiveCategory] = useState(stoneTypes[0]?.stoneKey);
-  const [vendorSearch, setVendorSearch] = useState("");
   const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
   const addFeedModalRef = useRef(null);
   const markupModalRef = useRef(null);
@@ -741,17 +740,10 @@ export default function StoneCenterPage() {
     };
   }, [shopify]);
 
-  const filteredVendors = useMemo(() => {
-    const q = vendorSearch.trim().toLowerCase();
-    return vendors.filter((v) => {
-      if (v.stoneKey !== activeCategory) return false;
-      if (!q) return true;
-      return (
-        String(v.name || "").toLowerCase().includes(q) ||
-        String(v.category || "").toLowerCase().includes(q)
-      );
-    });
-  }, [vendors, activeCategory, vendorSearch]);
+  const filteredVendors = useMemo(
+    () => vendors.filter((v) => v.stoneKey === activeCategory),
+    [vendors, activeCategory],
+  );
 
   const totalActiveStones = useMemo(
     () =>
@@ -2200,31 +2192,20 @@ export default function StoneCenterPage() {
 
         <s-section heading="Vendors & Sample Diamonds">
           <s-stack direction="block" gap="base">
-            <s-stack direction="inline" justifyContent="space-between" alignItems="center" gap="small">
-              <s-stack direction="inline" gap="small-100" alignItems="center">
-                {stoneTypes.map((st) => {
-                  const count = vendors.filter((v) => v.stoneKey === st.stoneKey).length;
-                  return (
-                    <s-button
-                      key={st.stoneKey}
-                      size="slim"
-                      variant={activeCategory === st.stoneKey ? "primary" : "secondary"}
-                      onClick={() => setActiveCategory(st.stoneKey)}
-                    >
-                      {st.displayName} ({count})
-                    </s-button>
-                  );
-                })}
-              </s-stack>
-              <div style={{ minWidth: "200px" }}>
-                <s-text-field
-                  label=""
-                  aria-label="Search vendors"
-                  value={vendorSearch}
-                  placeholder="Search vendors..."
-                  onInput={(e) => setVendorSearch(e.currentTarget?.value ?? e.target?.value ?? "")}
-                />
-              </div>
+            <s-stack direction="inline" gap="small-100" alignItems="center">
+              {stoneTypes.map((st) => {
+                const count = vendors.filter((v) => v.stoneKey === st.stoneKey).length;
+                return (
+                  <s-button
+                    key={st.stoneKey}
+                    size="slim"
+                    variant={activeCategory === st.stoneKey ? "primary" : "secondary"}
+                    onClick={() => setActiveCategory(st.stoneKey)}
+                  >
+                    {st.displayName} ({count})
+                  </s-button>
+                );
+              })}
             </s-stack>
 
             {vendors.some((v) => v.isPrivate) &&
