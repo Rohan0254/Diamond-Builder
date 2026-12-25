@@ -70,10 +70,12 @@ export async function loader({ request }) {
         rawType.toLowerCase() === "naturalcolored"
           ? "naturalColored"
           : rawType.toLowerCase();
-      const [setting, baseUrl, result] = await Promise.all([
-        getStoreSetting(session.shop),
+      const setting = await getStoreSetting(session.shop);
+      const [baseUrl, result] = await Promise.all([
         getStorefrontBaseUrl(session.shop),
         queryDiamonds({
+          shop: session.shop,
+          storeSetting: setting,
           pageType,
           shape: (params.get("shape") || "").trim(),
           cut: (params.get("cut") || "").trim(),
@@ -106,7 +108,7 @@ export async function loader({ request }) {
         priceUsd: d.price,
         liveUrl:
           detailPath && baseUrl
-            ? `${baseUrl}${detailPath}?diamond=${encodeURIComponent(d.id)}`
+            ? `${baseUrl}${detailPath}?pid=${encodeURIComponent(d.id)}`
             : null,
       }));
 

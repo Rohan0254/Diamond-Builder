@@ -518,10 +518,6 @@
     '<svg class="wsc-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 13L2 9z"/><path d="M2 9h20"/></svg>';
   var ICON_BAG =
     '<svg class="wsc-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>';
-  var ICON_TRUCK =
-    '<svg class="wsc-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>';
-  var ICON_RETURN =
-    '<svg class="wsc-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>';
   var ICON_AWARD =
     '<svg class="wsc-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>';
 
@@ -2254,12 +2250,14 @@
     );
   }
 
+  // Shown on every store, so answers may only state facts about the stone or how
+  // the builder works — never shipping, return or warranty promises.
   function buildPdpFaqHtml(diamond, certLabel) {
     var clarity = String(diamond.clarity || "").trim().toUpperCase();
     var eyeClean = ["FL", "IF", "VVS1", "VVS2", "VS1", "VS2"].indexOf(clarity) !== -1;
     var clarityAnswer = clarity
       ? eyeClean
-        ? "Yes. At " + clarity + " clarity, any inclusions are microscopic and invisible to the naked eye when viewed from normal wearing distance."
+        ? "Usually, yes. At " + clarity + " clarity, inclusions are typically not visible to the naked eye at normal wearing distance."
         : "At " + clarity + " clarity, minor inclusions may be visible upon close inspection. Use the 360° HD view above to inspect exact placement."
       : "Use the 360° HD inspection viewer above to examine clarity and facet reflections from every angle.";
 
@@ -2271,28 +2269,23 @@
       },
       {
         q: "How does pairing this stone with a ring setting work?",
-        a: 'Click "Select This Diamond" above to lock this stone into your Ring Builder, then choose your setting style and metal. Our master jewelers set and inspect your ring before insured delivery.',
+        a: 'Click "Select This Diamond" above to lock this stone into your Ring Builder, then choose your setting style and metal.',
       },
-      {
-        q: "What is included with my " + certLabel + " certificate & delivery?",
-        a:
-          "Your diamond ships in signature presentation packaging with its official " +
-          certLabel +
-          " grading dossier" +
-          (repNo ? " (" + repNo + ")" : "") +
-          ", fully insured courier delivery, and signature confirmation.",
-      },
-      {
-        q: "What is your return & lifetime warranty policy?",
-        a: "Every certified diamond includes a 30-day hassle-free return window and a lifetime manufacturing warranty covering prong tightening, cleaning, and inspection.",
-      },
+      ...(diamond.certificate && !/^none$/i.test(diamond.certificate)
+        ? [
+            {
+              q: "Is this diamond certified?",
+              a: "Yes. It is graded by " + certLabel + (repNo ? " (report " + repNo + ")" : "") + ".",
+            },
+          ]
+        : []),
     ];
 
     return (
       '<section class="wsc-pdp-dossier wsc-pdp-faq">' +
       '<div class="wsc-dossier-head">' +
       '<div><span class="wsc-dossier-eyebrow">Buyer Guide</span><h2 class="wsc-dossier-title">Frequently Asked Questions</h2></div>' +
-      '<a class="wsc-dossier-link" href="/pages/contact">Ask a Gemologist &rarr;</a>' +
+      '<a class="wsc-dossier-link" href="/pages/contact">Contact Us &rarr;</a>' +
       "</div>" +
       '<div class="wsc-faq-list">' +
       faqs
@@ -2307,32 +2300,6 @@
         .join("") +
       "</div></section>"
     );
-  }
-
-  function buildPdpPackagingHtml(diamond, certLabel) {
-    var items = [
-      {
-        icon: ICON_AWARD,
-        title: certLabel + " Grading Dossier",
-        desc: "Official physical laboratory certificate matching the stone's laser-inscribed report number.",
-      },
-      {
-        icon: ICON_DIAMOND,
-        title: "Luxury Presentation Box",
-        desc: "Arrives in our signature velvet-lined ring or loose-stone vault ready for gifting.",
-      },
-      {
-        icon: ICON_TRUCK,
-        title: "Free Insured Express",
-        desc: "Complimentary door-to-door transit insurance with adult signature required on delivery.",
-      },
-      {
-        icon: ICON_SHIELD,
-        title: "Lifetime Care & Warranty",
-        desc: "Includes ultrasonic cleaning, prong inspections, and 30-day no-questions returns.",
-      },
-    ];
-    return "";
   }
 
   function buildPdpBottomCtaHtml(diamond, isSelected) {
@@ -2700,21 +2667,7 @@
       "<span>Add</span></button>" +
       "</div>" +
       '<div id="wsc-detail-cart-status"></div></div>' +
-      '<div class="wsc-pdp-trust">' +
-      [
-        { icon: ICON_TRUCK, label: "Free Insured Shipping" },
-        { icon: ICON_RETURN, label: "30-Day Returns" },
-        { icon: ICON_SHIELD, label: "Lifetime Warranty" },
-      ]
-        .map(function (badge) {
-          return (
-            '<div class="wsc-trust-item">' +
-            '<span class="wsc-trust-dot">' + badge.icon + "</span>" +
-            "<span>" + esc(badge.label) + "</span></div>"
-          );
-        })
-        .join("") +
-      "</div></div></div>" +
+      "</div></div>" +
       '<section class="wsc-pdp-dossier">' +
       '<div class="wsc-dossier-head">' +
       '<div><h2 class="wsc-dossier-title">Technical Specifications</h2></div></div>' +
@@ -2737,7 +2690,6 @@
       (showSimilar ? '<div id="wsc-pdp-similar-slot"></div>' : "") +
       (showRecent ? '<div id="wsc-pdp-recent-slot"></div>' : "") +
       (showRecentActivity ? '<div id="wsc-pdp-recent-buys-slot"></div>' : "") +
-      (showDetailExtras ? buildPdpPackagingHtml(diamond, certLabel) : "") +
       (showDetailExtras ? buildPdpFaqHtml(diamond, certLabel) : "") +
       (showDetailExtras ? buildPdpBottomCtaHtml(diamond, isSelected) : "") +
       "</div>";
@@ -2897,7 +2849,7 @@
 
     var apiBase = (cfg.appUrl || "").replace(/\/+$/, "");
     var requestedId = String(diamond.id);
-    fetch(apiBase + "/api/diamonds?id=" + encodeURIComponent(requestedId))
+    fetch(apiBase + "/api/diamonds?shop=" + encodeURIComponent(cfg.shop || "") + "&id=" + encodeURIComponent(requestedId))
       .then(function (r) {
         return r.json();
       })
@@ -2937,7 +2889,7 @@
     }
 
     var apiBase = (cfg.appUrl || "").replace(/\/+$/, "");
-    fetch(apiBase + "/api/diamonds?id=" + encodeURIComponent(pid))
+    fetch(apiBase + "/api/diamonds?shop=" + encodeURIComponent(cfg.shop || "") + "&id=" + encodeURIComponent(pid))
       .then(function (r) {
         return r.json();
       })

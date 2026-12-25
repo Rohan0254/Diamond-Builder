@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLoaderData, useSearchParams } from "react-router";
 import { queryDiamonds } from "../data/diamonds.js";
+import { getInstalledStoreSetting } from "../data/store-setting.js";
 
 const SHAPES = [
   "Round", "Oval", "Emerald", "Princess", "Cushion",
@@ -22,7 +23,21 @@ export async function loader({ request }) {
   const page = Math.max(1, Number(params.get("page")) || 1);
 
   try {
+    const storeSetting = await getInstalledStoreSetting((params.get("shop") || "").trim());
+    // Without a store there is no markup to apply, so show no stones.
+    if (!storeSetting) {
+      return {
+        diamonds: [],
+        totalCount: 0,
+        page: 1,
+        pageSize: 12,
+        category,
+        filters: { shape, cut, color, clarity, sort },
+      };
+    }
     const data = await queryDiamonds({
+      shop: storeSetting.shop,
+      storeSetting,
       pageType,
       category,
       shape,

@@ -624,14 +624,6 @@ function DetailReviewPreview({ draft, theme, mobile, previewState = "diamond", s
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: "6px", paddingTop: "6px", borderTop: "1px solid #e5e7eb" }}>
-          {["Free Insured Shipping", "30-Day Returns", "Lifetime Warranty"].map((lbl) => (
-            <div key={lbl} style={{ flex: 1, fontSize: "7.5px", color: "#334155", textAlign: "center", fontWeight: 600, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "5px 4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {lbl}
-            </div>
-          ))}
-        </div>
-
         {draft.showVerifiedReviews && (
           <div style={{ background: s, border: `1px solid ${sBdr}`, borderRadius: `${Math.min(r, 10)}px`, padding: "8px 10px", color: sTxt }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "10px", fontWeight: 600 }}>

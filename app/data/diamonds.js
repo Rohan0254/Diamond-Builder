@@ -542,9 +542,37 @@ export async function queryDiamonds({
   return response;
 }
 
-/** Fetches a single active diamond or gemstone by Mongo ObjectId. */
-export async function getDiamondById(id) {
-  if (!id || !OBJECT_ID.test(id)) return null;
+/** Vendors among `vendorIds` whose stones this store may sell, keyed by id. */
+async function getStoreVendorsById(vendorIds, storeSetting) {
+  const ids = [...new Set(vendorIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const supportsOwnerShop = hasVendorField("ownerShop");
+  const fetched = await prisma.vendor.findMany({
+    where: { id: { in: ids }, enabled: true },
+    select: {
+      id: true,
+      name: true,
+      category: true,
+      stoneKey: true,
+      enabled: true,
+      ...(supportsOwnerShop ? { ownerShop: true } : {}),
+    },
+  });
+  const vendors = supportsOwnerShop ? fetched : await attachVendorOwnerShops(fetched);
+  return new Map(
+    resolveScopedVendorsForShop(vendors, storeSetting.vendorConfig, storeSetting.shop).map(
+      (v) => [v.id, v],
+    ),
+  );
+}
+
+/**
+ * Fetches one active stone as a store sells it: the store's markup is applied,
+ * and stones from vendors the store can't sell return `null`.
+ * `storeSetting` is required so a supplier price can't be returned by accident.
+ */
+export async function getStoreDiamondById(id, storeSetting) {
+  if (!id || !OBJECT_ID.test(id) || !storeSetting?.shop) return null;
 
   const [row, stoneTypes] = await Promise.all([
     prisma.diamond.findFirst({
@@ -592,21 +620,22 @@ export async function getDiamondById(id) {
   ]);
 
   if (!row) return null;
-  const vendor = await prisma.vendor.findUnique({
-    where: { id: row.vendorId },
-    select: { id: true, name: true, category: true, stoneKey: true },
-  });
+  const vendor = (await getStoreVendorsById([row.vendorId], storeSetting)).get(row.vendorId);
+  if (!vendor) return null;
 
   const resolvedKey = row.stoneKey || resolveStoneKeyFromVendor(vendor, stoneTypes);
   const stoneConfig = resolveStoneType(resolvedKey, stoneTypes);
 
-  return {
-    ...row,
-    stoneKey: resolvedKey,
-    category: vendor?.category ?? stoneConfig.displayName,
-    detailMode: stoneConfig.detailMode,
-    title: diamondTitle({ ...row, vendor }, stoneConfig),
-  };
+  return applyStorePricing(
+    {
+      ...row,
+      stoneKey: resolvedKey,
+      category: vendor.category ?? stoneConfig.displayName,
+      detailMode: stoneConfig.detailMode,
+      title: diamondTitle({ ...row, vendor }, stoneConfig),
+    },
+    storeSetting.pricingConfig,
+  );
 }
 
 /** Fast DB-driven summary counts per stone type for Merchant Dashboard & Sidekick. */
@@ -647,10 +676,11 @@ export async function getDiamondSummaryCounts() {
  * Returns anonymized recently added/paired diamonds for a shop based on real
  * `ShopifyDiamondMap` records (zero customer PII).
  */
-export async function getRecentShopperDiamonds({ shop, excludeId, limit = 4 } = {}) {
+export async function getRecentShopperDiamonds({ storeSetting, excludeId, limit = 4 } = {}) {
+  if (!storeSetting?.shop) return [];
   const safeLimit = Math.min(Math.max(1, Number(limit) || 4), 8);
   const maps = await prisma.shopifyDiamondMap.findMany({
-    where: shop ? { shop: String(shop).trim() } : undefined,
+    where: { shop: storeSetting.shop },
     orderBy: { updatedAt: "desc" },
     take: safeLimit * 3,
     select: {
@@ -680,6 +710,7 @@ export async function getRecentShopperDiamonds({ shop, excludeId, limit = 4 } = 
       },
       select: {
         id: true,
+        vendorId: true,
         stoneKey: true,
         shape: true,
         carats: true,
@@ -695,7 +726,19 @@ export async function getRecentShopperDiamonds({ shop, excludeId, limit = 4 } = 
     getStoneTypes({ includeInactive: true }),
   ]);
 
-  const byId = new Map(rows.map((r) => [String(r.id), r]));
+  const vendorsById = await getStoreVendorsById(
+    rows.map((r) => r.vendorId),
+    storeSetting,
+  );
+  const byId = new Map(
+    rows
+      .filter((r) => vendorsById.has(r.vendorId))
+      .map((r) => {
+        const stoneKey =
+          r.stoneKey || resolveStoneKeyFromVendor(vendorsById.get(r.vendorId), stoneTypes);
+        return [String(r.id), applyStorePricing({ ...r, stoneKey }, storeSetting.pricingConfig)];
+      }),
+  );
   const out = [];
   for (const m of orderedMaps) {
     const d = byId.get(String(m.diamondId));

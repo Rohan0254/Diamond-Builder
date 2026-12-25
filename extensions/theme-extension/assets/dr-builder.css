@@ -4306,36 +4306,6 @@ button.wsc-scale-cell.is-active.is-stone::after {
 .wsc-btn-outline-full:hover:not(:disabled) { background: #f8f8f8; }
 .wsc-btn-outline-full:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.wsc-pdp-trust {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid #e5e7eb;
-}
-
-@media (max-width: 640px) {
-  .wsc-pdp-trust { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-.wsc-trust-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #4b5563; }
-.wsc-trust-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--wsc-secondary, #f8f8f8);
-  border: 1px solid var(--wsc-secondary-border, #e5e7eb);
-  color: var(--wsc-secondary-text, #111827);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.wsc-trust-dot svg {
-  width: 12px;
-  height: 12px;
-}
-
 /* 2-Column Technical Specifications Dossier */
 .wsc-pdp-dossier { margin-top: 48px; padding-top: 32px; border-top: 1px solid #e5e7eb; }
 .wsc-dossier-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
@@ -5183,8 +5153,6 @@ button.wsc-scale-cell.is-active.is-stone::after {
 .wsc-spec-pill { display: none !important; }
 
 
-.wsc-pdp-trust { display: flex !important; align-items: stretch !important; justify-content: space-between !important; gap: 8px !important; }
-.wsc-trust-item { flex: 1 1 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; gap: 7px !important; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; border-radius: 10px !important; padding: 8px 10px !important; font-weight: 500 !important; color: #334155 !important; white-space: nowrap !important; }
 
 
 .wsc-choose-btn.wsc-choose-btn--selected { background: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; color: var(--wsc-accent-text, #ffffff) !important; border-color: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; }

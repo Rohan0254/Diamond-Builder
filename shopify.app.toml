@@ -7,7 +7,7 @@ name = "Diamond Builder By WS"
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "read_themes,write_products,write_metaobjects,write_metaobject_definitions,write_content,read_publications,write_publications"
+scopes = "read_themes,write_products,write_content,read_publications,write_publications,write_app_proxy"
 use_legacy_install_flow = false
 
 [sidekick]
@@ -21,21 +21,13 @@ description = "Tracks products created by the Shopify app template for developme
   [product.metafields.app.demo_info.access]
   admin = "merchant_read_write"
 
-[metaobjects.app.example]
-name = "Example"
-description = "An example metaobject definition created by this template"
-
-  [metaobjects.app.example.access]
-  admin = "merchant_read_write"
-
-[metaobjects.app.example.fields.title]
-name = "Title"
-type = "single_line_text_field"
-required = true
-
-[metaobjects.app.example.fields.description]
-name = "Description"
-type = "multi_line_text_field"
+# Storefront requests that change store data come through this proxy, so Shopify
+# signs them and the server can trust the shop. `subpath` must match
+# APP_PROXY_PATH in extensions/theme-extension/assets/byor-strip.js.
+[app_proxy]
+url = "/api/proxy"
+prefix = "apps"
+subpath = "diamond-builder"
 
 [webhooks]
 api_version = "2027-01"
@@ -65,7 +57,7 @@ api_version = "2027-01"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
 [auth]
-redirect_urls = [ "https://diamond-builder.speedscratchers.com/api/auth" ]
+redirect_urls = [ "https://diamond-builder.speedscratchers.com/auth/callback", "https://diamond-builder.speedscratchers.com/api/auth" ]
 
 [build]
 automatically_update_urls_on_dev = true

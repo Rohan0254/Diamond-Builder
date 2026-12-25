@@ -1,5 +1,13 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — App Store Review Fixes, Signed Cart Requests & Consistent Markup
+- **Signed cart requests (`app/routes/api.proxy.cart-prepare.js`, `shopify.app.toml`, `byor-strip.js`)**: The public `/api/cart-prepare` endpoint is removed. The storefront now calls `/apps/diamond-builder/cart-prepare` through the Shopify app proxy, and the shop comes from Shopify's signature. Ring names come from Shopify, and product lookup by SKU only matches products this app created.
+- **Markup applied everywhere (`app/data/diamonds.js`, `app/data/cart-jit.js`, `app/routes/api.diamonds.js`, `app/routes/api.sidekick.js`)**: The detail page, recent activity, cart and Sidekick search now use the store's marked-up price and vendor selection, like the listing. `/api/diamonds` and `/embed/diamonds` return no stones without an installed `shop`, so supplier prices are not public.
+- **No uncharged diamonds**: The `properties_only` fallback is removed. If a diamond has no price or its Shopify product can't be created or published, nothing is added to the cart and the shopper sees why.
+- **No built-in store promises (`diamond-view.js`, `byor-strip.js`, `DetailReviewPreview.jsx`)**: Removed fixed shipping, returns, warranty, gift and delivery-date claims that merchants never entered.
+- **App Store requirements**: `/auth/login` no longer asks for a shop domain, and the Brevo chat loads after App Bridge (`app/lib/chat-widget.js`).
+- **Scopes**: Removed unused `write_metaobjects` and `write_metaobject_definitions` (and the template's example metaobject); added `write_app_proxy`.
+
 ## 2026-12-25 — Storefront Config Guard for Products Without an Image
 - **Missing featured image (`extensions/theme-extension/blocks/dr-builder.liquid`)**: `__WSC_DR_CONFIG__.product.image` now outputs an empty string when a product has no featured image, instead of passing a blank value to `image_url`, which could output a Liquid error into the inline config script.
 

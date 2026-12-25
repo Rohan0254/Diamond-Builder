@@ -1329,11 +1329,9 @@
         var lowerEl = document.createElement("div");
         lowerEl.id = "wsc-review-lower";
         lowerEl.className = "wsc-review-lower";
-        var dCert = String(diamond.certificate || "IGI").toUpperCase();
         var dPriceNum = Number(diamond.price || 0);
         var sPriceNum = Number(setting.price || 0);
         var totalNum = dPriceNum + sPriceNum;
-        var monthlyNum = Math.max(1, Math.round(totalNum / 12));
 
         // Record this combo in localStorage for Recent Combos
         var COMBOS_KEY = "wsc_byor_recent_combos_v1";
@@ -1368,37 +1366,6 @@
         } catch {
           /* ignore */
         }
-
-        var rCu = cfg.customization || {};
-        var showRevSpecs = rCu.showReviewSpecsAndPrice !== false;
-        var showRevTime = rCu.showReviewTimeline !== false;
-        var showRevCombos = rCu.showReviewCombos !== false;
-        var showRevFaq = rCu.showReviewFaq !== false;
-        var estDate = new Date(Date.now() + 10 * 86400000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-
-        var reviewTopHtml =
-          '<section class="wsc-pdp-dossier" style="margin-bottom:18px;">' +
-          '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px;">' +
-          '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#f8fafc;display:flex;align-items:center;gap:12px;">' +
-          '<span style="font-size:20px;">🎁</span>' +
-          '<div><span style="display:inline-block;font-size:10px;font-weight:700;background:#111827;color:#fff;padding:2px 8px;border-radius:999px;margin-bottom:4px;">Complimentary Gift</span>' +
-          '<div style="font-size:12.5px;font-weight:700;color:#0f172a;">Free Lab-Grown Diamond Studs on orders over $3,000</div>' +
-          '<div style="font-size:11px;color:#64748b;">1/2 Carat Total Weight in Sterling Silver</div></div></div>' +
-          '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#f8fafc;display:flex;align-items:center;gap:10px;font-size:12.5px;color:#0f172a;">' +
-          '<span>🚚</span><span>Order now for insured delivery by <strong>' + esc(estDate) + "</strong>.</span></div></div>" +
-          '<div style="border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;padding:12px 0;margin-bottom:14px;text-align:center;">' +
-          '<div style="font-size:12px;color:#475569;margin-bottom:8px;">Need real-time customization or assistance?</div>' +
-          '<div style="display:flex;justify-content:center;gap:28px;flex-wrap:wrap;font-size:12px;font-weight:600;color:#0f172a;">' +
-          '<a href="/pages/contact" style="color:inherit;text-decoration:none;">📞 Call Concierge</a>' +
-          '<a href="/pages/contact" style="color:inherit;text-decoration:none;">💬 Text Us</a>' +
-          '<a href="/pages/contact" style="color:inherit;text-decoration:none;">✉️ Email Us</a>' +
-          "</div></div>" +
-          '<div class="wsc-faq-list">' +
-          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Description</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Custom-crafted ' + esc(setting.title || "ring setting") + " paired with your " + esc(diamond.title || "selected diamond") + ", hand-set and inspected by our master jewelers.</div></details>" +
-          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Product Details</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Center Stone: ' + esc(diamond.title || "Diamond") + " (" + esc(dCert) + " Certified) · Setting: " + esc(setting.title || "Ring Setting") + " · Total: " + esc(formatMoney(totalNum)) + ".</div></details>" +
-          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Free Shipping &amp; Returns</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Complimentary insured express shipping and 30-day hassle-free returns on every complete ring.</div></details>' +
-          '<details class="wsc-faq-item"><summary class="wsc-faq-q"><span>Lifetime Warranty &amp; Resizing</span><span class="wsc-faq-plus">+</span></summary><div class="wsc-faq-a">Includes complimentary resizing within 30 days and lifetime prong, polish, and manufacturing coverage.</div></details>' +
-          "</div></section>";
 
         lowerEl.innerHTML = "";
         hostMain.appendChild(lowerEl);
@@ -1536,32 +1503,24 @@
     return window.location.origin + path;
   }
 
+  // Shopify app proxy for this app; must match [app_proxy] in shopify.app.toml.
+  var APP_PROXY_PATH = "/apps/diamond-builder";
+
+  /**
+   * Resolves with the Shopify variant to charge for this diamond, and rejects
+   * when there isn't one, so a ring is never sold with an uncharged diamond.
+   */
   function prepareDiamondForCart(diamond, setting, bundleId) {
-    var apiBase = (cfg.appUrl || "").replace(/\/+$/, "");
-    var detailUrl = getAbsoluteDetailUrl(diamond);
-    if (!apiBase || !cfg.shop || !diamond || !diamond.id) {
-      return Promise.resolve({
-        ok: true,
-        mode: "properties_only",
-        sku: diamond ? diamond.stockId || "" : "",
-        detailUrl: detailUrl,
-        ringMappingId: setting ? String(setting.productId || "") : "",
-        diamond: diamond,
-      });
-    }
-    return fetch(apiBase + "/api/cart-prepare", {
+    return nativeFetch(APP_PROXY_PATH + "/cart-prepare", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
       body: JSON.stringify({
-        shop: cfg.shop,
         diamondId: diamond.id,
         ringProductId: setting ? String(setting.productId || "") : "",
         ringVariantId: setting ? String(setting.variantId || "") : "",
-        ringTitle: setting ? String(setting.title || "") : "",
-        detailPageUrl: detailUrl,
         bundleId: bundleId || "",
       }),
     })
@@ -1569,14 +1528,16 @@
         return res.json();
       })
       .catch(function () {
-        return {
-          ok: true,
-          mode: "properties_only",
-          sku: diamond.stockId || "",
-          detailUrl: detailUrl,
-          ringMappingId: setting ? String(setting.productId || "") : "",
-          diamond: diamond,
-        };
+        return null;
+      })
+      .then(function (prep) {
+        if (!prep || !prep.ok || !prep.diamondVariantNumericId) {
+          throw new Error(
+            (prep && prep.error) ||
+              "This diamond can't be added to the cart right now. Please try again or contact the store.",
+          );
+        }
+        return prep;
       });
   }
 
@@ -1733,21 +1694,9 @@
           return null;
         }
         return prepareDiamondForCart(diamond, null, "").then(function (prep) {
-          if (prep && prep.ok === false) {
-            throw new Error(
-              prep.error || "Selected diamond is no longer available.",
-            );
-          }
-          var stone = (prep && prep.diamond) || diamond;
-          var detailUrl =
-            (prep && prep.detailUrl) || getAbsoluteDetailUrl(stone);
-          var sku = (prep && prep.sku) || stone.stockId || "";
-          if (!prep || !prep.diamondVariantNumericId) {
-            window.alert(
-              "Unable to add a standalone diamond right now. Select a ring setting to bundle it, or grant product publication permissions in the app.",
-            );
-            return null;
-          }
+          var stone = prep.diamond || diamond;
+          var detailUrl = prep.detailUrl || getAbsoluteDetailUrl(stone);
+          var sku = prep.sku || stone.stockId || "";
           var readyPromise =
             prep.notNew === false && prep.diamondProductHandle
               ? waitUntilDiamondReady(prep.diamondProductHandle)
@@ -1796,25 +1745,13 @@
 
     return prepareDiamondForCart(diamond, setting, bundleId)
       .then(function (prep) {
-        if (prep && prep.ok === false) {
-          throw new Error(
-            prep.error || "Selected diamond is no longer available.",
-          );
-        }
-        var stone = (prep && prep.diamond) || diamond;
-        var detailUrl = (prep && prep.detailUrl) || getAbsoluteDetailUrl(stone);
-        var sku = (prep && prep.sku) || stone.stockId || "";
-        var ringMapId =
-          (prep && prep.ringMappingId) || String(setting.productId || "");
+        var stone = prep.diamond || diamond;
+        var detailUrl = prep.detailUrl || getAbsoluteDetailUrl(stone);
+        var sku = prep.sku || stone.stockId || "";
+        var ringMapId = prep.ringMappingId || String(setting.productId || "");
         var total = Number(setting.price || 0) + Number(stone.price || 0);
-        var paired = Boolean(
-          prep &&
-          prep.mode === "paired_variants" &&
-          prep.diamondVariantNumericId,
-        );
-
         var readyPromise =
-          paired && prep.notNew === false && prep.diamondProductHandle
+          prep.notNew === false && prep.diamondProductHandle
             ? waitUntilDiamondReady(prep.diamondProductHandle)
             : Promise.resolve(true);
 
@@ -1823,16 +1760,15 @@
           "Diamond Detail": detailUrl,
           _wsc_byor_bundle: bundleId,
           _wsc_byor_role: "setting",
-          _wsc_paired: paired ? "true" : "false",
+          _wsc_paired: "true",
           _wsc_diamond_id: String(stone.id || ""),
           _wsc_ring_mapping_id: ringMapId,
           "Setting Price": formatMoney(setting.price),
           "Combined Ring Total": formatMoney(total),
         });
 
-        var items = [];
-        if (paired) {
-          items.push({
+        var items = [
+          {
             id: Number(prep.diamondVariantNumericId),
             quantity: 1,
             properties: buildDiamondProps(stone, {
@@ -1846,14 +1782,13 @@
               "Paired Setting": setting.title || "",
               "Combined Ring Total": formatMoney(total),
             }),
-          });
-        }
-
-        items.push({
-          id: Number(setting.variantId),
-          quantity: 1,
-          properties: settingProps,
-        });
+          },
+          {
+            id: Number(setting.variantId),
+            quantity: 1,
+            properties: settingProps,
+          },
+        ];
 
         return readyPromise
           .then(function () {
@@ -1874,22 +1809,6 @@
             : "Could not add the ring bundle to cart. Please try again.",
         );
       });
-  }
-
-  function injectHiddenPropertyInputs(form, props) {
-    form.querySelectorAll("[data-wsc-prop-input]").forEach(function (el) {
-      el.remove();
-    });
-    Object.keys(props).forEach(function (key) {
-      var val = props[key];
-      if (!val) return;
-      var input = document.createElement("input");
-      input.type = "hidden";
-      input.name = "properties[" + key + "]";
-      input.value = String(val);
-      input.setAttribute("data-wsc-prop-input", "1");
-      form.appendChild(input);
-    });
   }
 
   var ringPageSyncTimer = null;
@@ -2251,15 +2170,6 @@
               Number.EPSILON) *
               100,
           ) / 100;
-        injectHiddenPropertyInputs(
-          form,
-          buildDiamondProps(diamond, {
-            _wsc_diamond_id: String(diamond.id || ""),
-            "Setting Price": formatMoney(setting.price),
-            "Combined Ring Total": formatMoney(total),
-          }),
-        );
-
         if (!document.getElementById("wsc-add-bundle-btn")) {
           var reviewBox = document.createElement("div");
           reviewBox.className = "wsc-review-box";

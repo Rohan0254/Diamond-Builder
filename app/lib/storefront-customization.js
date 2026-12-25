@@ -106,8 +106,8 @@ export const PAGE_FEATURE_OPTIONS = Object.freeze([
   },
   {
     key: "showDetailExtras",
-    label: "Show Delivery Packaging, Buyer FAQ & Bottom CTA",
-    description: "Displays What's Included, dynamic Buyer FAQ, and the bottom ring-pairing banner.",
+    label: "Show Buyer FAQ & Bottom CTA",
+    description: "Displays the Buyer FAQ and the bottom ring-pairing banner.",
   },
   {
     key: "showReviewSpecsAndPrice",
@@ -117,7 +117,7 @@ export const PAGE_FEATURE_OPTIONS = Object.freeze([
   {
     key: "showReviewTimeline",
     label: "Review Page: Show Crafting & Delivery Timeline",
-    description: "Displays the 4-step setting, insured dispatch, and delivery timeline.",
+    description: "Displays the 4-step setting, dispatch, and delivery timeline.",
   },
   {
     key: "showReviewCombos",

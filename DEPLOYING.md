@@ -16,6 +16,14 @@ The systemd unit is `deploy/diamond-builder.service`; `deploy.sh` reinstalls it
 on each deploy. Never commit `.env` — GitHub push protection rejects the secret.
 Extension and `shopify.app.toml` changes still need `npm run deploy`.
 
+When a change touches both the server and the extension or scopes, push to
+`main`, wait for the deploy to pass, then run `npm run deploy` straight away:
+storefront add-to-cart can fail in between. After a scope change, open the app
+in each store and approve the new permissions.
+
+Storefront add-to-cart uses the app proxy at `/apps/diamond-builder`. If a
+merchant changes that URL in their app settings, add-to-cart stops working.
+
 # Deploying — Render (legacy, Node host, MongoDB)
 
 Everything here is the checklist for running the next build on
@@ -98,7 +106,7 @@ yet every authenticated request 500s) is:
 | `DATABASE_URL` | Your MongoDB connection string, e.g. `mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/Diamond-builder?retryWrites=true&w=majority`. Prisma's MongoDB provider requires this env var — without it every session lookup throws. |
 | `SHOPIFY_API_KEY` | The app's API key (already set — the App Bridge script on the deployed pages shows a non-empty key). |
 | `SHOPIFY_API_SECRET` | The app's API secret. Session-token verification falls back to a reauthorize flow when this is wrong, so a bad value here causes redirect loops rather than a 500 — but set it anyway. |
-| `SCOPES` | e.g. `read_themes,write_products,write_metaobjects,write_metaobject_definitions` — must match what the app requested at install. `read_themes` powers Setup verification. |
+| `SCOPES` | e.g. `read_themes,write_products,write_content,read_publications,write_publications,write_app_proxy` — must match what the app requested at install. `read_themes` powers Setup verification. |
 | `SHOPIFY_APP_URL` | `https://diamond-builder.speedscratchers.com` — used as the OAuth/app base. The billing `returnUrl` is built from `SHOPIFY_API_KEY` + the shop as the **Shopify admin** URL (`https://admin.shopify.com/store/<shop>/apps/<apiKey>`), not from this value. |
 | `BILLING_TEST_MODE` | Set to `true` unless you've created real plans for the app. Billing runs in test mode by default. |
 | `PORT` | Render sets this automatically; `react-router-serve` binds to it. |

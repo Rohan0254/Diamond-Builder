@@ -1,8 +1,7 @@
 import prisma from "../db.server.js";
-import { unauthenticated } from "../shopify.server.js";
-import { getDiamondById } from "./diamonds.js";
+import { getStoreDiamondById } from "./diamonds.js";
 import {
-  getStoreSetting,
+  getInstalledStoreSetting,
   getStorefrontBaseUrl,
   normalizeShop,
   toNumericId,
@@ -52,6 +51,14 @@ const FIND_PRODUCT_BY_SKU_QUERY = `#graphql
           }
         }
       }
+    }
+  }
+`;
+
+const GET_RING_TITLE_QUERY = `#graphql
+  query GetPairedRingTitle($id: ID!) {
+    product(id: $id) {
+      title
     }
   }
 `;
@@ -119,16 +126,13 @@ function isValidHttpsImage(url) {
   return typeof url === "string" && /^https:\/\/[^\s]+/i.test(url.trim());
 }
 
-function buildDiamondDetailUrl(storeBaseUrl, storeSetting, diamondId, clientDetailUrl) {
+function buildDiamondDetailUrl(storeBaseUrl, storeSetting, diamondId) {
   const detailPath = storeSetting?.pages?.detail?.url || "";
   if (detailPath && storeBaseUrl) {
     const sep = detailPath.includes("?") ? "&" : "?";
     return `${storeBaseUrl}${detailPath}${sep}pid=${encodeURIComponent(diamondId)}`;
   }
-  if (clientDetailUrl && /^https?:\/\//i.test(clientDetailUrl)) {
-    return clientDetailUrl;
-  }
-  return clientDetailUrl || "";
+  return "";
 }
 
 function buildDiamondDescriptionHtml({ diamond, sku, detailUrl, ringMappingId, ringTitle }) {
@@ -156,6 +160,44 @@ function buildDiamondDescriptionHtml({ diamond, sku, detailUrl, ringMappingId, r
     : "";
 
   return `<p>Custom center diamond mapped via <strong>Diamond Builder By WS</strong>.</p><ul>${rows}</ul>${detailLinkHtml}`;
+}
+
+/** Keeps a storefront-supplied Shopify id only if it is a plain number or a GID ending in one. */
+function cleanNumericId(value) {
+  const id = toNumericId(String(value ?? "").trim());
+  return /^\d{1,20}$/.test(id) ? id : "";
+}
+
+function cleanBundleId(value) {
+  const id = String(value ?? "").trim();
+  return /^wsc-[a-z0-9-]{1,60}$/i.test(id) ? id : "";
+}
+
+/** The ring name is read from Shopify because storefront request text can't be trusted. */
+async function getRingTitle(admin, ringNumericId) {
+  if (!ringNumericId) return "";
+  try {
+    const res = await admin.graphql(GET_RING_TITLE_QUERY, {
+      variables: { id: `gid://shopify/Product/${ringNumericId}` },
+    });
+    const payload = await res.json();
+    return payload?.data?.product?.title ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The diamond has no Shopify product to charge for, so the cart must not go
+ * ahead: adding only the ring would sell the diamond for nothing.
+ */
+function diamondUnavailable(reason) {
+  console.error("[cart-jit] Could not prepare diamond product:", reason);
+  return {
+    ok: false,
+    status: 422,
+    error: "This diamond can't be added to the cart right now. Please try again or contact the store.",
+  };
 }
 
 async function publishToOnlineStore(admin, productId) {
@@ -231,14 +273,16 @@ async function upsertDiamondProductMap({
  * SKU, Ring Mapping ID, Price, Image, Description & Diamond Detail Page Link),
  * publishes it to Online Store, and returns `diamondVariantNumericId` + `notNew`
  * ready for `POST /cart/add.js`.
+ *
+ * `shop` and `admin` must come from a verified Shopify request. Returns
+ * `ok: false` whenever the diamond can't be charged for.
  */
 export async function prepareDiamondCartItem({
   shop,
+  admin,
   diamondId,
   ringProductId = "",
   ringVariantId = "",
-  ringTitle = "",
-  detailPageUrl = "",
   bundleId = "",
 }) {
   const domain = normalizeShop(shop);
@@ -250,10 +294,14 @@ export async function prepareDiamondCartItem({
     return { ok: false, status: 400, error: "Missing diamondId." };
   }
 
-  const [storeSetting, storeBaseUrl, diamond, cachedMap] = await Promise.all([
-    getStoreSetting(domain),
+  const storeSetting = await getInstalledStoreSetting(domain);
+  if (!storeSetting || storeSetting.builderEnabled === false) {
+    return { ok: false, status: 403, error: "Diamond Builder is disabled for this store." };
+  }
+
+  const [storeBaseUrl, diamond, cachedMap] = await Promise.all([
     getStorefrontBaseUrl(domain),
-    getDiamondById(cleanDiamondId),
+    getStoreDiamondById(cleanDiamondId, storeSetting),
     prisma?.shopifyDiamondMap && /^[a-f0-9]{24}$/i.test(cleanDiamondId)
       ? prisma.shopifyDiamondMap.findUnique({
           where: { shop_diamondId: { shop: domain, diamondId: cleanDiamondId } },
@@ -268,9 +316,6 @@ export async function prepareDiamondCartItem({
       : Promise.resolve(null),
   ]);
 
-  if (storeSetting?.builderEnabled === false) {
-    return { ok: false, status: 403, error: "Diamond Builder is disabled for this store." };
-  }
   if (!diamond) {
     return {
       ok: false,
@@ -281,31 +326,20 @@ export async function prepareDiamondCartItem({
 
   const sku = String(diamond.stockId || `WSC-DIA-${diamond.id}`).trim();
   const authoritativePrice = Number(diamond.price || 0);
+  if (!(authoritativePrice > 0)) {
+    return {
+      ok: false,
+      status: 422,
+      error: "This diamond has no price yet. Please contact the store.",
+    };
+  }
   const priceStr = authoritativePrice.toFixed(2);
-  const ringMappingNumericId = toNumericId(String(ringProductId || "")) || String(ringProductId || "").trim();
+  const ringMappingNumericId = cleanNumericId(ringProductId);
   const resolvedDetailUrl = buildDiamondDetailUrl(
     storeBaseUrl,
     storeSetting,
     diamond.id,
-    detailPageUrl,
   );
-
-  let admin;
-  try {
-    const ctx = await unauthenticated.admin(domain);
-    admin = ctx.admin;
-  } catch (error) {
-    console.warn("[cart-jit] Offline session unavailable, falling back to properties:", error?.message);
-    return {
-      ok: true,
-      mode: "properties_only",
-      diamondVariantNumericId: null,
-      sku,
-      detailUrl: resolvedDetailUrl,
-      ringMappingId: ringMappingNumericId,
-      diamond,
-    };
-  }
 
   try {
     // 1. O(1) Mongo-first verification -> fallback SKU search only on cache miss
@@ -329,7 +363,10 @@ export async function prepareDiamondCartItem({
 
     if (!existingProduct) {
       const existingRes = await admin.graphql(FIND_PRODUCT_BY_SKU_QUERY, {
-        variables: { query: `sku:${sku}` },
+        // Match only products this app created: a merchant's own product may share the SKU.
+        variables: {
+          query: `sku:"${sku.replace(/["\\]/g, "\\$&")}" AND tag:diamond-builder-feed`,
+        },
       });
       const existingJson = await existingRes.json();
       existingProduct = existingJson?.data?.products?.nodes?.[0] || null;
@@ -372,6 +409,7 @@ export async function prepareDiamondCartItem({
       };
     }
 
+    const ringTitle = await getRingTitle(admin, ringMappingNumericId);
     const tags = ["diamond-builder-feed", "byor-diamond"];
     if (ringMappingNumericId) tags.push(`ring-map-${ringMappingNumericId}`);
 
@@ -399,9 +437,9 @@ export async function prepareDiamondCartItem({
           image: diamond.image || "",
           detailUrl: resolvedDetailUrl,
           ringMappingId: ringMappingNumericId,
-          ringVariantId: String(ringVariantId || ""),
-          ringTitle: String(ringTitle || ""),
-          bundleId: String(bundleId || ""),
+          ringVariantId: cleanNumericId(ringVariantId),
+          ringTitle,
+          bundleId: cleanBundleId(bundleId),
         }),
       },
     ];
@@ -428,7 +466,7 @@ export async function prepareDiamondCartItem({
       sku,
       detailUrl: resolvedDetailUrl,
       ringMappingId: ringMappingNumericId,
-      ringTitle: String(ringTitle || ""),
+      ringTitle,
     });
 
     const buildInput = (status, includeFiles) => ({
@@ -502,34 +540,16 @@ export async function prepareDiamondCartItem({
     const variant = createdProduct?.variants?.nodes?.[0];
 
     if (userErrors.length || !createdProduct?.id || !variant?.id) {
-      return {
-        ok: true,
-        mode: "properties_only",
-        warning:
-          userErrors.map((e) => e.message).join(", ") ||
-          "Could not create diamond product",
-        diamondVariantNumericId: null,
-        sku,
-        detailUrl: resolvedDetailUrl,
-        ringMappingId: ringMappingNumericId,
-        diamond,
-      };
+      return diamondUnavailable(
+        userErrors.map((e) => e.message).join(", ") || "productSet returned no product",
+      );
     }
 
     const needsPublish = !verifiedFromCache || isArchived;
     if (needsPublish) {
       const pub = await publishToOnlineStore(admin, createdProduct.id);
       if (!pub.ok) {
-        return {
-          ok: true,
-          mode: "properties_only",
-          warning: pub.error,
-          diamondVariantNumericId: null,
-          sku,
-          detailUrl: resolvedDetailUrl,
-          ringMappingId: ringMappingNumericId,
-          diamond,
-        };
+        return diamondUnavailable(pub.error);
       }
     }
 
@@ -562,16 +582,6 @@ export async function prepareDiamondCartItem({
       diamond,
     };
   } catch (error) {
-    console.warn("[cart-jit] Failed to create diamond product:", error?.message);
-    return {
-      ok: true,
-      mode: "properties_only",
-      warning: error?.message || "Fallback to line-item properties",
-      diamondVariantNumericId: null,
-      sku,
-      detailUrl: resolvedDetailUrl,
-      ringMappingId: ringMappingNumericId,
-      diamond,
-    };
+    return diamondUnavailable(error?.message);
   }
 }

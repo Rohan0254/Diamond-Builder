@@ -1,5 +1,5 @@
-import { getDiamondById, getRecentShopperDiamonds, queryDiamonds } from "../data/diamonds.js";
-import { getStoreSetting } from "../data/store-setting.js";
+import { getStoreDiamondById, getRecentShopperDiamonds, queryDiamonds } from "../data/diamonds.js";
+import { getInstalledStoreSetting } from "../data/store-setting.js";
 import { resolveStoneType } from "../lib/stone-types.js";
 import { resolveFilterConfigForCategory } from "../lib/store-config.js";
 import { getStoneTypes } from "../stone-types.server.js";
@@ -41,63 +41,60 @@ export async function loader({ request }) {
   const id = (params.get("id") || "").trim();
   const mode = (params.get("mode") || "").trim();
 
+  const shop = (params.get("shop") || "").trim();
+
   try {
+    // Prices depend on the store's markup, so nothing is returned without a store.
+    const storeSetting = await getInstalledStoreSetting(shop);
+    if (!storeSetting) {
+      return json(
+        { ok: false, error: "Unknown store.", diamonds: [], totalCount: 0 },
+        shop ? 404 : 400,
+      );
+    }
+
     if (mode === "recentActivity") {
-      const shop = (params.get("shop") || "").trim();
       const excludeId = (params.get("excludeId") || "").trim();
-      const diamonds = await getRecentShopperDiamonds({ shop, excludeId, limit: 4 });
+      const diamonds = await getRecentShopperDiamonds({ storeSetting, excludeId, limit: 4 });
       return json({ ok: true, diamonds });
     }
     if (id) {
-      const diamond = await getDiamondById(id);
+      const diamond = await getStoreDiamondById(id, storeSetting);
       if (!diamond) return json({ ok: false, error: "Diamond not found" }, 404);
       return json({ ok: true, diamond });
     }
 
-    const shop = (params.get("shop") || "").trim();
     const pageType = normalizePageType(params.get("type"));
     const includeFacets = params.get("includeFacets") === "1" || params.get("facets") === "1";
 
-    let storeSetting = null;
-    if (shop) {
-      storeSetting = await getStoreSetting(shop);
-    }
-
-    let resolvedFilterConfig = storeSetting?.filterConfig;
-    if (storeSetting) {
-      const stoneTypes = await getStoneTypes({ includeInactive: true });
-      const stoneCfg = resolveStoneType(pageType || "natural", stoneTypes);
-      resolvedFilterConfig = resolveFilterConfigForCategory(
+    const stoneTypes = await getStoneTypes({ includeInactive: true });
+    const stoneCfg = resolveStoneType(pageType || "natural", stoneTypes);
+    const storefrontMeta = {
+      enabledCategories: storeSetting.enabledCategories,
+      filterConfig: resolveFilterConfigForCategory(
         storeSetting.filterConfig,
         stoneCfg.stoneKey,
         stoneTypes,
-      );
-    }
+      ),
+      pages: Object.fromEntries(
+        Object.entries(storeSetting.pages || {}).map(([k, v]) => [k, v?.url || ""]),
+      ),
+    };
 
-    const storefrontMeta = storeSetting
-      ? {
-          enabledCategories: storeSetting.enabledCategories,
-          filterConfig: resolvedFilterConfig,
-          pages: Object.fromEntries(
-            Object.entries(storeSetting.pages || {}).map(([k, v]) => [k, v?.url || ""]),
-          ),
-        }
-      : undefined;
-
-    if (storeSetting && pageType && VALID_PAGE_TYPES.has(pageType)) {
-      if (storeSetting?.enabledCategories?.[pageType] === false) {
+    if (pageType && VALID_PAGE_TYPES.has(pageType)) {
+      if (storeSetting.enabledCategories?.[pageType] === false) {
         return json({
           ok: true,
           diamonds: [],
           totalCount: 0,
           disabled: true,
-          ...(includeFacets && storefrontMeta ? { storefrontMeta } : {}),
+          ...(includeFacets ? { storefrontMeta } : {}),
         });
       }
     }
 
     const result = await queryDiamonds({
-      shop,
+      shop: storeSetting.shop,
       storeSetting,
       pageType,
       category: (params.get("category") || "").trim(),
@@ -133,7 +130,7 @@ export async function loader({ request }) {
     return json({
       ok: true,
       ...result,
-      ...(includeFacets && storefrontMeta ? { storefrontMeta } : {}),
+      ...(includeFacets ? { storefrontMeta } : {}),
     });
   } catch (error) {
     console.error("[api.diamonds] Failed to load diamonds:", error);

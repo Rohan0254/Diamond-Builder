@@ -18,6 +18,7 @@ import { ensureShopProfile } from "../shop-profile.server";
 import { ensureStoreSetting, getStoreSetting } from "../data/store-setting.js";
 import { ensureBuilderPages } from "../data/shopify-pages.js";
 import NavLoadingShimmer from "../components/NavLoadingShimmer.jsx";
+import { loadChatWidget } from "../lib/chat-widget.js";
 import { SHELL_CSS } from "../lib/shell-styles.js";
 
 
@@ -211,6 +212,10 @@ export default function App() {
   }, [location.pathname, location.search, clearPending]);
 
   useEffect(() => () => window.clearTimeout(safetyTimer.current), []);
+
+  useEffect(() => {
+    loadChatWidget();
+  }, []);
 
   // Plain HTML fallback: the Polaris web components need AppProvider context,
   // so we don't render the app chrome when we couldn't authenticate.

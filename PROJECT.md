@@ -56,7 +56,7 @@ shopify.app.toml         # scopes, webhooks, metafield/metaobject defs
 
 ## Key facts
 
-- Scopes: `write_products,write_metaobjects,write_metaobject_definitions`
+- Scopes: `read_themes,write_products,write_content,read_publications,write_publications,write_app_proxy`
 - Webhooks declared **in `shopify.app.toml`**, not `afterAuth`
 - Admin GraphQL via `const { admin } = await authenticate.admin(request)` in loaders/actions
 - GraphQL codegen configured (`.graphqlrc.js`, `npm run graphql-codegen`)

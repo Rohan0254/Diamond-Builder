@@ -3,9 +3,8 @@
 // Shopify sends the mandatory `shop/redact` compliance webhook 48 hours after a
 // merchant uninstalls the app, and the app is required to erase everything it
 // holds for that shop. This app only ever stores store-level data — the app
-// scopes are `read_themes`, `write_products`, `write_metaobjects` and
-// `write_metaobject_definitions`, so no customer or order data is ever
-// requested or kept:
+// scopes cover themes, products, pages, publications and the app proxy, so no
+// customer or order data is ever requested or kept:
 //
 //   Session            — offline/online session records for the shop
 //   AppSubscription    — the local billing mirror (no tokens or payment data)

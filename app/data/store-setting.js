@@ -255,6 +255,19 @@ export async function getStoreSetting(shop) {
   }
 }
 
+/**
+ * Reads StoreSetting for public storefront requests: `null` when the shop has
+ * never installed the app, and a throw when the read fails. `getStoreSetting`
+ * falls back to defaults in both cases, and defaults have no markup, so using it
+ * publicly would expose supplier prices.
+ */
+export async function getInstalledStoreSetting(shop) {
+  const domain = normalizeShop(shop);
+  if (!domain) return null;
+  const record = await prisma.storeSetting.findUnique({ where: { shop: domain } });
+  return record ? hydrateAndSerializeSetting(record, domain) : null;
+}
+
 /** Creates the initial StoreSetting row on install if absent (idempotent). */
 export async function ensureStoreSetting(shop) {
   const domain = normalizeShop(shop);
