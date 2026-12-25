@@ -1,7 +1,7 @@
 # Diamond Builder Changelog
 
 ## 2026-12-25 — Live Status
-- The Dashboard shows a green **Live** status at the top right instead of the green bar. If the builder isn't live, a message says what to do (`app/lib/setup-status.js`).
+- The Dashboard shows a green **Live** badge next to its title in Shopify's top bar instead of the green bar. If the builder isn't live, a message says what to do (`app/lib/setup-status.js`).
 - The app embed is checked when the Dashboard opens and again when the merchant returns to its tab (`app/routes/app.embed-status.jsx`). Checking no longer discards unsaved changes.
 
 ## 2026-12-25 — Dashboard Setup

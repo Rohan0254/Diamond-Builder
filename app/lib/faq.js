@@ -26,7 +26,7 @@ export const FAQ_ITEMS = [
     id: "check-optimization",
     question: "How can I check if my storefront builder is live?",
     answer:
-      "Open your Dashboard: a green Live status at the top right means shoppers can see your builder, and a message tells you what to do if it isn't live. Once Step 1 (Theme App Embed) and Step 2 (Ring Collection) are complete, click any live storefront URL to test the Build Your Own Ring flow.",
+      "Open your Dashboard: a green Live badge next to the page title means shoppers can see your builder, and a message tells you what to do if it isn't live. Once Step 1 (Theme App Embed) and Step 2 (Ring Collection) are complete, click any live storefront URL to test the Build Your Own Ring flow.",
   },
   {
     id: "contact-support",

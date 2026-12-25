@@ -668,6 +668,16 @@ export default function Dashboard() {
         <button disabled={isSaving} onClick={discardSettings} />
       </SaveBar>
       <s-page heading="Dashboard" inlinesize="base">
+      {/* Shopify shows this badge in the admin's top bar; it must stay a direct child of s-page. */}
+      {!authError && (
+        <s-badge
+          key={setupStatus.label}
+          slot="accessory"
+          tone={setupStatus.live ? "success" : "warning"}
+        >
+          {`● ${setupStatus.label}`}
+        </s-badge>
+      )}
       <s-stack direction="block" gap="base">
         {authError && (
           <s-banner tone="critical" heading="Authentication issue">
@@ -696,21 +706,6 @@ export default function Dashboard() {
           >
             {sidekickNotice}
           </s-banner>
-        )}
-
-        {!authError && (
-          <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "6px" }}>
-            <span
-              aria-hidden="true"
-              style={{
-                width: "10px",
-                height: "10px",
-                borderRadius: "50%",
-                background: setupStatus.live ? "#22a06b" : "#b98900",
-              }}
-            />
-            <s-text fontWeight="semibold">{setupStatus.label}</s-text>
-          </div>
         )}
 
         {!authError && !setupStatus.live && (
