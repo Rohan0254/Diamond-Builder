@@ -242,7 +242,7 @@
     c.isDiamondProduct = Boolean(
       tpl === "product" &&
       c.product &&
-      (c.product.vendor === "Diamond Builder By WS" || c.product.diamondId),
+      (c.product.vendor === "WS Diamond Ring Builder" || c.product.diamondId),
     );
     c.isRingCollection = Boolean(
       tpl === "collection" &&

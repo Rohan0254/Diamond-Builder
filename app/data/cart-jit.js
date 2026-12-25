@@ -159,7 +159,7 @@ function buildDiamondDescriptionHtml({ diamond, sku, detailUrl, ringMappingId, r
     ? `<p><a href="${escHtml(detailUrl)}" target="_blank" rel="noopener noreferrer">View Diamond Details Page</a></p>`
     : "";
 
-  return `<p>Custom center diamond mapped via <strong>Diamond Builder By WS</strong>.</p><ul>${rows}</ul>${detailLinkHtml}`;
+  return `<p>Custom center diamond mapped via <strong>WS Diamond Ring Builder</strong>.</p><ul>${rows}</ul>${detailLinkHtml}`;
 }
 
 /** Keeps a storefront-supplied Shopify id only if it is a plain number or a GID ending in one. */
@@ -475,7 +475,7 @@ export async function prepareDiamondCartItem({
         diamond.title ||
         `${diamond.carats || ""}ct ${diamond.shape || "Natural"} Diamond`.trim(),
       descriptionHtml,
-      vendor: "Diamond Builder By WS",
+      vendor: "WS Diamond Ring Builder",
       productType: diamond.category || "Custom Center Diamond",
       status,
       tags,

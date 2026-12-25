@@ -3,7 +3,7 @@
 client_id = "2e6b0617670406ffee9c3c98b0aafe39"
 application_url = "https://diamond-builder.speedscratchers.com"
 embedded = true
-name = "Diamond Builder By WS"
+name = "WS Diamond Ring Builder"
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes

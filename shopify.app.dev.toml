@@ -6,7 +6,7 @@
 client_id = "1fc56afaaf998bf83981e7ba99d50713"
 application_url = "https://rfnz17q6-4000.inc1.devtunnels.ms"
 embedded = true
-name = "Diamond Builder By WS"
+name = "WS Diamond Ring Builder"
 
 [access_scopes]
 scopes = "read_themes,write_products,write_content,read_publications,write_publications,write_app_proxy"
