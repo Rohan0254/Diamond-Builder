@@ -1,5 +1,8 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Plan Features
+- Plans no longer list "Sample diamonds included", and the plan comparison has no sample diamonds row (`app/lib/plans.js`, `Plan` collection).
+
 ## 2026-12-25 — Rate Us
 - The Dashboard's top bar has a **Rate Us** button that opens Shopify's review window. When Shopify doesn't allow it, a message says why and links to the App Store page once the app is listed (`app/components/useReviewRequest.js`, `app/routes/app.review-link.jsx`).
 - The Dashboard also asks for a review every 3 days until the merchant leaves one, starting 3 days after the first visit and only while the builder is live (`app/lib/review-prompt.js`). Shopify shows its window at most once in 60 days and 3 times a year.

@@ -21,7 +21,7 @@ export const PLANS = [
   { key:"advance", name:"Advance", price:110, annualPrice:1100, ownPercent:100, ownMax:null },
 ].map(({ ownPercent, ownMax, ...plan }) => {
   const entitlements = {
-    builders:true, appearanceManager:true, sampleDiamonds:true,
+    builders:true, appearanceManager:true,
     ownInventoryPercent:ownPercent, ownInventoryMax:ownMax, uploadLimitMb:UPLOAD_LIMIT_MB,
   };
   return {
@@ -29,7 +29,7 @@ export const PLANS = [
     trialDays:plan.price === 0 ? 0 : TRIAL_DAYS,
     description:plan.price === 0 ? "Explore with sample diamonds" : "Build your jewelry shopping experience",
     popular:plan.key === "advance",
-    features:["Ring Builder", "Appearance Manager", "Sample diamonds included",
+    features:["Ring Builder", "Appearance Manager",
       "Own diamonds (" + UPLOAD_LIMIT_MB + "MB upload): " + ownDiamondsShown(entitlements) + " shown"],
     entitlements,
   };
@@ -38,7 +38,6 @@ export const PLANS = [
 export const COMPARISON_ROWS = [
   {key:"builders",label:"Ring Builder"},
   {key:"appearanceManager",label:"Appearance Manager"},
-  {key:"sampleDiamonds",label:"Sample diamonds"},
   {key:"ownInventoryPercent",label:"Own diamonds shown",value:ownDiamondsShown},
   {key:"uploadLimitMb",label:"CSV upload size",value:(e) => (e.uploadLimitMb ? e.uploadLimitMb + " MB" : "")},
 ];
