@@ -754,7 +754,7 @@ export default function Dashboard() {
               <InfoIconButton text="Turn on Diamond Ring Builder in Theme Customizer & Save." />
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <s-badge tone={embedStatus?.enabled ? "success" : "warning"}>
                   {embedStatus?.enabled
                     ? "Enabled"
@@ -762,26 +762,54 @@ export default function Dashboard() {
                       ? "Not enabled"
                       : "Status unavailable"}
                 </s-badge>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                {themeEditorUrl && (
-                  <s-button
-                    variant={embedStatus?.enabled ? "secondary" : "primary"}
-                    href={themeEditorUrl}
-                    target="_blank"
-                  >
-                    Open Theme App Embeds
-                  </s-button>
-                )}
-                <s-button
-                  variant="secondary"
-                  loading={isCheckingEmbed}
+                <button
+                  type="button"
                   disabled={isCheckingEmbed}
                   onClick={checkEmbed}
+                  title="Re-check theme app embed status"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "2px 9px",
+                    borderRadius: "999px",
+                    border: "1px solid #cbd5e1",
+                    background: "#f1f5f9",
+                    color: "#0f172a",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    lineHeight: "18px",
+                    cursor: isCheckingEmbed ? "wait" : "pointer",
+                    opacity: isCheckingEmbed ? 0.65 : 1,
+                  }}
                 >
-                  {isCheckingEmbed ? "Checking…" : "Check Status"}
-                </s-button>
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="23 4 23 10 17 10" />
+                    <polyline points="1 20 1 14 7 14" />
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                  </svg>
+                  <span>{isCheckingEmbed ? "Checking…" : "Check Status"}</span>
+                </button>
               </div>
+              {themeEditorUrl && (
+                <s-button
+                  variant={embedStatus?.enabled ? "secondary" : "primary"}
+                  href={themeEditorUrl}
+                  target="_blank"
+                >
+                  Open Theme App Embeds
+                </s-button>
+              )}
             </div>
           </s-section>
         </div>
