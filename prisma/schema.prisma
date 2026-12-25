@@ -45,7 +45,7 @@ model AppSubscription {
   price                   Float
   currency                String    @default("USD")
   billingInterval         String    @default("EVERY_30_DAYS")
-  trialDays               Int       @default(14)
+  trialDays               Int       @default(0)
   trialEndsAt             DateTime?
   currentPeriodEnd        DateTime?
   status                  String    @default("PENDING")
@@ -215,7 +215,7 @@ model Plan {
   price        Float
   currency     String   @default("USD")
   interval     String   @default("EVERY_30_DAYS")
-  trialDays    Int      @default(14)
+  trialDays    Int      @default(0)
   description  String   @default("")
   popular      Boolean  @default(false)
   position     Int      @default(0)

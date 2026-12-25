@@ -210,7 +210,7 @@ export function buildEmbeddedReturnUrl({
 
 /**
  * Shopify only allows a single trial per app subscription. New shops get the
- * plan's 14 day trial; a shop with prior billing history does not get another.
+ * plan's trial, if it has one; a shop with prior billing history does not get another.
  */
 export function computeTrialDays(hasPriorSubscription, planTrialDays = TRIAL_DAYS) {
   return hasPriorSubscription ? 0 : planTrialDays;

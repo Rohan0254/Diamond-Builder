@@ -412,10 +412,11 @@ export const action = async ({ request }) => {
 
 /** @returns {{label: string, disabled: boolean, variant: "primary" | "secondary"}} */
 function planActionState(plan, subscription) {
+  const startLabel = plan.trialDays > 0 ? `Start ${plan.trialDays}-day free trial` : `Choose ${plan.name}`;
   if (plan.price === 0) return {label:subscription?.isActive ? "Switch to Free" : "Current plan", disabled:!subscription?.isActive, variant:"secondary"};
   if (!subscription) {
     return {
-      label: "Start 14-day free trial",
+      label: startLabel,
       disabled: false,
       variant: plan.popular ? "primary" : "secondary",
     };
@@ -437,7 +438,7 @@ function planActionState(plan, subscription) {
     return { label: "Pending approval", disabled: true, variant: "secondary" };
   }
   return {
-    label: "Start 14-day free trial",
+    label: startLabel,
     disabled: false,
     variant: plan.popular ? "primary" : "secondary",
   };
@@ -448,6 +449,8 @@ function PlanCard({ plan, subscription, busy, onSelect, onCancel }) {
   const isCurrent = subscription?.planKey === plan.key && subscription.billingInterval === plan.interval;
   const showPopular = plan.popular;
   const showCurrent = Boolean(subscription?.isActive && isCurrent);
+  // Free has no Shopify subscription: a store is on it when no paid plan is active.
+  const onFreePlan = plan.price === 0 && !subscription?.isActive;
   const showAwaiting = Boolean(subscription?.isPending && isCurrent);
   const [confirmCancelCard, setConfirmCancelCard] = useState(false);
 
@@ -458,7 +461,7 @@ function PlanCard({ plan, subscription, busy, onSelect, onCancel }) {
       <s-stack direction="inline" gap="small" alignItems="center">
         <s-heading>{plan.name}</s-heading>
         {showPopular && <s-badge tone="success">Most Popular</s-badge>}
-        {showCurrent && <s-badge tone="success">Current plan</s-badge>}
+        {(showCurrent || onFreePlan) && <s-badge tone="success">Current plan</s-badge>}
         {showAwaiting && <s-badge tone="info">Awaiting approval</s-badge>}
       </s-stack>
 
@@ -550,14 +553,16 @@ function ComparePlans({ plans }) {
                 ))}
               </s-table-row>
             ))}
-            <s-table-row>
-              <s-table-cell>{TRIAL_ROW_LABEL}</s-table-cell>
-              {plans.map((plan) => (
-                <s-table-cell key={plan.key}>
-                  <s-text tone="success">{plan.price === 0 ? "Free forever" : plan.trialDays + "-day free trial"}</s-text>
-                </s-table-cell>
-              ))}
-            </s-table-row>
+            {plans.some((plan) => plan.trialDays > 0) && (
+              <s-table-row>
+                <s-table-cell>{TRIAL_ROW_LABEL}</s-table-cell>
+                {plans.map((plan) => (
+                  <s-table-cell key={plan.key}>
+                    <s-text>{plan.trialDays > 0 ? `${plan.trialDays} days` : "—"}</s-text>
+                  </s-table-cell>
+                ))}
+              </s-table-row>
+            )}
           </s-table-body>
         </s-table>
       </div>
@@ -881,9 +886,9 @@ export default function PlanPage() {
 
       <s-stack direction="block" gap="base">
         <s-stack direction="inline" gap="small" alignItems="center">
-          <s-badge tone="success">Free plan available · 14-day trial on paid plans</s-badge>
+          <s-badge tone="success">Free plan available</s-badge>
           {testMode && <s-badge tone="warning">Test mode</s-badge>}
-          <InfoIconButton text="Choose the diamond builder plan that fits your business. Prices are in USD. Paid plans include a 14-day free trial handled securely by Shopify." />
+          <InfoIconButton text="Choose the diamond builder plan that fits your business. Prices are in USD. Billing is handled securely by Shopify." />
         </s-stack>
 
         {authError && (

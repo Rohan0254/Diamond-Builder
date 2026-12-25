@@ -38,7 +38,7 @@ export const FAQ_ITEMS = [
     id: "subscription",
     question: "How do I manage my subscription?",
     answer:
-      "Use the Plan page inside this app to start your 14-day free trial, switch plans, or cancel. Billing and payment handling are done by Shopify's own checkout — there is no separate billing setup here.",
+      "Use the Plan page inside this app to choose a plan, switch plans, or cancel. Billing and payment handling are done by Shopify's own checkout — there is no separate billing setup here.",
   },
 ];
 

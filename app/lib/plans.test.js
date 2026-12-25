@@ -9,7 +9,13 @@ test("BYOR catalog has the requested USD prices and annual totals", () => {
     ["free","USD",0,0], ["basic","USD",39,390], ["advance","USD",110,1100]
   ]);
   assert.deepEqual(PLANS.filter(p => p.popular).map(p => p.key), ["advance"]);
-  assert.equal(getPlan("free").trialDays,0);
+});
+test("no plan has a free trial", () => {
+  for (const plan of PLANS) {
+    assert.equal(plan.trialDays,0);
+    assert.equal(planToRecord(plan).trialDays,0);
+    assert.equal(buildSubscriptionCreateVariables({plan,returnUrl:"https://example.com/return",test:true}).trialDays,0);
+  }
 });
 test("monthly and annual selections produce exact server-controlled Shopify amounts", () => {
   for (const key of ["basic","advance"]) {

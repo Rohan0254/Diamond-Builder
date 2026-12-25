@@ -1,5 +1,9 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — No Free Trial
+- Paid plans no longer have a 14-day free trial (`app/lib/plans.js`). The plan page only mentions a trial when a plan's stored `trialDays` is above 0.
+- The Free card shows the **Current plan** tag when no paid plan is active (`app/routes/app.plan.jsx`).
+
 ## 2026-12-25 — CSV Import Fix
 - **CSVs with extra columns import again (`app/vendor-import.server.js`)**: A column the app doesn't know, such as `markupPrice`, made the whole import fail. Those columns are now ignored.
 - A feed whose first import fails is no longer left behind empty, and syncing a feed now reports the real result (`app/routes/app.stone-center.jsx`).

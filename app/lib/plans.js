@@ -1,7 +1,8 @@
 // Shared BYOR catalog. Prices are server-controlled USD amounts.
 export const CURRENCY_CODE = "USD";
 export const BILLING_INTERVAL = "EVERY_30_DAYS";
-export const TRIAL_DAYS = 14;
+/** Default free trial on paid plans; 0 means no trial. The live value is on each `Plan` row. */
+export const TRIAL_DAYS = 0;
 export const PLAN_KEYS = ["free", "basic", "advance"];
 const UPLOAD_LIMIT_MB = 5;
 

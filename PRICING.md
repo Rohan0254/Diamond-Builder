@@ -8,7 +8,7 @@
 
 Every plan includes the Ring Builder, Appearance Manager and sample diamonds. The plan page opens on yearly prices.
 
-Annual billing charges the full yearly amount, equivalent to ten monthly payments (approximately 17% savings). Free has no Shopify charge or trial. Existing 14-day trial eligibility remains for paid plans.
+Annual billing charges the full yearly amount, equivalent to ten monthly payments (approximately 17% savings). Free has no Shopify charge. Paid plans have no free trial: `trialDays` is 0 on every `Plan` row, and the plan page only mentions a trial when that value is above 0.
 
 The own-diamond and upload limits are enforced by `app/data/own-diamond-limits.js` from the plan's `entitlements` (`ownInventoryPercent`, `ownInventoryMax`, `uploadLimitMb`). Stones past the limit are hidden from the storefront and can't be added to the cart; nothing is deleted, so upgrading shows them again. Only advertise features the app has.
 
