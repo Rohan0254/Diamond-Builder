@@ -1496,15 +1496,6 @@
     });
   }
 
-  function getAbsoluteDetailUrl(diamond) {
-    var detailBase = (cfg.pages && cfg.pages.detail) || "";
-    if (!detailBase || !diamond || !diamond.id) return "";
-    var sep = detailBase.indexOf("?") === -1 ? "?" : "&";
-    var path = detailBase + sep + "pid=" + encodeURIComponent(diamond.id);
-    if (/^https?:\/\//i.test(path)) return path;
-    return window.location.origin + path;
-  }
-
   // Shopify app proxy for this app; must match [app_proxy] in shopify.app.toml.
   var APP_PROXY_PATH = "/apps/diamond-builder";
 
@@ -1550,17 +1541,10 @@
         SKU: diamond.stockId || "",
         "Gemstone": diamond.gemType || "",
         "Color Intensity": diamond.intensity || "",
-        "Report #": diamond.reportNo || diamond.ReportNo || "",
-        Shape: diamond.shape || "",
-        Carat: diamond.carats != null ? String(diamond.carats) + " ct" : "",
-        Color: diamond.color || diamond.colore || "",
-        Clarity: diamond.clarity || "",
         Cut: diamond.cut || "",
         Certificate: [diamond.certificate, diamond.reportNo || diamond.ReportNo]
           .filter(Boolean)
           .join(" "),
-        Measurements: diamond.measurement || "",
-        "Diamond Price": formatMoney(diamond.price),
       },
       extra || {},
     );
@@ -1697,7 +1681,6 @@
         }
         return prepareDiamondForCart(diamond, null, "").then(function (prep) {
           var stone = prep.diamond || diamond;
-          var detailUrl = prep.detailUrl || getAbsoluteDetailUrl(stone);
           var sku = prep.sku || stone.stockId || "";
           var readyPromise =
             prep.notNew === false && prep.diamondProductHandle
@@ -1712,7 +1695,6 @@
                   quantity: 1,
                   properties: buildDiamondProps(stone, {
                     SKU: sku,
-                    "Diamond Detail": detailUrl,
                     _wsc_diamond_id: String(stone.id || ""),
                     _wsc_byor_role: "diamond",
                   }),
@@ -1748,7 +1730,6 @@
     return prepareDiamondForCart(diamond, setting, bundleId)
       .then(function (prep) {
         var stone = prep.diamond || diamond;
-        var detailUrl = prep.detailUrl || getAbsoluteDetailUrl(stone);
         var sku = prep.sku || stone.stockId || "";
         var ringMapId = prep.ringMappingId || String(setting.productId || "");
         var total = Number(setting.price || 0) + Number(stone.price || 0);
@@ -1759,7 +1740,6 @@
 
         var settingProps = buildDiamondProps(stone, {
           SKU: sku,
-          "Diamond Detail": detailUrl,
           _wsc_byor_bundle: bundleId,
           _wsc_byor_role: "setting",
           _wsc_paired: "true",
@@ -1775,7 +1755,6 @@
             quantity: 1,
             properties: buildDiamondProps(stone, {
               SKU: sku,
-              "Diamond Detail": detailUrl,
               _wsc_byor_bundle: bundleId,
               _wsc_byor_role: "diamond",
               _wsc_paired: "true",

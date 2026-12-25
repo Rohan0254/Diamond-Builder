@@ -1,5 +1,8 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Shorter Cart Line Details
+- Cart lines no longer list the report number, shape, carat, color, clarity, measurements, diamond price or detail link (`byor-strip.js`). The title, SKU, cut and certificate stay, and the full specs remain on the diamond's Shopify product.
+
 ## 2026-12-25 — Retail Price Filter & Sorting, Remove Button, Unused Switches
 - **Price filter, sorting and slider range (`app/lib/retail-price-query.js`, `app/data/diamonds.js`)**: These now use the store's marked-up price instead of the supplier price. One store-wide markup is converted to a supplier price range so the `price` index still applies; supplier, category or tiered markups are calculated in MongoDB. Stone Center price limits now also apply to the marked-up price.
 - **Removing a chosen diamond or setting (`byor-strip.js`)** and **Choose Setting on recommended diamond cards (`diamond-view.js`)**: Both called functions that didn't exist.
