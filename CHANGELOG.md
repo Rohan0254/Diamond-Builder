@@ -1,5 +1,11 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Dashboard Setup
+- **Step 2** now only holds the ring collections; the visible diamond categories have their own card (`app/routes/app._index.jsx`).
+- Additional strip collections are a dropdown with checkboxes that shows what is chosen (`app/components/CollectionMultiSelect.jsx`). Changing the primary collection replaces it instead of keeping the old one as an additional collection.
+- Added a View button for the primary collection.
+- Removed the storefront switch and **Sync Storefront Pages**. A paused builder can be turned on from the banner, and a deleted builder page is created again when the app is next opened.
+
 ## 2026-12-25 — Ring Review Variant
 - The review page shows the ring's metal or color when it has that option, and no longer shows "Default Title" (`byor-strip.js`, `dr-builder.liquid`).
 - The review page keeps the ring variant the shopper picked, with its price. It used to switch back to the default variant.

@@ -109,7 +109,7 @@ export const BUILDER_PAGE_DEFS = [
  *   2. Initial handle match (for pre-existing stores before ID tracking)
  *   3. Create new page via `pageCreate`
  */
-export async function ensureBuilderPages({ admin, shop = "", repair = false } = {}) {
+export async function ensureBuilderPages({ admin, shop = "" } = {}) {
   const result = { created: [], updated: [], existing: [], errors: [], pages: {} };
   if (!admin?.graphql) return result;
 
@@ -141,8 +141,7 @@ export async function ensureBuilderPages({ admin, shop = "", repair = false } = 
       if (existing) {
         const needsRepair =
           !existing.body ||
-          !existing.body.includes("wsc-builder-mount") ||
-          (repair && existing.body.trim() !== def.body.trim());
+          !existing.body.includes("wsc-builder-mount");
 
         let pageNode = existing;
         if (needsRepair) {

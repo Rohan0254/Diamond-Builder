@@ -604,6 +604,10 @@ export async function refreshStoreSettingFromShopify(admin, shop) {
           };
           changed = true;
         }
+      } else if (Array.isArray(payload?.data?.nodes) && !payload.errors) {
+        // The merchant deleted this page: forget it, so the app creates it again.
+        delete nextPages[key];
+        changed = true;
       }
     }
     if (changed) {

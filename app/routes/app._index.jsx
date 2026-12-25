@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useFetcher, useLoaderData, useLocation, useNavigate } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
+import { CollectionMultiSelect } from "../components/CollectionMultiSelect.jsx";
 import { InfoIconButton } from "../components/InfoIconButton.jsx";
+import { ViewLinkButton } from "../components/ViewLinkButton.jsx";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
 import {
@@ -31,7 +33,6 @@ import {
 import { getDiamondSummaryCounts } from "../data/diamonds.js";
 import {
   BUILDER_PAGE_DEFS,
-  ensureBuilderPages,
   syncBuilderPagesPublishState,
 } from "../data/shopify-pages.js";
 
@@ -130,29 +131,6 @@ export const action = async ({ request }) => {
       message: embedStatus.enabled
         ? `Diamond Ring Builder app embed is active on ${embedStatus.themeName || "your live theme"}.`
         : "Diamond Ring Builder app embed is not enabled on your live theme yet.",
-    });
-  }
-
-  if (intent === "repair_pages") {
-    const result = await ensureBuilderPages({
-      admin,
-      shop: session.shop,
-      repair: true,
-    });
-    if (result.errors.length) {
-      return json({ ok: false, error: result.errors.join("; ") }, 502);
-    }
-    const updated = await refreshStoreSettingFromShopify(admin, session.shop);
-    const totalChanged = result.created.length + result.updated.length;
-    return json({
-      ok: true,
-      intent,
-      message:
-        totalChanged > 0
-          ? "Storefront builder pages synced and updated."
-          : "All storefront builder pages are live and up to date.",
-      setting: updated,
-      pages: buildLivePageLinks(updated, storefrontBaseUrl),
     });
   }
 
@@ -256,7 +234,7 @@ export default function Dashboard() {
   const setting = fetcher.data?.setting ?? loaderData.setting;
   const pages = fetcher.data?.pages ?? loaderData.pages;
   const embedStatus = fetcher.data?.embedStatus ?? loaderData.embedStatus;
-  const { authError, shop, collections, counts } = loaderData;
+  const { authError, shop, storefrontBaseUrl, collections, counts } = loaderData;
 
   const extractInitialCollectionIds = (s) => {
     const ids = Array.isArray(s?.ringCollections)
@@ -441,7 +419,10 @@ export default function Dashboard() {
             }
             nextId = matched.id;
             if (!nextCollectionIds.includes(matched.id)) {
-              nextCollectionIds = [matched.id, ...nextCollectionIds];
+              nextCollectionIds = [
+                matched.id,
+                ...nextCollectionIds.filter((id) => id !== cur.selectedId),
+              ];
             }
             changedLabels.push(`Primary Ring Collection: ${matched.title}`);
           }
@@ -585,7 +566,6 @@ export default function Dashboard() {
     fetcher.state !== "idle" ? fetcher.formData?.get("intent") : null;
   const isCheckingEmbed = activeIntent === "check_embed";
   const isSaving = activeIntent === "save";
-  const isRepairing = activeIntent === "repair_pages";
 
   const hasCollection = Boolean(setting?.ringCollectionTitle);
   const setupReady = Boolean(
@@ -621,7 +601,7 @@ export default function Dashboard() {
     fetcher.submit({ intent: "check_embed" }, { method: "post" });
   };
 
-  const saveSettings = () => {
+  const submitSettings = (nextBuilderEnabled) => {
     setSidekickNotice("");
     const idsToSave = selectedId && !selectedCollectionIds.includes(selectedId)
       ? [selectedId, ...selectedCollectionIds]
@@ -631,13 +611,19 @@ export default function Dashboard() {
         intent: "save",
         ringCollectionId: selectedId,
         ringCollectionIds: JSON.stringify(idsToSave),
-        builderEnabled: String(builderEnabled),
+        builderEnabled: String(nextBuilderEnabled),
         enabledCategories: JSON.stringify(enabledCategories),
         stripStyle,
       },
       { method: "post" },
     );
   };
+
+  const saveSettings = () => submitSettings(builderEnabled);
+
+  const selectedCollection = collections.find((col) => col.id === selectedId);
+  const extraCollections = collections.filter((col) => col.id !== selectedId);
+  const isPaused = Boolean(embedStatus?.enabled && hasCollection && !setting?.builderEnabled);
 
   const discardSettings = () => {
     setSelectedId(savedRingId);
@@ -646,10 +632,6 @@ export default function Dashboard() {
     setEnabledCategories(savedCategories);
     setStripStyle(savedStripStyle);
     setSidekickNotice("");
-  };
-
-  const repairPages = () => {
-    fetcher.submit({ intent: "repair_pages" }, { method: "post" });
   };
 
   return (
@@ -706,7 +688,17 @@ export default function Dashboard() {
                     ? "Step 2 of 2: Select your Ring Collection to finish onboarding"
                     : "Storefront builder is paused"
             }
-          />
+          >
+            {isPaused && (
+              <s-button
+                loading={isSaving || undefined}
+                disabled={isSaving || undefined}
+                onClick={() => submitSettings(true)}
+              >
+                Turn on
+              </s-button>
+            )}
+          </s-banner>
         )}
 
         <div ref={step1Ref}>
@@ -749,16 +741,20 @@ export default function Dashboard() {
         </div>
 
         <div ref={step2Ref}>
-          <s-section heading="Step 2: Ring Collection & Storefront Visibility">
+          <s-section heading="Step 2: Ring Collection">
             <s-stack direction="block" gap="base">
               <s-grid
                 gridTemplateColumns="repeat(auto-fit, minmax(280px, 1fr))"
                 gap="base"
               >
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", minHeight: "28px", marginBottom: "4px" }}>
                     <s-text fontWeight="medium">Primary Ring Collection</s-text>
                     <InfoIconButton text='Destination when shoppers click "02 Choose a Setting" on the BYOR strip.' />
+                    <ViewLinkButton
+                      href={selectedCollection && `${storefrontBaseUrl}${selectedCollection.url}`}
+                      label={`View ${selectedCollection?.title}`}
+                    />
                   </div>
                   <s-select
                     label=""
@@ -768,11 +764,10 @@ export default function Dashboard() {
                     onChange={(e) => {
                       const nextId = e.currentTarget?.value ?? e.target?.value ?? "";
                       setSelectedId(nextId);
-                      if (nextId) {
-                        setSelectedCollectionIds((prev) =>
-                          prev.includes(nextId) ? prev : [nextId, ...prev],
-                        );
-                      }
+                      // The new primary replaces the old one; the other choices stay.
+                      setSelectedCollectionIds((prev) =>
+                        [nextId, ...prev.filter((id) => id !== nextId && id !== selectedId)].filter(Boolean),
+                      );
                     }}
                   >
                     <s-option value="" selected={!selectedId}>
@@ -792,180 +787,122 @@ export default function Dashboard() {
 
                 {collections.length > 1 && (
                   <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", minHeight: "28px", marginBottom: "4px" }}>
                       <s-text fontWeight="medium">Additional BYOR Strip Collections</s-text>
                       <InfoIconButton text="Add extra collections where the BYOR strip should also appear." />
                     </div>
-                    <s-select
-                      label=""
-                      aria-label="Additional BYOR Strip Collections"
-                      value=""
-                      onChange={(e) => {
-                        const addId = e.currentTarget?.value ?? e.target?.value ?? "";
-                        if (!addId) return;
-                        if (!selectedId) setSelectedId(addId);
+                    <CollectionMultiSelect
+                      label="Additional BYOR Strip Collections"
+                      placeholder={selectedId ? "Choose additional collections…" : "Select a primary ring collection first"}
+                      collections={extraCollections}
+                      selectedIds={selectedCollectionIds}
+                      disabled={!selectedId}
+                      onToggle={(id, checked) =>
                         setSelectedCollectionIds((prev) =>
-                          prev.includes(addId) ? prev : [...prev, addId],
-                        );
-                      }}
-                    >
-                      <s-option value="">Add an additional collection…</s-option>
-                      {collections
-                        .filter(
-                          (col) =>
-                            col.id !== selectedId &&
-                            !selectedCollectionIds.includes(col.id),
+                          checked ? [...new Set([...prev, id])] : prev.filter((item) => item !== id),
                         )
-                        .map((col) => (
-                          <s-option key={col.id} value={col.id}>
-                            {col.title} ({col.productsCount} products)
-                          </s-option>
-                        ))}
-                    </s-select>
+                      }
+                    />
                   </div>
                 )}
               </s-grid>
-
-              <s-switch
-                label="Enable Build Your Own Ring on storefront"
-                checked={builderEnabled}
-                onChange={(e) =>
-                  setBuilderEnabled(
-                    Boolean(e.currentTarget?.checked ?? e.target?.checked),
-                  )
-                }
-              />
-
-              <s-stack direction="block" gap="small-100">
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <s-text fontWeight="semibold">
-                      Visible Diamond Categories on Storefront
-                    </s-text>
-                    <InfoIconButton text="Uncheck any category to hide it from your storefront builder strip, popups, and listing pages." />
-                  </div>
-                  <s-badge tone="info">
-                    Total Inventory: {(counts.all || 0).toLocaleString()}
-                  </s-badge>
-                </div>
-                <s-grid
-                  gridTemplateColumns="repeat(auto-fit, minmax(275px, 1fr))"
-                  gap="small-100"
-                >
-                  {CATEGORY_OPTIONS.map((cat) => {
-                    const pageItem = pages.find((p) => p.key === cat.key);
-                    const catIcon = {
-                      natural: (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M6 3h12l4 6-10 12L2 9l4-6Z" />
-                          <path d="M2 9h20M12 21V9M8.5 3l-2 6 5.5 12M15.5 3l2 6-5.5 12" />
-                        </svg>
-                      ),
-                      lab: (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M9 3h6M10 3v5l-5.5 9.5A2 2 0 0 0 6.2 20.5h11.6a2 2 0 0 0 1.7-3L14 8V3" />
-                          <path d="M7.5 14.5h9" />
-                        </svg>
-                      ),
-                      gemstones: (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <polygon points="12 2 20 7 20 17 12 22 4 17 4 7" />
-                          <polygon points="12 6 16.5 9 16.5 15 12 18 7.5 15 7.5 9" />
-                        </svg>
-                      ),
-                      colored: (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="4" y="4" width="16" height="16" rx="3" />
-                          <path d="M8 8h8v8H8zM4 4l4 4M20 4l-4 4M4 20l4-4M20 20l-4-4" />
-                        </svg>
-                      ),
-                      naturalColored: (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <circle cx="12" cy="12" r="4.5" />
-                          <path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
-                        </svg>
-                      ),
-                    }[cat.key];
-                    return (
-                      <div
-                        key={cat.key}
-                        style={{
-                          background: "#f8fafc",
-                          border: "1px solid #e2e8f0",
-                          borderRadius: "8px",
-                          padding: "5px 10px",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "8px",
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
-                          <s-checkbox
-                            checked={enabledCategories[cat.key]}
-                            onChange={(e) => {
-                              const checked = Boolean(
-                                e.currentTarget?.checked ?? e.target?.checked,
-                              );
-                              setEnabledCategories((prev) => ({
-                                ...prev,
-                                [cat.key]: checked,
-                              }));
-                            }}
-                          />
-                          <span style={{ fontSize: "12.5px", fontWeight: 500, color: "#111827", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {cat.label}
-                          </span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
-                          <s-badge tone="neutral">{(counts[cat.key] || 0).toLocaleString()}</s-badge>
-                          <span style={{ display: "inline-flex", color: "#475569" }}>{catIcon}</span>
-                          {pageItem?.liveUrl && (
-                            <s-button
-                              variant="tertiary"
-                              size="slim"
-                              href={pageItem.liveUrl}
-                              target="_blank"
-                              aria-label={`View ${cat.label}`}
-                              title={`View ${cat.label}`}
-                            >
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                              >
-                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                                <polyline points="15 3 21 3 21 9" />
-                                <line x1="10" y1="14" x2="21" y2="3" />
-                              </svg>
-                            </s-button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </s-grid>
-              </s-stack>
-
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <s-button
-                  variant="secondary"
-                  loading={isRepairing}
-                  disabled={isRepairing}
-                  onClick={repairPages}
-                >
-                  {isRepairing ? "Syncing pages…" : "Sync Storefront Pages"}
-                </s-button>
-              </div>
             </s-stack>
           </s-section>
         </div>
+
+        <s-section>
+          <s-stack direction="block" gap="small-100">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <s-text fontWeight="semibold">
+                  Visible Diamond Categories on Storefront
+                </s-text>
+                <InfoIconButton text="Uncheck any category to hide it from your storefront builder strip, popups, and listing pages." />
+              </div>
+              <s-badge tone="info">
+                Total Inventory: {(counts.all || 0).toLocaleString()}
+              </s-badge>
+            </div>
+            <s-grid
+              gridTemplateColumns="repeat(auto-fit, minmax(275px, 1fr))"
+              gap="small-100"
+            >
+              {CATEGORY_OPTIONS.map((cat) => {
+                const pageItem = pages.find((p) => p.key === cat.key);
+                const catIcon = {
+                  natural: (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M6 3h12l4 6-10 12L2 9l4-6Z" />
+                      <path d="M2 9h20M12 21V9M8.5 3l-2 6 5.5 12M15.5 3l2 6-5.5 12" />
+                    </svg>
+                  ),
+                  lab: (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M9 3h6M10 3v5l-5.5 9.5A2 2 0 0 0 6.2 20.5h11.6a2 2 0 0 0 1.7-3L14 8V3" />
+                      <path d="M7.5 14.5h9" />
+                    </svg>
+                  ),
+                  gemstones: (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <polygon points="12 2 20 7 20 17 12 22 4 17 4 7" />
+                      <polygon points="12 6 16.5 9 16.5 15 12 18 7.5 15 7.5 9" />
+                    </svg>
+                  ),
+                  colored: (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="4" y="4" width="16" height="16" rx="3" />
+                      <path d="M8 8h8v8H8zM4 4l4 4M20 4l-4 4M4 20l4-4M20 20l-4-4" />
+                    </svg>
+                  ),
+                  naturalColored: (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="4.5" />
+                      <path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+                    </svg>
+                  ),
+                }[cat.key];
+                return (
+                  <div
+                    key={cat.key}
+                    style={{
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "8px",
+                      padding: "5px 10px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                      <s-checkbox
+                        checked={enabledCategories[cat.key]}
+                        onChange={(e) => {
+                          const checked = Boolean(
+                            e.currentTarget?.checked ?? e.target?.checked,
+                          );
+                          setEnabledCategories((prev) => ({
+                            ...prev,
+                            [cat.key]: checked,
+                          }));
+                        }}
+                      />
+                      <span style={{ fontSize: "12.5px", fontWeight: 500, color: "#111827", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {cat.label}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                      <s-badge tone="neutral">{(counts[cat.key] || 0).toLocaleString()}</s-badge>
+                      <span style={{ display: "inline-flex", color: "#475569" }}>{catIcon}</span>
+                      <ViewLinkButton href={pageItem?.liveUrl} label={`View ${cat.label}`} />
+                    </div>
+                  </div>
+                );
+              })}
+            </s-grid>
+          </s-stack>
+        </s-section>
 
       </s-stack>
     </s-page>
