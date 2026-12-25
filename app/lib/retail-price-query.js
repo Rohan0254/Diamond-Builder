@@ -143,7 +143,7 @@ export function buildRetailPriceQuery(pricingConfig, { vendorIds = [], defaultSt
 const RAW_OPERATORS = { in: "$in", notIn: "$nin", gte: "$gte", lte: "$lte", lt: "$lt", not: "$ne" };
 
 function toRawCondition(field, condition) {
-  const wrap = (v) => (field === "vendorId" ? { $oid: v } : v);
+  const wrap = (v) => (field === "vendorId" || field === "id" ? { $oid: v } : v);
   if (condition === null || typeof condition !== "object") return wrap(condition);
   if ("contains" in condition) {
     return {
@@ -165,7 +165,7 @@ export function toRawMatch(where) {
     Object.entries(where).map(([key, value]) => {
       if (key === "AND" || key === "OR") return [`$${key.toLowerCase()}`, value.map(toRawMatch)];
       if (key === "NOT") return ["$nor", [toRawMatch(value)]];
-      return [key, toRawCondition(key, value)];
+      return [key === "id" ? "_id" : key, toRawCondition(key, value)];
     }),
   );
 }

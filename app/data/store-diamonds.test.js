@@ -30,13 +30,20 @@ global.prismaGlobal = {
   stoneTypeConfig: { findMany: async () => [], count: async () => 1 },
   vendor: {
     findMany: async (args) => {
+      if (args.where.ownerShop) return db.vendor.ownerShop === args.where.ownerShop ? [db.vendor] : [];
       return args.where.enabled && db.vendor.enabled ? [db.vendor] : [];
     },
   },
   diamond: {
-    findFirst: async ({ where }) => (where.id === DIAMOND_ID ? db.diamond : null),
+    findFirst: async ({ where, skip }) => {
+      if (where.vendorId) return { id: db.ownIds[skip] };
+      return where.id === DIAMOND_ID ? db.diamond : null;
+    },
+    count: async () => db.ownIds.length,
     findMany: async () => [db.diamond],
   },
+  appSubscription: { findFirst: async () => db.subscription },
+  plan: { findUnique: async () => null },
   shopifyDiamondMap: {
     findUnique: async () => null,
     findMany: async () => [{ diamondId: DIAMOND_ID, ringMappingId: null, updatedAt: new Date() }],
@@ -46,10 +53,16 @@ global.prismaGlobal = {
 
 const { prepareDiamondCartItem } = await import("./cart-jit.js");
 const { getRecentShopperDiamonds, getStoreDiamondById } = await import("./diamonds.js");
+const { allowedPerFeed, clearOwnDiamondLimitsCache, ownDiamondLimitFilter } = await import(
+  "./own-diamond-limits.js"
+);
 const { getInstalledStoreSetting } = await import("./store-setting.js");
 
 beforeEach(() => {
+  clearOwnDiamondLimitsCache();
   db = {
+    subscription: null,
+    ownIds: [],
     failSettings: false,
     setting: { shop: SHOP, builderEnabled: true, pricingConfig: { marginPercent: 20 } },
     vendor: {
@@ -161,4 +174,39 @@ test("storefront input can't write its own text into the product", async () => {
 
   const search = admin.calls.find((c) => c.query.includes("products("));
   assert.equal(search.variables.query, 'sku:"SKU-1" AND tag:diamond-builder-feed');
+});
+
+test("plans limit how many of each feed's stones are shown", () => {
+  const free = { ownInventoryPercent: 10, ownInventoryMax: null };
+  const basic = { ownInventoryPercent: 100, ownInventoryMax: 1000 };
+  assert.deepEqual(allowedPerFeed([1000, 15, 0], free), [100, 2, 0]);
+  assert.deepEqual(allowedPerFeed([800, 500, 50], basic), [800, 200, 0]);
+  assert.deepEqual(allowedPerFeed([5000], { ownInventoryPercent: 100 }), [5000]);
+  assert.deepEqual(allowedPerFeed([5000], {}), [5000]);
+});
+
+test("own diamonds past the plan limit can't be viewed or bought until the store upgrades", async () => {
+  const setting = await getInstalledStoreSetting(SHOP);
+  const idAt = (n) => n.toString(16).padStart(24, "0");
+  db.vendor.ownerShop = SHOP;
+  db.ownIds = [...Array(19)].map((_, i) => idAt(i)).concat(DIAMOND_ID);
+
+  assert.equal(await getStoreDiamondById(DIAMOND_ID, setting), null);
+  assert.deepEqual(await getRecentShopperDiamonds({ storeSetting: setting }), []);
+  const admin = fakeAdmin();
+  const cart = await prepareDiamondCartItem({ shop: SHOP, admin, diamondId: DIAMOND_ID });
+  assert.equal(cart.ok, false);
+  assert.equal(admin.calls.length, 0);
+
+  db.subscription = { planKey: "basic" };
+  clearOwnDiamondLimitsCache();
+  assert.equal((await getStoreDiamondById(DIAMOND_ID, setting)).price, 1200);
+});
+
+test("listing filter keeps unlimited feeds and cuts limited ones", () => {
+  const limits = new Map([["b", "05"], ["c", null]]);
+  assert.equal(ownDiamondLimitFilter(["a"], limits), null);
+  assert.deepEqual(ownDiamondLimitFilter(["a", "b", "c"], limits), {
+    OR: [{ vendorId: { in: ["a"] } }, { vendorId: "b", id: { lte: "05" } }],
+  });
 });

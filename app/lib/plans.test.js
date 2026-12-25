@@ -22,7 +22,6 @@ test("monthly and annual selections produce exact server-controlled Shopify amou
       assert.equal(details.price.currencyCode,"USD");
       assert.equal(details.interval,cycle === "yearly" ? "ANNUAL" : "EVERY_30_DAYS");
       assert.equal(original.price,getPlan(key).price);
-      assert.equal(plan.entitlements.advancedCss,cycle === "yearly");
     }
   }
 });
@@ -32,15 +31,22 @@ test("annual selection rejects unsupported cycles and missing annual prices", ()
 });
 test("Free stays free in both cycle views", () => {
   assert.equal(withBillingCycle(getPlan("free"),"yearly").price,0);
-  assert.equal(withBillingCycle(getPlan("free"),"yearly").entitlements.advancedCss,false);
 });
-test("inventory, AI and logo limits match the requested tiers", () => {
-  assert.deepEqual(PLANS.map(p=>p.entitlements.aiMessagesPerMonth),[20,40,100]);
-  assert.deepEqual(PLANS.map(p=>p.entitlements.nivodaInventoryPercent),[0,50,100]);
-  assert.deepEqual(PLANS.map(p=>p.entitlements.ownInventoryPercent),[30,50,100]);
-  assert.deepEqual(PLANS.map(p=>p.entitlements.logoRemoval),[false,false,true]);
-  assert.ok(PLANS.every(p=>p.entitlements.uploadLimitMb===2));
-  for (const p of PLANS) for (const row of COMPARISON_ROWS) assert.equal(typeof p.entitlements[row.key],"boolean");
+test("own diamond limits match the requested tiers", () => {
+  assert.deepEqual(PLANS.map(p=>p.entitlements.ownInventoryPercent),[10,100,100]);
+  assert.deepEqual(PLANS.map(p=>p.entitlements.ownInventoryMax),[null,1000,null]);
+  assert.ok(PLANS.every(p=>p.entitlements.uploadLimitMb===5));
+  assert.deepEqual(PLANS.map(p=>p.features.at(-1)),[
+    "Own diamonds (5MB upload): 10% shown",
+    "Own diamonds (5MB upload): up to 1,000 shown",
+    "Own diamonds (5MB upload): 100% shown",
+  ]);
+  const ownRow = COMPARISON_ROWS.find(r=>r.label==="Own diamonds shown");
+  assert.deepEqual(PLANS.map(p=>ownRow.value(p.entitlements)),["10%","up to 1,000","100%"]);
+});
+test("plans don't advertise features the app doesn't have", () => {
+  const text = JSON.stringify([PLANS, COMPARISON_ROWS]);
+  assert.doesNotMatch(text,/earring|pendant|\bAI\b|engraving|keyideas|nivoda|add-on|css|logo|language/i);
 });
 test("plan keys and prices are validated against catalog", () => {
   assert.equal(getPlan("unknown"),null);

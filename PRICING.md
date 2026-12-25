@@ -1,15 +1,15 @@
 # BYOR plans (USD)
 
-| Plan | Monthly | Yearly | AI messages/month | Nivoda inventory | Own diamonds shown |
-| --- | --- | --- | --- | --- | --- |
-| Free | $0 | $0 | 20 | Sample only | 30% |
-| Basic | $39 | $390 | 40 | 50% | 50% |
-| Advance | $110 | $1,100 | 100 | 100% | 100% |
+| Plan | Monthly | Yearly | Own diamonds shown | CSV upload |
+| --- | --- | --- | --- | --- |
+| Free | $0 | $0 | 10% of each feed | 5 MB |
+| Basic | $39 | $390 | Up to 1,000 in total | 5 MB |
+| Advance | $110 | $1,100 | 100% | 5 MB |
+
+Every plan includes the Ring Builder, Appearance Manager and sample diamonds. The plan page opens on yearly prices.
 
 Annual billing charges the full yearly amount, equivalent to ten monthly payments (approximately 17% savings). Free has no Shopify charge or trial. Existing 14-day trial eligibility remains for paid plans.
 
-All tiers list Ring, Earring & Pendant Builders, AI Diamond Score, Appearance/Language/Region Manager, 2MB own-diamond upload, and limited-time filters and engraving. Nivoda requires the merchant's account. Free retains the Keyideas logo and excludes suppliers, add-ons, and CSS. Basic logo removal and add-ons cost $330 each; Advance includes logo removal; its add-ons cost $230 each. Advanced CSS is for paid yearly plans only.
+The own-diamond and upload limits are enforced by `app/data/own-diamond-limits.js` from the plan's `entitlements` (`ownInventoryPercent`, `ownInventoryMax`, `uploadLimitMb`). Stones past the limit are hidden from the storefront and can't be added to the cart; nothing is deleted, so upgrading shows them again. Only advertise features the app has.
 
-Plan data and entitlement metadata do not implement these product capabilities. AI quotas, inventory percentages, add-on purchases, upload enforcement, and builder feature gates must be connected as those features are implemented. One-time add-on charges are not created by the subscription switch.
-
-The Plan collection remains the billing source of truth. Defaults live in app/lib/plans.js. To deliberately update the deployed catalog after generating Prisma, run node --env-file=.env scripts/sync-byor-plans.mjs. This deactivates legacy Pro/Advanced/Standard/Premium offerings without altering existing subscription records or charging merchants.
+The Plan collection remains the billing source of truth. Defaults live in app/lib/plans.js. To deliberately update the deployed catalog after generating Prisma, run node --env-file=.env scripts/sync-byor-plans.mjs. This deactivates any other plan without altering existing subscription records or charging merchants.

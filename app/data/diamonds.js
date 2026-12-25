@@ -13,6 +13,12 @@ import {
   resolveScopedVendorsForShop,
 } from "../lib/store-config.js";
 import { getStoneTypes } from "../stone-types.server.js";
+import {
+  clearOwnDiamondLimitsCache,
+  getOwnDiamondLimits,
+  isWithinOwnDiamondLimits,
+  ownDiamondLimitFilter,
+} from "./own-diamond-limits.js";
 import { attachVendorOwnerShops, hasVendorField } from "./store-setting.js";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
@@ -30,6 +36,7 @@ export const PAGE_TYPE_CATEGORIES = Object.freeze(
 
 export function clearCategoryFacetsCache() {
   facetsCache.clear();
+  clearOwnDiamondLimitsCache();
 }
 
 function buildMultiOrExactFilter(raw) {
@@ -191,10 +198,11 @@ export async function getCategoryFacetsCached({
   shop = "",
   filterConfig = null,
   pricingConfig = null,
+  limitFilter = null,
 }) {
   const resolvedPageType = stoneConfig?.storefrontKey || pageType || "natural";
   const hiddenKey = filterConfig?.hiddenFilters?.join(",") || "";
-  const key = `${shop || "global"}:${resolvedPageType}:${vendorIds.join(",")}:${hiddenKey}:${JSON.stringify(pricingConfig)}`;
+  const key = `${shop || "global"}:${resolvedPageType}:${vendorIds.join(",")}:${hiddenKey}:${JSON.stringify([pricingConfig, limitFilter])}`;
   const now = Date.now();
   const cached = facetsCache.get(key);
   if (cached && cached.expiresAt > now) {
@@ -218,10 +226,11 @@ export async function getCategoryFacetsCached({
     const rawArr = await prisma.diamond.aggregateRaw({
       pipeline: [
         {
-          $match: {
-            vendorId: { $in: validIds.map((id) => ({ $oid: id })) },
+          $match: toRawMatch({
+            vendorId: { in: validIds },
             status: 1,
-          },
+            ...(limitFilter ? { AND: [limitFilter] } : {}),
+          }),
         },
         {
           $group: {
@@ -430,9 +439,13 @@ export async function queryDiamonds({
     return emptyRes;
   }
 
+  const limitFilter = vendors.some((v) => v.ownerShop)
+    ? ownDiamondLimitFilter(vendorIds, await getOwnDiamondLimits(normalizedShop))
+    : null;
   const where = {
     vendorId: { in: vendorIds },
     status: 1,
+    ...(limitFilter ? { AND: [limitFilter] } : {}),
   };
 
   const av = filterCfg.allowedValues || {};
@@ -597,6 +610,7 @@ export async function queryDiamonds({
           shop: normalizedShop,
           filterConfig: filterCfg,
           pricingConfig: storeSetting?.pricingConfig,
+          limitFilter,
         })
       : Promise.resolve(undefined),
   ]);
@@ -703,6 +717,12 @@ export async function getStoreDiamondById(id, storeSetting) {
   if (!row) return null;
   const vendor = (await getStoreVendorsById([row.vendorId], storeSetting)).get(row.vendorId);
   if (!vendor) return null;
+  if (
+    vendor.ownerShop &&
+    !isWithinOwnDiamondLimits(row, await getOwnDiamondLimits(storeSetting.shop))
+  ) {
+    return null;
+  }
 
   const resolvedKey = row.stoneKey || resolveStoneKeyFromVendor(vendor, stoneTypes);
   const stoneConfig = resolveStoneType(resolvedKey, stoneTypes);
@@ -811,9 +831,12 @@ export async function getRecentShopperDiamonds({ storeSetting, excludeId, limit 
     rows.map((r) => r.vendorId),
     storeSetting,
   );
+  const limits = [...vendorsById.values()].some((v) => v.ownerShop)
+    ? await getOwnDiamondLimits(storeSetting.shop)
+    : new Map();
   const byId = new Map(
     rows
-      .filter((r) => vendorsById.has(r.vendorId))
+      .filter((r) => vendorsById.has(r.vendorId) && isWithinOwnDiamondLimits(r, limits))
       .map((r) => {
         const stoneKey =
           r.stoneKey || resolveStoneKeyFromVendor(vendorsById.get(r.vendorId), stoneTypes);

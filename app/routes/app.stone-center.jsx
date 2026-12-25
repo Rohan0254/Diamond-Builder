@@ -8,6 +8,7 @@ import {
   clearCategoryFacetsCache,
   getCategoryFacetsCached,
 } from "../data/diamonds.js";
+import { getStoreEntitlements } from "../data/own-diamond-limits.js";
 import {
   attachVendorOwnerShops,
   getStoreSetting,
@@ -109,9 +110,10 @@ export const loader = async ({ request }) => {
     });
   }
 
-  const [setting, vendors] = await Promise.all([
+  const [setting, vendors, entitlements] = await Promise.all([
     getStoreSetting(session.shop),
     loadScopedStoreVendors(session.shop),
+    getStoreEntitlements(session.shop.toLowerCase()),
   ]);
 
   const activeVendors = resolveScopedVendorsForShop(
@@ -166,6 +168,11 @@ export const loader = async ({ request }) => {
     filterConfig: setting.filterConfig,
     filterCatalog: buildStoreFilterCatalog(stoneTypes),
     liveFacetsByCategory,
+    ownDiamondPlan: {
+      percent: entitlements.ownInventoryPercent ?? 100,
+      max: entitlements.ownInventoryMax ?? null,
+      uploadLimitMb: entitlements.uploadLimitMb ?? null,
+    },
   };
 };
 
@@ -334,6 +341,14 @@ export const action = async ({ request }) => {
     if (!csvText.trim()) {
       return json(
         { ok: false, error: "Upload a CSV file or provide a valid CSV URL first." },
+        400,
+      );
+    }
+
+    const { uploadLimitMb } = await getStoreEntitlements(domain);
+    if (uploadLimitMb && new TextEncoder().encode(csvText).length > uploadLimitMb * 1024 * 1024) {
+      return json(
+        { ok: false, error: `This CSV is larger than ${uploadLimitMb} MB. Split it into smaller files.` },
         400,
       );
     }
@@ -522,6 +537,7 @@ function renderRangeRow({
 
 export default function StoneCenterPage() {
   const {
+    ownDiamondPlan,
     stoneTypes,
     vendors,
     pricingConfig,
@@ -846,6 +862,15 @@ export default function StoneCenterPage() {
   const handleCsvFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const { uploadLimitMb } = ownDiamondPlan;
+    if (uploadLimitMb && file.size > uploadLimitMb * 1024 * 1024) {
+      e.target.value = "";
+      shopify?.toast?.show?.(
+        `This CSV is larger than ${uploadLimitMb} MB. Split it into smaller files.`,
+        { isError: true },
+      );
+      return;
+    }
     setFileName(file.name);
     setPreviewData(null);
     const reader = new FileReader();
@@ -1160,7 +1185,7 @@ export default function StoneCenterPage() {
               />
               <s-stack direction="block" gap="small-100">
                 <s-text fontWeight="semibold" fontSize="small">
-                  Or Upload CSV File {fileName ? `(${fileName})` : ""}
+                  Or Upload CSV File{ownDiamondPlan.uploadLimitMb ? `, up to ${ownDiamondPlan.uploadLimitMb} MB` : ""} {fileName ? `(${fileName})` : ""}
                 </s-text>
                 <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFile} />
               </s-stack>
@@ -1178,7 +1203,7 @@ export default function StoneCenterPage() {
                       feedUrl,
                       csvText,
                     },
-                    { method: "post" },
+                    { method: "post", encType: "multipart/form-data" },
                   )
                 }
               >
@@ -1197,7 +1222,7 @@ export default function StoneCenterPage() {
                       csvText,
                       fileName,
                     },
-                    { method: "post" },
+                    { method: "post", encType: "multipart/form-data" },
                   )
                 }
               >
@@ -2186,6 +2211,16 @@ export default function StoneCenterPage() {
                 />
               </div>
             </s-stack>
+
+            {vendors.some((v) => v.isPrivate) &&
+              (ownDiamondPlan.percent < 100 || ownDiamondPlan.max) && (
+                <s-banner tone="info">
+                  {ownDiamondPlan.max
+                    ? `Your plan shows up to ${ownDiamondPlan.max.toLocaleString("en-US")} of your own diamonds on your storefront. `
+                    : `Your plan shows ${ownDiamondPlan.percent}% of the diamonds in each of your own feeds. `}
+                  <s-link href="/app/plan">Compare plans</s-link>
+                </s-banner>
+              )}
 
             <s-table>
               <s-table-header-row>

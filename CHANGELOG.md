@@ -1,5 +1,11 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Honest Plans & Own Diamond Limits
+- **Plan text (`app/lib/plans.js`)**: Removed features the app doesn't have (earring and pendant builders, AI score, Nivoda, engraving, logo removal, add-ons, CSS, language manager) from the plans and comparison table.
+- **Own diamond limits (`app/data/own-diamond-limits.js`)**: Free shows 10% of each of the store's own feeds, Basic up to 1,000 stones in total, Advance all. Applied to listings, filters, detail pages, recent activity and the cart.
+- **CSV upload limit**: 5 MB, checked in the browser and on the server.
+- **Plan page** opens on yearly prices, except for merchants already paying monthly.
+
 ## 2026-12-25 — Automatic Deploy Retry
 - A failed VPS deploy is re-run automatically on a new GitHub runner, up to 3 attempts (`.github/workflows/retry-deploy.yml`). An unreachable VPS now fails in about a minute instead of over two.
 

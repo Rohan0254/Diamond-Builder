@@ -539,7 +539,9 @@ function ComparePlans({ plans }) {
                 <s-table-cell>{row.label}</s-table-cell>
                 {plans.map((plan) => (
                   <s-table-cell key={plan.key}>
-                    {(row.key === "advancedCss" ? plan.interval === "ANNUAL" && plan.entitlements[row.key] : plan.entitlements[row.key]) ? (
+                    {row.value ? (
+                      <s-text>{row.value(plan.entitlements)}</s-text>
+                    ) : plan.entitlements[row.key] ? (
                       <s-text tone="success" fontWeight="semibold">
                         ✓
                       </s-text>
@@ -737,7 +739,13 @@ function hideOverlaySafe(element) {
 
 export default function PlanPage() {
   const { plans: catalogPlans, subscription, loadError, authError, testMode } = useLoaderData();
-  const [cycle, setCycle] = useState(() => subscription?.billingInterval === "ANNUAL" ? "yearly" : "monthly");
+  const [cycle, setCycle] = useState(() =>
+    // Yearly by default; a monthly subscriber still sees the plan they pay for.
+    (subscription?.isActive || subscription?.isPending) &&
+    subscription.billingInterval !== "ANNUAL"
+      ? "monthly"
+      : "yearly",
+  );
   const plans = catalogPlans.map((plan) => withBillingCycle(plan, cycle));
   const fetcher = useFetcher();
   const shopify = useAppBridge();
