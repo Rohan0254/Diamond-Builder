@@ -685,10 +685,10 @@ export default function Dashboard() {
           {`● ${setupStatus.label}`}
         </s-badge>
       )}
-      {/* Shopify always puts the primary action last, so both are secondary to keep Upgrade first. That slot hides variant="primary" buttons. */}
       {onFreePlan && (
         <s-button
-          slot="secondary-actions"
+          slot="primary-action"
+          variant="primary"
           icon="arrow-up-circle"
           onClick={() => navigate("/app/plan")}
         >
