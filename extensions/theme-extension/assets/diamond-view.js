@@ -1597,12 +1597,24 @@
       );
     }
 
-    if (activeTab === "structure3d") {
-      return '<div id="wsc-pdp-3d-host" class="wsc-pdp-stage wsc-pdp-stage--3d"></div>';
-    }
-
-    if (activeTab === "top2d" || activeTab === "side2d") {
-      return '<div id="wsc-pdp-2d-host" class="wsc-pdp-stage wsc-pdp-stage--diagram"></div>';
+    if (activeTab === "structure") {
+      var structMode = uiState.structMode || (cu.diamondStructureView === "2d" ? "2d" : "3d");
+      var struct2dView = uiState.struct2dView === "side" ? "side" : "top";
+      return (
+        '<div class="wsc-pdp-stage wsc-pdp-stage--structure">' +
+        '<div class="wsc-struct-modebar">' +
+        '<div class="wsc-struct-toggle" role="tablist" aria-label="Structure View Mode">' +
+        '<button type="button" class="wsc-struct-toggle-btn' + (structMode === "2d" ? " is-active" : "") + '" data-wsc-struct-mode="2d">2D</button>' +
+        '<button type="button" class="wsc-struct-toggle-btn' + (structMode === "3d" ? " is-active" : "") + '" data-wsc-struct-mode="3d">3D</button>' +
+        "</div>" +
+        '<div class="wsc-struct-toggle wsc-struct-subtoggle" data-wsc-struct-2d-bar' + (structMode === "2d" ? "" : " hidden") + ' role="tablist" aria-label="2D Angle">' +
+        '<button type="button" class="wsc-struct-toggle-btn' + (struct2dView === "top" ? " is-active" : "") + '" data-wsc-struct-2d-view="top">Top View</button>' +
+        '<button type="button" class="wsc-struct-toggle-btn' + (struct2dView === "side" ? " is-active" : "") + '" data-wsc-struct-2d-view="side">Side Profile</button>' +
+        "</div>" +
+        "</div>" +
+        '<div id="wsc-pdp-struct-host" class="wsc-pdp-struct-host"></div>' +
+        "</div>"
+      );
     }
 
     if (activeTab === "hand") {
@@ -1742,12 +1754,33 @@
     });
     var cutNote = (cutMatchKey && GRADE_NOTES.cut[cutMatchKey]) || "Select any cut grade to compare.";
 
+    var infoSvg =
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="10"></circle>' +
+      '<line x1="12" y1="16" x2="12" y2="12"></line>' +
+      '<line x1="12" y1="8" x2="12.01" y2="8"></line>' +
+      "</svg>";
+
+    var buildInfoTip = function (group, note) {
+      return (
+        '<span class="wsc-scale-info">' +
+        '<button type="button" class="wsc-scale-info-btn" aria-label="Grade details">' +
+        infoSvg +
+        "</button>" +
+        '<span class="wsc-scale-info-tip" role="tooltip" data-wsc-scale-note="' +
+        group +
+        '">' +
+        esc(note || "Select a grade to compare.") +
+        "</span></span>"
+      );
+    };
+
     return (
       '<div class="wsc-pdp-scale-body">' +
       '<div class="wsc-scale-row' + (activeTab === "carat" ? " is-open" : "") + '" data-wsc-scale-panel="carat"' + (activeTab === "carat" ? "" : " hidden") + ">" +
-      '<div class="wsc-scale-meta"><span>Carat Weight &amp; Visual Size</span><strong data-wsc-scale-readout="carat">' +
-      esc(curCaratLabel) +
-      "</strong></div>" +
+      '<div class="wsc-scale-meta"><span class="wsc-scale-label">Carat Weight &amp; Visual Size ' +
+      buildInfoTip("carat", caratNote) +
+      "</span></div>" +
       '<div class="wsc-scale-seg wsc-scale-grid--6" data-wsc-scale-group="carat">' +
       caratTiers
         .map(function (t) {
@@ -1765,23 +1798,18 @@
           );
         })
         .join("") +
-      "</div>" +
-      '<div class="wsc-scale-note" data-wsc-scale-note="carat">' +
-      esc(caratNote) +
       "</div></div>" +
       '<div class="wsc-scale-row' + (activeTab === "color" ? " is-open" : "") + '" data-wsc-scale-panel="color"' + (activeTab === "color" ? "" : " hidden") + ">" +
-      '<div class="wsc-scale-meta"><span>Color Grade ' +
-      (isColorInScale ? "(D &rarr; L)" : "") +
-      '</span><strong data-wsc-scale-readout="color">' +
-      esc(curColor || "—") +
-      "</strong></div>" +
+      '<div class="wsc-scale-meta"><span class="wsc-scale-label">Colour Grade ' +
+      (isColorInScale ? "(D &rarr; L) " : "") +
+      buildInfoTip("color", colorNote) +
+      "</span></div>" +
       colorRowHtml +
-      (colorNote ? '<div class="wsc-scale-note" data-wsc-scale-note="color">' + esc(colorNote) + "</div>" : "") +
       "</div>" +
       '<div class="wsc-scale-row' + (activeTab === "clarity" ? " is-open" : "") + '" data-wsc-scale-panel="clarity"' + (activeTab === "clarity" ? "" : " hidden") + ">" +
-      '<div class="wsc-scale-meta"><span>Clarity Grade (FL &rarr; I1)</span><strong data-wsc-scale-readout="clarity">' +
-      esc(diamond.clarity || "—") +
-      "</strong></div>" +
+      '<div class="wsc-scale-meta"><span class="wsc-scale-label">Clarity Grade (FL &rarr; I1) ' +
+      buildInfoTip("clarity", clarityNote) +
+      "</span></div>" +
       '<div class="wsc-scale-seg wsc-scale-grid--9" data-wsc-scale-group="clarity">' +
       clarityScale
         .map(function (cl) {
@@ -1799,14 +1827,11 @@
           );
         })
         .join("") +
-      "</div>" +
-      '<div class="wsc-scale-note" data-wsc-scale-note="clarity">' +
-      esc(clarityNote) +
       "</div></div>" +
       '<div class="wsc-scale-row' + (activeTab === "cut" ? " is-open" : "") + '" data-wsc-scale-panel="cut"' + (activeTab === "cut" ? "" : " hidden") + ">" +
-      '<div class="wsc-scale-meta"><span>Cut Grade (Good &rarr; Ideal)</span><strong data-wsc-scale-readout="cut">' +
-      esc(curCut || "—") +
-      "</strong></div>" +
+      '<div class="wsc-scale-meta"><span class="wsc-scale-label">Cut Grade (Good &rarr; Ideal) ' +
+      buildInfoTip("cut", cutNote) +
+      "</span></div>" +
       '<div class="wsc-scale-seg wsc-scale-grid--4" data-wsc-scale-group="cut">' +
       cutScale
         .map(function (ct) {
@@ -1824,9 +1849,6 @@
           );
         })
         .join("") +
-      "</div>" +
-      '<div class="wsc-scale-note" data-wsc-scale-note="cut">' +
-      esc(cutNote) +
       "</div></div>" +
       "</div>"
     );
@@ -1862,11 +1884,6 @@
           wrap.querySelectorAll("[data-wsc-scale-btn]").forEach(function (b) {
             b.classList.toggle("is-active", b === btn);
           });
-        }
-        var readout = card.querySelector('[data-wsc-scale-readout="' + group + '"]');
-        if (readout) {
-          var isStone = btn.getAttribute("data-wsc-scale-default") === "1";
-          readout.innerHTML = esc(val) + (isStone ? "" : ' <span class="wsc-scale-preview-tag">Preview</span>');
         }
         var noteEl = card.querySelector('[data-wsc-scale-note="' + group + '"]');
         if (noteEl && GRADE_NOTES[group] && GRADE_NOTES[group][val]) {
@@ -1976,21 +1993,23 @@
       '<strong class="wsc-lcard-price">' +
       esc(formatMoney(d.price)) +
       "</strong>" +
-      '<div style="display:inline-flex;align-items:center;gap:6px;">' +
+      '<div class="wsc-lcard-actions">' +
       '<button type="button" class="wsc-icon-circle wsc-lcard-cart" data-wsc-cart-direct="' +
       esc(d.id) +
-      '" title="Add Diamond Directly to Cart" aria-label="Add Diamond Directly to Cart">' +
+      '" aria-label="Add Diamond Directly to Cart">' +
+      '<span class="wsc-btn-pill-text">Add to Cart</span>' +
       ICON_CART +
       "</button>" +
       '<button type="button" class="wsc-lcard-choose' +
       (isSelected ? " is-selected" : "") +
       '" data-wsc-choose="' +
       esc(d.id) +
-      '" title="' +
-      (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
       '" aria-label="' +
       (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
       '">' +
+      '<span class="wsc-btn-pill-text">' +
+      (isSelected ? "Selected" : "Choose Setting") +
+      "</span>" +
       (isSelected ? ICON_DIAMOND : ICON_PLUS) +
       "</button></div></div></div></article>"
     );
@@ -2369,21 +2388,54 @@
     var activeTab = uiState.pdpTab || "hd";
     if (activeTab === "hand") {
       wireOnHandStage(diamond, host);
-    } else if (activeTab === "structure3d" && window.WscDiamondStructure) {
-      var host3d = host.querySelector("#wsc-pdp-3d-host");
-      if (host3d) {
-        active3DCleanup = window.WscDiamondStructure.mount3DStage(host3d, diamond, {
-          style: cu.diamond3dStyle || "crystal",
+    } else if (activeTab === "structure" && window.WscDiamondStructure) {
+      var structHost = host.querySelector("#wsc-pdp-struct-host");
+      var mountStructureView = function () {
+        if (!structHost) return;
+        if (typeof active3DCleanup === "function") {
+          try { active3DCleanup(); } catch (_) {}
+          active3DCleanup = null;
+        }
+        var curMode = uiState.structMode || (cu.diamondStructureView === "2d" ? "2d" : "3d");
+        var cur2dView = uiState.struct2dView === "side" ? "side" : "top";
+        var subBar = host.querySelector("[data-wsc-struct-2d-bar]");
+        if (subBar) subBar.hidden = curMode !== "2d";
+        host.querySelectorAll("[data-wsc-struct-mode]").forEach(function (b) {
+          b.classList.toggle("is-active", b.getAttribute("data-wsc-struct-mode") === curMode);
         });
-      }
-    } else if ((activeTab === "top2d" || activeTab === "side2d") && window.WscDiamondStructure) {
-      var host2d = host.querySelector("#wsc-pdp-2d-host");
-      if (host2d && typeof window.WscDiamondStructure.mount2DStage === "function") {
-        active3DCleanup = window.WscDiamondStructure.mount2DStage(host2d, diamond, {
-          view: activeTab === "side2d" ? "side" : "top",
-          style: cu.diamond2dStyle || "blueprint",
+        host.querySelectorAll("[data-wsc-struct-2d-view]").forEach(function (b) {
+          b.classList.toggle("is-active", b.getAttribute("data-wsc-struct-2d-view") === cur2dView);
         });
-      }
+        if (curMode === "2d" && typeof window.WscDiamondStructure.mount2DStage === "function") {
+          active3DCleanup = window.WscDiamondStructure.mount2DStage(structHost, diamond, {
+            view: cur2dView,
+            style: cu.diamond2dStyle || "blueprint",
+          });
+        } else if (typeof window.WscDiamondStructure.mount3DStage === "function") {
+          active3DCleanup = window.WscDiamondStructure.mount3DStage(structHost, diamond, {
+            style: cu.diamond3dStyle || "crystal",
+          });
+        }
+      };
+      mountStructureView();
+      host.querySelectorAll("[data-wsc-struct-mode]").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var m = btn.getAttribute("data-wsc-struct-mode");
+          if (!m) return;
+          uiState.structMode = m;
+          mountStructureView();
+        });
+      });
+      host.querySelectorAll("[data-wsc-struct-2d-view]").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var v = btn.getAttribute("data-wsc-struct-2d-view");
+          if (!v) return;
+          uiState.struct2dView = v;
+          mountStructureView();
+        });
+      });
     }
 
     host.querySelectorAll("[data-wsc-stage-switch]").forEach(function (swBtn) {
@@ -2500,52 +2552,21 @@
       window.WscDiamondStructure.isSupportedForStone(diamond)
     );
     if (structSupported) {
-      if ((cu.diamondStructureView || "3d") === "2d") {
-        railItems.push(
-          '<button type="button" class="wsc-rail-item' + (activeTab === "top2d" ? " is-active" : "") + '" data-wsc-pdp-tab="top2d" title="Top View" aria-label="Top View">' +
-            '<svg class="wsc-rail-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
-              '<circle cx="16" cy="16" r="11" fill="#f8fafc"/>' +
-              '<polygon points="16,9.5 20.6,11.4 22.5,16 20.6,20.6 16,22.5 11.4,20.6 9.5,16 11.4,11.4" fill="#eef2ff" stroke="#334155"/>' +
-              '<line x1="16" y1="5" x2="16" y2="9.5"/>' +
-              '<line x1="23.8" y1="8.2" x2="20.6" y2="11.4"/>' +
-              '<line x1="27" y1="16" x2="22.5" y2="16"/>' +
-              '<line x1="23.8" y1="23.8" x2="20.6" y2="20.6"/>' +
-              '<line x1="16" y1="27" x2="16" y2="22.5"/>' +
-              '<line x1="8.2" y1="23.8" x2="11.4" y2="20.6"/>' +
-              '<line x1="5" y1="16" x2="9.5" y2="16"/>' +
-              '<line x1="8.2" y1="8.2" x2="11.4" y2="11.4"/>' +
-            "</svg>" +
-          "</button>",
-          '<button type="button" class="wsc-rail-item' + (activeTab === "side2d" ? " is-active" : "") + '" data-wsc-pdp-tab="side2d" title="Side View" aria-label="Side View">' +
-            '<svg class="wsc-rail-icon" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
-              '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5" fill="#f8fafc"/>' +
-              '<polygon points="4,11.5 32,11.5 31.2,13 4.8,13" fill="#6f8df7" stroke="none"/>' +
-              '<line x1="4" y1="11.5" x2="32" y2="11.5"/>' +
-              '<line x1="9" y1="6" x2="12" y2="11.5"/>' +
-              '<line x1="27" y1="6" x2="24" y2="11.5"/>' +
-              '<line x1="12" y1="13" x2="18" y2="23"/>' +
-              '<line x1="24" y1="13" x2="18" y2="23"/>' +
-              '<line x1="18" y1="13" x2="18" y2="23"/>' +
-            "</svg>" +
-          "</button>"
-        );
-      } else {
-        railItems.push(
-          '<button type="button" class="wsc-rail-item' + (activeTab === "structure3d" ? " is-active" : "") + '" data-wsc-pdp-tab="structure3d" title="3D Structure" aria-label="3D Structure">' +
-            '<svg class="wsc-rail-icon" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
-              '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5" fill="#f8fafc"/>' +
-              '<polygon points="9,6 27,6 24,11.5 12,11.5" fill="#e0e7ff" stroke="none"/>' +
-              '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5"/>' +
-              '<line x1="4" y1="11.5" x2="32" y2="11.5"/>' +
-              '<line x1="9" y1="6" x2="12" y2="11.5"/>' +
-              '<line x1="27" y1="6" x2="24" y2="11.5"/>' +
-              '<line x1="12" y1="11.5" x2="18" y2="23"/>' +
-              '<line x1="24" y1="11.5" x2="18" y2="23"/>' +
-              '<line x1="18" y1="11.5" x2="18" y2="23"/>' +
-            "</svg>" +
-          "</button>"
-        );
-      }
+      railItems.push(
+        '<button type="button" class="wsc-rail-item' + (activeTab === "structure" ? " is-active" : "") + '" data-wsc-pdp-tab="structure" title="2D / 3D Structure" aria-label="2D / 3D Structure">' +
+          '<svg class="wsc-rail-icon" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
+            '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5" fill="#f8fafc"/>' +
+            '<polygon points="9,6 27,6 24,11.5 12,11.5" fill="#e0e7ff" stroke="none"/>' +
+            '<polygon points="9,6 27,6 32,11.5 18,23 4,11.5"/>' +
+            '<line x1="4" y1="11.5" x2="32" y2="11.5"/>' +
+            '<line x1="9" y1="6" x2="12" y2="11.5"/>' +
+            '<line x1="27" y1="6" x2="24" y2="11.5"/>' +
+            '<line x1="12" y1="11.5" x2="18" y2="23"/>' +
+            '<line x1="24" y1="11.5" x2="18" y2="23"/>' +
+            '<line x1="18" y1="11.5" x2="18" y2="23"/>' +
+          "</svg>" +
+        "</button>"
+      );
     }
 
     railItems.push(
@@ -3033,21 +3054,23 @@
             '<strong class="wsc-lcard-price">' +
             esc(formatMoney(d.price)) +
             "</strong>" +
-            '<div style="display:inline-flex;align-items:center;gap:6px;">' +
+            '<div class="wsc-lcard-actions">' +
             '<button type="button" class="wsc-icon-circle wsc-lcard-cart" data-wsc-cart-direct="' +
             esc(d.id) +
-            '" title="Add Diamond Directly to Cart" aria-label="Add Diamond Directly to Cart">' +
+            '" aria-label="Add Diamond Directly to Cart">' +
+            '<span class="wsc-btn-pill-text">Add to Cart</span>' +
             ICON_CART +
             "</button>" +
             '<button type="button" class="wsc-lcard-choose' +
             (isSelected ? " is-selected" : "") +
             '" data-wsc-choose="' +
             esc(d.id) +
-            '" title="' +
-            (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
             '" aria-label="' +
             (isSelected ? "Selected — Choose Setting" : "Choose Setting") +
             '">' +
+            '<span class="wsc-btn-pill-text">' +
+            (isSelected ? "Selected" : "Choose Setting") +
+            "</span>" +
             (isSelected ? ICON_DIAMOND : ICON_PLUS) +
             "</button></div></div></div></article>"
           );

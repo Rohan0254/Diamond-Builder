@@ -17,8 +17,6 @@ import DetailReviewPreview from "./customize/DetailReviewPreview";
 export default function CustomizePreviewPane({
   draft,
   storefrontHost,
-  previewState,
-  onPreviewStateChange,
   previewSurface,
   onPreviewSurfaceChange,
   viewport,
@@ -123,8 +121,9 @@ export default function CustomizePreviewPane({
       <div className="wsc-ed-preview-toolbar">
         <div className="wsc-ed-seg">
           {[
-            { id: "catalog", label: "Catalog" },
-            { id: "detail", label: "Detail & Review" },
+            { id: "listing", label: "Listing" },
+            { id: "detail", label: "Detail" },
+            { id: "review", label: "Review" },
           ].map((sf) => (
             <button
               key={sf.id}
@@ -133,23 +132,6 @@ export default function CustomizePreviewPane({
               className={`wsc-ed-seg-btn ${previewSurface === sf.id ? "is-active" : ""}`}
             >
               {sf.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="wsc-ed-seg">
-          {[
-            { id: "setting", label: "Step 1" },
-            { id: "diamond", label: "Step 2" },
-            { id: "complete", label: "Step 3" },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onPreviewStateChange(opt.id)}
-              className={`wsc-ed-seg-btn ${previewState === opt.id || (opt.id === "setting" && previewState === "empty") ? "is-active" : ""}`}
-            >
-              {opt.label}
             </button>
           ))}
         </div>
@@ -186,73 +168,14 @@ export default function CustomizePreviewPane({
             <StripPreview
               draft={draft}
               theme={theme}
-              previewState={previewState}
+              previewState={previewSurface === "review" ? "complete" : previewSurface === "detail" ? "diamond" : "empty"}
               mobile={mobile}
               startWith={startWith}
               onToggleStart={setStartWith}
             />
 
-            {previewSurface === "detail" || previewState === "complete" ? (
-              <DetailReviewPreview draft={draft} theme={theme} mobile={mobile} previewState={previewState} startWith={startWith} />
-            ) : (previewState === "setting" || previewState === "empty" ? startWith === "setting" : previewState === "diamond" && startWith === "diamond") ? (
-              <div style={{ padding: mobile ? "10px" : "14px", background: "#fff" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                  <strong style={{ fontSize: "12.5px", color: "#111827" }}>24 Ring Settings</strong>
-                  <span style={{ fontSize: "9.5px", color: "#64748b" }}>Solitaire · Halo · Pavé · Three-Stone</span>
-                </div>
-                {draft.showSettingFilters === true && (
-                  <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "10px" }}>
-                    {["All Styles", "Solitaire", "Halo", "Pavé", "14K White", "14K Yellow", "Platinum"].map((chip, idx) => (
-                      <span
-                        key={chip}
-                        style={{
-                          padding: "3px 8px",
-                          fontSize: "9.5px",
-                          borderRadius: `${Math.min(r, 999)}px`,
-                          background: idx === 0 ? p : "#f8fafc",
-                          color: idx === 0 ? pTxt : "#334155",
-                          border: idx === 0 ? `1px solid ${p}` : "1px solid #e5e7eb",
-                          fontWeight: idx === 0 ? 700 : 500,
-                        }}
-                      >
-                        {chip}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
-                  {[
-                    { title: "Classic 4-Prong Solitaire", spec: "14K White Gold · Solitaire", price: "$1,250" },
-                    { title: "Hidden Halo Cathedral", spec: "18K Yellow Gold · Halo", price: "$1,580" },
-                    { title: "Pavé Band Solitaire", spec: "Platinum · Pavé", price: "$1,420" },
-                  ].map((item) => (
-                    <div
-                      key={item.title}
-                      style={{
-                        border: "1px solid #e5e7eb",
-                        borderRadius: `${r}px`,
-                        padding: "10px",
-                        background: "#fff",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "6px",
-                      }}
-                    >
-                      <div style={{ height: "64px", borderRadius: `${Math.min(r, 8)}px`, background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        <svg viewBox="0 0 100 100" width="52" height="52" aria-hidden="true">
-                          <circle cx="50" cy="58" r="24" fill="none" stroke="#94a3b8" strokeWidth="6" />
-                          <polygon points="50,18 60,30 50,40 40,30" fill="#e0f2fe" stroke="#0f172a" strokeWidth="1.4" />
-                        </svg>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: "10.5px", fontWeight: 600, color: "#111827" }}>{item.title}</div>
-                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#111827", marginTop: "4px" }}>From {item.price}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+            {previewSurface === "detail" || previewSurface === "review" ? (
+              <DetailReviewPreview draft={draft} theme={theme} mobile={mobile} mode={previewSurface} />
             ) : (
               <div style={{ padding: mobile ? "10px" : "14px", background: "#fff" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", marginBottom: "10px" }}>

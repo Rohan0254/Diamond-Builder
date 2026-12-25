@@ -40,6 +40,7 @@ export function InfoIconButton({ text }) {
         onBlur={hide}
         onClick={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           if (coords) hide();
           else show();
         }}

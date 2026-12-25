@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useState } from "react";
-function DetailReviewPreview({ draft, theme, mobile, previewState = "diamond", startWith = "diamond" }) {
+function DetailReviewPreview({ draft, theme, mobile, mode = "detail" }) {
   const [hlPart2d, setHlPart2d] = useState(null);
   const p = draft.primaryColor;
   const pTxt = theme.primaryTextColor;
@@ -40,51 +40,8 @@ function DetailReviewPreview({ draft, theme, mobile, previewState = "diamond", s
 
   const showSimilar = draft.showSimilarDiamonds !== false;
   const showRecent = draft.showRecentlyViewed !== false;
-  const startWithSetting = startWith === "setting";
-  const isStep1 = previewState === "setting" || previewState === "empty";
-  const activeEntity = previewState === "complete"
-    ? "complete"
-    : isStep1
-      ? (startWithSetting ? "setting" : "diamond")
-      : (startWithSetting ? "diamond" : "setting");
 
-  if (activeEntity === "setting") {
-    return (
-      <div style={{ padding: mobile ? "10px" : "16px", background: "#fff", display: "flex", flexDirection: "column", gap: "12px" }}>
-        <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "1.15fr 1fr", gap: "14px", alignItems: "start" }}>
-          <div style={{ border: "1px solid #e5e7eb", borderRadius: `${r}px`, background: "#f8fafc", padding: "14px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "190px", position: "relative" }}>
-            <svg viewBox="0 0 120 120" width="110" height="110" aria-hidden="true">
-              <circle cx="60" cy="68" r="34" fill="none" stroke="#94a3b8" strokeWidth="8" />
-              <circle cx="60" cy="68" r="34" fill="none" stroke="#e2e8f0" strokeWidth="3" />
-              <polygon points="60,18 72,32 60,44 48,32" fill="#e0f2fe" stroke="#0f172a" strokeWidth="1.5" />
-            </svg>
-            <div style={{ fontSize: "9.5px", color: "#64748b", marginTop: "6px" }}>14K White Gold · 4-Prong Solitaire</div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.06em", color: p, textTransform: "uppercase" }}>
-              RING SETTING · #WSC-SET-101
-            </div>
-            <div style={{ fontSize: "16px", fontWeight: 700, color: "#111827", lineHeight: 1.2 }}>
-              Classic 4-Prong Solitaire
-            </div>
-            <div style={{ fontSize: "14px", fontWeight: 700, color: "#111827" }}>$1,250</div>
-            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "2px" }}>
-              {["14K White", "14K Yellow", "18K Rose", "Platinum"].map((m, idx) => (
-                <span key={m} style={{ fontSize: "9.5px", padding: "4px 8px", borderRadius: `${Math.min(r, 6)}px`, border: idx === 0 ? `1.5px solid ${p}` : "1px solid #e5e7eb", background: idx === 0 ? "#111827" : "#fff", color: idx === 0 ? "#fff" : "#374151", fontWeight: 600 }}>
-                  {m}
-                </span>
-              ))}
-            </div>
-            <button type="button" style={{ marginTop: "6px", width: "100%", border: "none", borderRadius: `${Math.min(r, 10)}px`, padding: "10px 14px", background: p, color: pTxt, fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
-              Select This Setting
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (previewState === "complete") {
+  if (mode === "review") {
     return (
       <div style={{ padding: mobile ? "10px" : "16px", background: "#fff", display: "flex", flexDirection: "column", gap: "12px" }}>
         <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "1.15fr 1fr", gap: "14px", alignItems: "start" }}>

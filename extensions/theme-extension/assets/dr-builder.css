@@ -1,4 +1,4 @@
-﻿/* Diamond Ring Builder â€” All classes strictly use the `wsc-` prefix */
+/* Diamond Ring Builder â€” All classes strictly use the `wsc-` prefix */
 
 .wsc-hidden-control {
   display: none !important;
@@ -4189,15 +4189,50 @@ button.wsc-hand-expand-btn:active {
   flex-direction: column;
   gap: 12px;
 }
-.wsc-scale-row { display: flex; flex-direction: column; gap: 6px; }
+.wsc-scale-row { display: flex; flex-direction: column; gap: 4px; }
 .wsc-scale-row[hidden] { display: none; }
 .wsc-scale-row.is-open { animation: wscScaleFadeIn 0.18s ease-out; }
 @keyframes wscScaleFadeIn {
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.wsc-scale-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
-.wsc-scale-meta span { color: #475569; }
+.wsc-scale-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+.wsc-scale-meta .wsc-scale-label { color: #475569; display: inline-flex; align-items: center; gap: 5px; }
+.wsc-scale-info { position: relative; display: inline-flex; align-items: center; }
+.wsc-scale-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  line-height: 1;
+}
+.wsc-scale-info-btn:hover,
+.wsc-scale-info-btn:focus-visible { color: #0f172a; }
+.wsc-scale-info-tip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  background: #111827;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  padding: 6px 9px;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+  width: max-content;
+  max-width: 240px;
+  white-space: normal;
+  z-index: 50;
+  pointer-events: none;
+}
+.wsc-scale-info:hover .wsc-scale-info-tip,
+.wsc-scale-info:focus-within .wsc-scale-info-tip { display: block; }
 .wsc-scale-meta strong { color: #0f172a; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
 .wsc-scale-preview-tag {
   padding: 1px 6px;
@@ -4224,12 +4259,12 @@ button.wsc-hand-expand-btn:active {
 .wsc-scale-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 button.wsc-scale-cell {
   position: relative;
-  padding: 7px 3px;
+  padding: 5px 3px;
   min-height: 0;
   border: 0;
   border-radius: 0;
   text-align: center;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   background: transparent;
   color: #475569;
@@ -5195,6 +5230,111 @@ button.wsc-scale-cell.is-active.is-stone::after {
 .wsc-rail-thumb img[src*='detail-cert-'] { transform: scale(1.45); }
 
 
-.wsc-rail-item:not(.wsc-rail-item--photo) .wsc-rail-thumb svg { width: 42px !important; height: 42px !important; transform: scale(1.25) !important; }
+.wsc-rail-item:not(.wsc-rail-item--photo) .wsc-rail-thumb svg,
+.wsc-rail-item svg.wsc-rail-icon { width: 42px !important; height: 42px !important; max-width: none !important; max-height: none !important; transform: scale(1.32) !important; }
 .wsc-rail-cert-logo { width: 46px !important; height: 46px !important; max-width: none !important; max-height: none !important; transform: scale(1.35) !important; object-fit: contain !important; }
+
+/* Smooth left-sliding pill expansion on Diamond Card action buttons (Add to Cart & Choose Setting) */
+.wsc-lcard-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.wsc-grid .wsc-lcard-cart,
+.wsc-grid .wsc-lcard-choose,
+.wsc-lcard-cart,
+.wsc-lcard-choose {
+  width: auto !important;
+  min-width: 36px;
+  max-width: 36px;
+  height: 36px !important;
+  padding: 0 9px !important;
+  border-radius: 999px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  overflow: hidden;
+  white-space: nowrap !important;
+  transition: max-width 0.3s cubic-bezier(0.22, 1, 0.36, 1), padding 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease !important;
+}
+.wsc-lcard-cart svg,
+.wsc-lcard-choose svg {
+  flex-shrink: 0;
+}
+.wsc-btn-pill-text {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  margin-right: 0;
+  transition: max-width 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, margin-right 0.26s ease;
+}
+.wsc-lcard-cart:hover,
+.wsc-lcard-cart:focus-visible,
+.wsc-lcard-choose:hover,
+.wsc-lcard-choose:focus-visible {
+  max-width: 155px !important;
+  padding: 0 11px !important;
+}
+.wsc-lcard-cart:hover .wsc-btn-pill-text,
+.wsc-lcard-cart:focus-visible .wsc-btn-pill-text,
+.wsc-lcard-choose:hover .wsc-btn-pill-text,
+.wsc-lcard-choose:focus-visible .wsc-btn-pill-text {
+  max-width: 115px;
+  opacity: 1;
+  margin-right: 6px;
+}
+
+/* Unified 2D / 3D Structure panel on Diamond Detail */
+.wsc-pdp-stage--structure {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.wsc-struct-modebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.wsc-struct-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  gap: 2px;
+}
+.wsc-struct-toggle[hidden] { display: none; }
+.wsc-struct-toggle-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.wsc-struct-toggle-btn.is-active {
+  background: var(--wsc-primary, #111827);
+  color: var(--wsc-primary-text, #ffffff);
+}
+.wsc-pdp-struct-host {
+  flex: 1;
+  min-height: 360px;
+}
 

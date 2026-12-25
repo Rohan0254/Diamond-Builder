@@ -23,9 +23,7 @@ import {
   PRIMARY_COLOR_PRESETS,
   RADIUS_OPTIONS,
   SECONDARY_COLOR_PRESETS,
-  THEME_PRESETS,
   countCustomizationChanges,
-  getThemeContrastColors,
   normalizeCustomization,
   normalizeDetailGalleryLayout,
   normalizeDiamond2dStyle,
@@ -54,7 +52,7 @@ const GUIDE_STEPS = [
     title: "Step 1: Theme & Brand Colors",
     intro:
       "Start with a ready-made luxury palette or fine-tune Primary, Secondary, and Accent colors. Text color contrast adapts automatically to stay legible on any background.",
-    previewSurface: "catalog",
+    previewSurface: "listing",
     nextId: "byor",
     nextLabel: "Next: Progress Strip →",
   },
@@ -65,7 +63,7 @@ const GUIDE_STEPS = [
     title: "Step 2: BYOR Top Progress Strip",
     intro:
       "Choose how shoppers track their Diamond, Ring Setting, and Complete Ring steps at the top of your storefront builder.",
-    previewSurface: "catalog",
+    previewSurface: "listing",
     prevId: "theme",
     nextId: "listing",
     nextLabel: "Next: Filters & Cards →",
@@ -77,7 +75,7 @@ const GUIDE_STEPS = [
     title: "Step 3: Catalog Filters & Cards",
     intro:
       "Pick a desktop filter placement and optional card compare controls. Mobile screens automatically use the unified Filter Box.",
-    previewSurface: "catalog",
+    previewSurface: "listing",
     prevId: "byor",
     nextId: "pages",
     nextLabel: "Next: Detail & Review →",
@@ -298,9 +296,8 @@ export default function Customize() {
   );
   const [draft, setDraft] = useState(saved);
   const [activeStepId, setActiveStepId] = useState("theme");
-  const [previewState, setPreviewState] = useState("diamond");
-  const [previewSurface, setPreviewSurface] = useState("catalog");
-  const [viewport, setViewport] = useState("desktop");
+  const [previewSurface, setPreviewSurface] = useState("listing");
+  const [viewport, setViewport] = useState("mobile");
 
   useEffect(() => {
     setDraft(saved);
@@ -320,18 +317,6 @@ export default function Customize() {
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
-  const applyPreset = (preset) => {
-    setDraft((prev) =>
-      normalizeCustomization({
-        ...prev,
-        primaryColor: preset.primaryColor,
-        secondaryColor: preset.secondaryColor,
-        accentColor: preset.accentColor,
-        radiusPx: preset.radiusPx,
-      }),
-    );
-  };
-
   const goToStep = (stepId) => {
     setActiveStepId(stepId);
     const meta = GUIDE_STEPS.find((s) => s.id === stepId);
@@ -340,7 +325,6 @@ export default function Customize() {
 
   const changedCount = countCustomizationChanges(draft, saved);
   const isSaving = fetcher.state !== "idle";
-  const contrast = getThemeContrastColors(draft);
   const activeMeta = GUIDE_STEPS.find((s) => s.id === activeStepId) || GUIDE_STEPS[0];
 
   const saveChanges = () => {
@@ -553,44 +537,6 @@ export default function Customize() {
 
                   {activeStepId === "theme" && (
                     <s-stack direction="block" gap="base">
-                      <s-stack direction="block" gap="small-100">
-                        <s-text fontWeight="semibold" fontSize="small">
-                          1-Click Theme Palettes
-                        </s-text>
-                        <div className="wsc-ed-preset-grid">
-                          {THEME_PRESETS.map((preset) => {
-                            const selected =
-                              draft.primaryColor === preset.primaryColor &&
-                              draft.secondaryColor === preset.secondaryColor &&
-                              draft.accentColor === preset.accentColor;
-                            return (
-                              <s-clickable
-                                key={preset.id}
-                                border="base"
-                                borderWidth={selected ? "base" : "small"}
-                                borderColor={selected ? "strong" : "base"}
-                                borderRadius="base"
-                                background={selected ? "base" : "subdued"}
-                                padding="small-200"
-                                onClick={() => applyPreset(preset)}
-                              >
-                                <s-stack direction="block" gap="small-100">
-                                  <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-                                    <span className="wsc-ed-swatch-dot" style={{ width: "14px", height: "14px", background: preset.primaryColor }} />
-                                    <span className="wsc-ed-swatch-dot" style={{ width: "14px", height: "14px", background: preset.secondaryColor }} />
-                                    <span className="wsc-ed-swatch-dot" style={{ width: "14px", height: "14px", background: preset.accentColor }} />
-                                    <s-text fontWeight="semibold" fontSize="small-100">{preset.name}</s-text>
-                                  </div>
-                                  <s-text color="subdued" fontSize="small-200">{preset.tagline}</s-text>
-                                </s-stack>
-                              </s-clickable>
-                            );
-                          })}
-                        </div>
-                      </s-stack>
-
-                      <s-divider />
-
                       <ColorControl
                         title="Primary Color"
                         hint="Main buttons, active step pills & CTAs"
@@ -618,16 +564,6 @@ export default function Customize() {
                         onChange={(hex) => updateField("accentColor", hex)}
                       />
 
-                      <s-box background="subdued" border="base" borderRadius="base" padding="small">
-                        <s-stack direction="inline" gap="small-100" alignItems="center" justifyContent="space-between">
-                          <s-badge tone="success">Auto Contrast Active</s-badge>
-                          <s-text color="subdued" fontSize="small-100">
-                            {contrast.primaryTextColor === "#FFFFFF" ? "White" : "Dark"} on Primary ({contrast.primaryContrastRatio}:1) ·{" "}
-                            {contrast.secondaryTextColor === "#FFFFFF" ? "White" : "Dark"} on Secondary ({contrast.secondaryContrastRatio}:1)
-                          </s-text>
-                        </s-stack>
-                      </s-box>
-
                       <s-stack direction="block" gap="small-100">
                         <s-text fontWeight="semibold" fontSize="small">Corner Roundness</s-text>
                         <s-stack direction="inline" gap="small-100">
@@ -647,25 +583,60 @@ export default function Customize() {
 
                   {activeStepId === "byor" && (
                     <s-stack direction="block" gap="base">
-                      <s-choice-list
-                        label="Strip layout style"
-                        name="stripStyle"
-                        values={[draft.stripStyle]}
-                        onChange={(e) => {
-                          const vals = e.currentTarget?.values;
-                          if (Array.isArray(vals) && vals[0]) {
-                            updateField("stripStyle", String(vals[0]));
-                          }
-                        }}
-                      >
-                        {BYOR_STRIP_STYLES.map((st) => (
-                          <s-choice key={st.id} value={st.id} selected={draft.stripStyle === st.id}>
-                            {st.id}. {st.name}
-                            <s-text slot="details">{st.description}</s-text>
-                            {st.id === "2" && <s-badge slot="secondary-content" tone="info">Recommended</s-badge>}
-                          </s-choice>
-                        ))}
-                      </s-choice-list>
+                      <s-stack direction="block" gap="small-100">
+                        <s-text fontWeight="semibold" fontSize="small">Strip layout style</s-text>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                          {BYOR_STRIP_STYLES.map((st) => {
+                            const selected = draft.stripStyle === st.id;
+                            return (
+                              <div
+                                key={st.id}
+                                role="radio"
+                                aria-checked={selected}
+                                tabIndex={0}
+                                onClick={() => updateField("stripStyle", st.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    updateField("stripStyle", st.id);
+                                  }
+                                }}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "8px",
+                                  padding: "7px 10px",
+                                  borderRadius: "8px",
+                                  border: selected ? "1.5px solid #111827" : "1px solid #e2e8f0",
+                                  background: selected ? "#ffffff" : "#f8fafc",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      width: "15px",
+                                      height: "15px",
+                                      borderRadius: "999px",
+                                      border: selected ? "5px solid #111827" : "1.5px solid #94a3b8",
+                                      background: "#ffffff",
+                                      boxSizing: "border-box",
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  <span style={{ fontSize: "12.5px", fontWeight: selected ? 600 : 500, color: "#111827" }}>
+                                    {st.id}. {st.name}
+                                  </span>
+                                  <InfoIconButton text={st.description} />
+                                </div>
+                                {st.id === "2" && <s-badge tone="info">Recommended</s-badge>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </s-stack>
 
                       <s-divider />
 
@@ -986,8 +957,6 @@ export default function Customize() {
               <CustomizePreviewPane
                 draft={draft}
                 storefrontHost={loaderData.storefrontHost}
-                previewState={previewState}
-                onPreviewStateChange={setPreviewState}
                 previewSurface={previewSurface}
                 onPreviewSurfaceChange={setPreviewSurface}
                 viewport={viewport}
