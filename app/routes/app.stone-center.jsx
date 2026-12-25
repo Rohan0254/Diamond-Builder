@@ -49,7 +49,6 @@ import {
 import { getStoneTypes } from "../stone-types.server.js";
 import {
   executeVendorImport,
-  importVendorCsv,
   previewVendorCsvImport,
 } from "../vendor-import.server.js";
 
@@ -175,6 +174,15 @@ export const loader = async ({ request }) => {
     },
   };
 };
+
+/** Import errors worth showing; database errors are long dumps, so those stay in the log. */
+function importErrorMessage(error) {
+  console.error("[stone-center] CSV import failed:", error);
+  const message = String(error?.message || "").trim();
+  return message && message.length < 200 && !message.includes("\n")
+    ? message
+    : "The CSV couldn't be imported. Please try again or contact support.";
+}
 
 export const action = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
@@ -391,13 +399,21 @@ export const action = async ({ request }) => {
       await writeVendorOwnerShop(created.id, domain);
     }
 
-    const importResult = await executeVendorImport({
-      vendorId: created.id,
-      mode: "full_sync",
-      source: feedUrl && !fileName ? "url" : "upload",
-      csvText: feedUrl && !fileName ? null : csvText,
-      fileName,
-    });
+    let importResult;
+    try {
+      importResult = await executeVendorImport({
+        vendorId: created.id,
+        mode: "full_sync",
+        source: feedUrl && !fileName ? "url" : "upload",
+        csvText,
+        fileName,
+      });
+    } catch (error) {
+      // Don't leave an empty feed behind when its first import fails.
+      await prisma.diamond.deleteMany({ where: { vendorId: created.id } });
+      await prisma.vendor.delete({ where: { id: created.id } });
+      return json({ ok: false, error: importErrorMessage(error) }, 400);
+    }
 
     const [setting, vendors] = await Promise.all([
       getStoreSetting(session.shop),
@@ -436,8 +452,12 @@ export const action = async ({ request }) => {
     if (!target) {
       return json({ ok: false, error: "Private vendor not found." }, 404);
     }
-    const res = await importVendorCsv(vendorId, { mode: "full_sync" });
-    clearCategoryFacetsCache();
+    let res;
+    try {
+      res = await executeVendorImport({ vendorId, mode: "full_sync", source: "url" });
+    } catch (error) {
+      return json({ ok: false, error: importErrorMessage(error) }, 400);
+    }
     return json({
       ok: true,
       intent,
@@ -548,7 +568,7 @@ export default function StoneCenterPage() {
   const fetcher = useFetcher();
   const shopify = useAppBridge();
 
-  const [activeCategory, setActiveCategory] = useState("all");
+  const [activeCategory, setActiveCategory] = useState(stoneTypes[0]?.stoneKey);
   const [vendorSearch, setVendorSearch] = useState("");
   const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
   const addFeedModalRef = useRef(null);
@@ -724,7 +744,7 @@ export default function StoneCenterPage() {
   const filteredVendors = useMemo(() => {
     const q = vendorSearch.trim().toLowerCase();
     return vendors.filter((v) => {
-      if (activeCategory !== "all" && v.stoneKey !== activeCategory) return false;
+      if (v.stoneKey !== activeCategory) return false;
       if (!q) return true;
       return (
         String(v.name || "").toLowerCase().includes(q) ||
@@ -1212,7 +1232,9 @@ export default function StoneCenterPage() {
               <s-button
                 variant="primary"
                 disabled={isBusy}
-                onClick={() =>
+                onClick={() => {
+                  // Show the tab the new feed will appear in.
+                  setActiveCategory(feedStoneKey);
                   fetcher.submit(
                     {
                       intent: "import_csv",
@@ -1223,8 +1245,8 @@ export default function StoneCenterPage() {
                       fileName,
                     },
                     { method: "post", encType: "multipart/form-data" },
-                  )
-                }
+                  );
+                }}
               >
                 Import & Enable
               </s-button>
@@ -2180,13 +2202,6 @@ export default function StoneCenterPage() {
           <s-stack direction="block" gap="base">
             <s-stack direction="inline" justifyContent="space-between" alignItems="center" gap="small">
               <s-stack direction="inline" gap="small-100" alignItems="center">
-                <s-button
-                  size="slim"
-                  variant={activeCategory === "all" ? "primary" : "secondary"}
-                  onClick={() => setActiveCategory("all")}
-                >
-                  All ({vendors.length})
-                </s-button>
                 {stoneTypes.map((st) => {
                   const count = vendors.filter((v) => v.stoneKey === st.stoneKey).length;
                   return (

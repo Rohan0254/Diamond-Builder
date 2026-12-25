@@ -1,5 +1,10 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — CSV Import Fix
+- **CSVs with extra columns import again (`app/vendor-import.server.js`)**: A column the app doesn't know, such as `markupPrice`, made the whole import fail. Those columns are now ignored.
+- A feed whose first import fails is no longer left behind empty, and syncing a feed now reports the real result (`app/routes/app.stone-center.jsx`).
+- Removed the **All** tab from the Stone Center vendor list.
+
 ## 2026-12-25 — Honest Plans & Own Diamond Limits
 - **Plan text (`app/lib/plans.js`)**: Removed features the app doesn't have (earring and pendant builders, AI score, Nivoda, engraving, logo removal, add-ons, CSS, language manager) from the plans and comparison table.
 - **Own diamond limits (`app/data/own-diamond-limits.js`)**: Free shows 10% of each of the store's own feeds, Basic up to 1,000 stones in total, Advance all. Applied to listings, filters, detail pages, recent activity and the cart.
