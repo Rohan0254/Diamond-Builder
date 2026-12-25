@@ -455,69 +455,67 @@ function PlanCard({ plan, subscription, busy, onSelect, onCancel }) {
     <div
       className={`ss-plan-card${plan.popular ? " ss-plan-card--popular" : ""}`}
     >
-      <div className="ss-plan-card__inner">
-        <s-stack direction="block" gap="base">
-          <s-stack direction="inline" gap="small" alignItems="center">
-            <s-heading>{plan.name}</s-heading>
-            {showPopular && <s-badge tone="success">Most Popular</s-badge>}
-            {showCurrent && <s-badge tone="success">Current plan</s-badge>}
-            {showAwaiting && <s-badge tone="info">Awaiting approval</s-badge>}
-          </s-stack>
+      <s-stack direction="inline" gap="small" alignItems="center">
+        <s-heading>{plan.name}</s-heading>
+        {showPopular && <s-badge tone="success">Most Popular</s-badge>}
+        {showCurrent && <s-badge tone="success">Current plan</s-badge>}
+        {showAwaiting && <s-badge tone="info">Awaiting approval</s-badge>}
+      </s-stack>
 
-          <div>
-            <span className="ss-plan-price">{plan.price === 0 ? "Free" : formatPrice(plan)}</span>
-            {plan.price > 0 && <span className="ss-plan-price__suffix">/{plan.interval === "ANNUAL" ? "year" : "month"}</span>}
-            {plan.price > 0 && plan.interval !== "ANNUAL" && <p>or {formatPrice({...plan, price:plan.annualPrice})}/year · save 17%</p>}
-          </div>
-
-          <s-text color="subdued">{plan.description}</s-text>
-
-          <s-divider />
-
-          <s-unordered-list>
-            {plan.features.map((feature) => (
-              <s-list-item key={feature}>{feature}</s-list-item>
-            ))}
-          </s-unordered-list>
-
-          {showCurrent ? (
-            <s-button
-              tone="critical"
-              variant="secondary"
-              disabled={busy}
-              loading={busy}
-              onClick={(e) => {
-                e.stopPropagation();
-                setConfirmCancelCard(true);
-              }}
-              accessibilityLabel={`Cancel plan - ${plan.name}`}
-            >
-              Cancel plan
-            </s-button>
-          ) : (
-            <s-button
-              variant={action.variant}
-              disabled={action.disabled || busy}
-              loading={busy}
-              onClick={() => onSelect(plan.key)}
-              accessibilityLabel={`${action.label} - ${plan.name}`}
-            >
-              {action.label}
-            </s-button>
-          )}
-        </s-stack>
+      <div>
+        <span className="ss-plan-price">{plan.price === 0 ? "Free" : formatPrice(plan)}</span>
+        {plan.price > 0 && <span className="ss-plan-price__suffix">/{plan.interval === "ANNUAL" ? "year" : "month"}</span>}
+        {plan.price > 0 && plan.interval !== "ANNUAL" && <p className="ss-plan-price__note">or {formatPrice({...plan, price:plan.annualPrice})}/year · save 17%</p>}
       </div>
-      <CancelSubscriptionModal
-        open={confirmCancelCard}
-        busy={busy}
-        onClose={() => {
-          setConfirmCancelCard(false);
-        }}
-        onConfirm={() => {
-          setConfirmCancelCard(false);
-          onCancel && onCancel();
-        }}
-      />
+
+      <s-text color="subdued">{plan.description}</s-text>
+
+      <div className="ss-plan-card__features">
+        <s-unordered-list>
+          {plan.features.map((feature) => (
+            <s-list-item key={feature}>{feature}</s-list-item>
+          ))}
+        </s-unordered-list>
+      </div>
+
+      <div>
+        {showCurrent ? (
+          <s-button
+            tone="critical"
+            variant="secondary"
+            disabled={busy}
+            loading={busy}
+            onClick={(e) => {
+              e.stopPropagation();
+              setConfirmCancelCard(true);
+            }}
+            accessibilityLabel={`Cancel plan - ${plan.name}`}
+          >
+            Cancel plan
+          </s-button>
+        ) : (
+          <s-button
+            variant={action.variant}
+            disabled={action.disabled || busy}
+            loading={busy}
+            onClick={() => onSelect(plan.key)}
+            accessibilityLabel={`${action.label} - ${plan.name}`}
+          >
+            {action.label}
+          </s-button>
+        )}
+        <CancelSubscriptionModal
+          open={confirmCancelCard}
+          busy={busy}
+          onClose={() => {
+            setConfirmCancelCard(false);
+          }}
+          onConfirm={() => {
+            setConfirmCancelCard(false);
+            onCancel && onCancel();
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -831,25 +829,39 @@ export default function PlanPage() {
         .ss-billing-switch button { border:0; border-radius:7px; padding:10px 16px; background:transparent; cursor:pointer; font:inherit; }
         .ss-billing-switch button[aria-pressed="true"] { background:#fff; box-shadow:0 1px 4px #0002; font-weight:600; }
         .ss-billing-switch span { color:#008060; font-size:12px; }
+        .ss-plan-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+          gap: 16px;
+        }
+        /* Cards share the grid's rows, so titles, prices, features and buttons line up. */
         .ss-plan-card {
+          box-sizing: border-box;
+          display: grid;
+          grid-row: span 5;
+          grid-template-rows: subgrid;
+          min-width: 0;
+          padding: 20px;
           background: #ffffff;
           border: 1px solid var(--p-color-border-subdued, #e1e3e5);
           border-radius: 16px;
           box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-          height: 100%;
           transition: box-shadow 0.2s ease;
         }
         .ss-plan-card:hover {
           box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
         }
         .ss-plan-card--popular {
-          border: 2px solid #008060;
+          border-color: #008060;
+          outline: 1px solid #008060;
           box-shadow: 0 6px 20px rgba(0, 128, 96, 0.12);
         }
-        .ss-plan-card__inner {
-          box-sizing: border-box;
-          padding: 20px;
-          height: 100%;
+        .ss-plan-card__features {
+          border-top: 1px solid var(--p-color-border-subdued, #e1e3e5);
+          padding-top: 16px;
+        }
+        .ss-plan-price__note {
+          margin: 8px 0 0;
         }
         .ss-plan-price {
           font-size: 32px;
@@ -924,10 +936,7 @@ export default function PlanPage() {
           <button type="button" aria-pressed={cycle === "monthly"} onClick={() => setCycle("monthly")}>Monthly</button>
           <button type="button" aria-pressed={cycle === "yearly"} onClick={() => setCycle("yearly")}>Yearly <span>Save 17%</span></button>
         </div>
-        <s-grid
-          gridTemplateColumns="repeat(auto-fit, minmax(280px, 1fr))"
-          gap="base"
-        >
+        <div className="ss-plan-grid">
           {plans.map((plan) => (
             <PlanCard
               key={plan.key}
@@ -938,7 +947,7 @@ export default function PlanPage() {
               onCancel={() => setConfirmCancel(true)}
             />
           ))}
-        </s-grid>
+        </div>
 
         <ComparePlans plans={plans} />
 
