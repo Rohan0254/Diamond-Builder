@@ -1,5 +1,9 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Ring Review Variant
+- The review page shows the ring's metal or color when it has that option, and no longer shows "Default Title" (`byor-strip.js`, `dr-builder.liquid`).
+- The review page keeps the ring variant the shopper picked, with its price. It used to switch back to the default variant.
+
 ## 2026-12-25 — No Free Trial
 - Paid plans no longer have a 14-day free trial (`app/lib/plans.js`). The plan page only mentions a trial when a plan's stored `trialDays` is above 0.
 - The Free card shows the **Current plan** tag when no paid plan is active (`app/routes/app.plan.jsx`).

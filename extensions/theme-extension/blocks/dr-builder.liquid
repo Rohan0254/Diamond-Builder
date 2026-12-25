@@ -34,11 +34,12 @@
         collectionIds: {{ product.collections | map: 'id' | json }},
         diamondId: {{ product.metafields.diamond_builder.diamond_id.value | default: '' | json }},
         diamondDetailUrl: {{ product.metafields.diamond_builder.detail_url.value | default: '' | json }},
+        optionNames: {{ product.options | json }},
         variants: [
           {% for v in product.variants %}
             {
               id: {{ v.id | json }},
-              title: {{ v.title | json }},
+              options: {{ v.options | json }},
               price: {{ v.price | divided_by: 100.0 | json }},
               available: {{ v.available | json }}
             }{% unless forloop.last %},{% endunless %}

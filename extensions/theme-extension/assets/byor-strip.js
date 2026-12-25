@@ -407,6 +407,24 @@
     );
   }
 
+  /** The variant's metal and color, e.g. "Yellow Gold"; "" when the ring has neither option. */
+  function getVariantMetal(variant) {
+    var names = (cfg.product && cfg.product.optionNames) || [];
+    var values = (variant && variant.options) || [];
+    return values
+      .filter(function (value, i) {
+        return value && /metal|^colou?r$/i.test(String(names[i] || "").trim());
+      })
+      .join(" · ");
+  }
+
+  /** Product link that opens on the chosen variant, so the review page keeps it. */
+  function getVariantUrl(variant) {
+    var url = cfg.product.url || window.location.pathname;
+    if (!variant || cfg.product.variants.length < 2) return url;
+    return url + (url.indexOf("?") === -1 ? "?" : "&") + "variant=" + variant.id;
+  }
+
   function closePopup() {
     var existing = document.querySelector(".wsc-popup-backdrop");
     if (existing) existing.remove();
@@ -2097,17 +2115,18 @@
           setting = {
             productId: cfg.product.id,
             title: cfg.product.title,
-            url: cfg.product.url,
+            url: getVariantUrl(activeVar),
             image: cfg.product.image,
             variantId: activeVar ? activeVar.id : cfg.product.selectedVariantId,
-            variantTitle: activeVar ? activeVar.title : "",
+            metal: getVariantMetal(activeVar),
             price: livePrice,
           };
           writeJson(SETTING_KEY, setting);
         } else if (activeVar) {
           setting = Object.assign({}, setting, {
             variantId: activeVar.id || setting.variantId,
-            variantTitle: activeVar.title || setting.variantTitle || "",
+            url: getVariantUrl(activeVar),
+            metal: getVariantMetal(activeVar),
             price: livePrice || Number(setting.price || 0),
           });
           writeJson(SETTING_KEY, setting);
@@ -2159,8 +2178,8 @@
             '<div class="wsc-review-title">' +
             esc(setting.title) +
             "</div>" +
-            '<div class="wsc-review-sub">Setting · ' +
-            esc(setting.variantTitle || "Standard") +
+            '<div class="wsc-review-sub">' +
+            esc(["Setting", setting.metal].filter(Boolean).join(" · ")) +
             "</div>" +
             "</div>" +
             '<div class="wsc-review-price">' +
@@ -2255,10 +2274,10 @@
           var nextSetting = {
             productId: cfg.product.id,
             title: cfg.product.title,
-            url: cfg.product.url,
+            url: getVariantUrl(variant),
             image: cfg.product.image,
             variantId: variant ? variant.id : cfg.product.selectedVariantId,
-            variantTitle: variant ? variant.title : "",
+            metal: getVariantMetal(variant),
             price: variant ? variant.price : 0,
             selectedAt: new Date().toISOString(),
           };
@@ -2267,9 +2286,7 @@
 
           var existingDiamond = readJson(DIAMOND_KEY);
           if (existingDiamond) {
-            window.location.href = appendReviewParam(
-              cfg.product.url || window.location.pathname,
-            );
+            window.location.href = appendReviewParam(nextSetting.url);
           } else {
             openChooseDiamondPagePopup();
           }
