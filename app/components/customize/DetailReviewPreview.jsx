@@ -583,15 +583,6 @@ function DetailReviewPreview({ draft, theme, mobile, previewState = "diamond", s
           </div>
         </div>
 
-        {draft.enableEngraving && (
-          <div style={{ background: s, border: `1px solid ${sBdr}`, borderRadius: `${Math.min(r, 10)}px`, padding: "8px 10px", color: sTxt }}>
-            <div style={{ fontSize: "10px", fontWeight: 600, marginBottom: "4px" }}>Complimentary Ring Engraving</div>
-            <div style={{ background: "#fff", border: "1px solid #d1d5db", borderRadius: `${Math.min(r, 6)}px`, padding: "4px 8px", fontSize: "10px", color: "#6b7280" }}>
-              Forever Yours ♡
-            </div>
-          </div>
-        )}
-
         <div style={{ display: "flex", gap: "6px", width: "100%" }}>
           <div
             style={{
@@ -623,18 +614,6 @@ function DetailReviewPreview({ draft, theme, mobile, previewState = "diamond", s
             🛒 Add
           </div>
         </div>
-
-        {draft.showVerifiedReviews && (
-          <div style={{ background: s, border: `1px solid ${sBdr}`, borderRadius: `${Math.min(r, 10)}px`, padding: "8px 10px", color: sTxt }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "10px", fontWeight: 600 }}>
-              <span>Verified Customer Review</span>
-              <span style={{ color: a }}>★★★★★ 4.9/5</span>
-            </div>
-            <div style={{ fontSize: "9.5px", color: sMuted, marginTop: "3px" }}>
-              “Stunning brilliance and effortless ring pairing experience.”
-            </div>
-          </div>
-        )}
       </div>
     </div>
 

@@ -1,5 +1,13 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Retail Price Filter & Sorting, Remove Button, Unused Switches
+- **Price filter, sorting and slider range (`app/lib/retail-price-query.js`, `app/data/diamonds.js`)**: These now use the store's marked-up price instead of the supplier price. One store-wide markup is converted to a supplier price range so the `price` index still applies; supplier, category or tiered markups are calculated in MongoDB. Stone Center price limits now also apply to the marked-up price.
+- **Removing a chosen diamond or setting (`byor-strip.js`)** and **Choose Setting on recommended diamond cards (`diamond-view.js`)**: Both called functions that didn't exist.
+- **Removed the "Complimentary Engraving" and "Verified Customer Reviews" switches** from Customize, its preview and Sidekick, because the storefront never used them.
+
+## 2026-12-25 — App Renamed to WS Diamond Ring Builder
+- The login page, Help page, FAQ and cart error text now use the app's new name. The theme app embed is still called **Diamond Ring Builder**, as shown in the theme editor.
+
 ## 2026-12-25 — App Store Review Fixes, Signed Cart Requests & Consistent Markup
 - **Signed cart requests (`app/routes/api.proxy.cart-prepare.js`, `shopify.app.toml`, `byor-strip.js`)**: The public `/api/cart-prepare` endpoint is removed. The storefront now calls `/apps/diamond-builder/cart-prepare` through the Shopify app proxy, and the shop comes from Shopify's signature. Ring names come from Shopify, and product lookup by SKU only matches products this app created.
 - **Markup applied everywhere (`app/data/diamonds.js`, `app/data/cart-jit.js`, `app/routes/api.diamonds.js`, `app/routes/api.sidekick.js`)**: The detail page, recent activity, cart and Sidekick search now use the store's marked-up price and vendor selection, like the listing. `/api/diamonds` and `/embed/diamonds` return no stones without an installed `shop`, so supplier prices are not public.

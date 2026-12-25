@@ -46,7 +46,7 @@ function ContactForm() {
       setLastResult({
         tone: "success",
         heading: "Message sent successfully!",
-        detail: "Thank you for contacting Diamond Builder Support. Your request has been received.",
+        detail: "Thank you for contacting WS Diamond Ring Builder Support. Your request has been received.",
         ticketId: data.ticketId,
         notified: data.notified,
       });
@@ -369,7 +369,7 @@ export default function HelpPage() {
           <s-stack direction="block" gap="small">
             <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
               <s-text fontWeight="semibold">Frequently Asked Questions</s-text>
-              <InfoIconButton text="Find quick answers to common questions about setting up and using Diamond Builder." />
+              <InfoIconButton text="Find quick answers to common questions about setting up and using WS Diamond Ring Builder." />
             </div>
             <FaqAccordion items={faqItems} />
           </s-stack>

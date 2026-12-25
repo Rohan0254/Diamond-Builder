@@ -20,7 +20,7 @@ export async function action({ request }) {
   // Throws a 400 Response when the proxy signature is missing or invalid.
   const { admin, session } = await authenticate.public.appProxy(request);
   if (!admin || !session?.shop) {
-    return json({ ok: false, error: "This store is not connected to Diamond Builder." }, 403);
+    return json({ ok: false, error: "This store is not connected to WS Diamond Ring Builder." }, 403);
   }
 
   let body;

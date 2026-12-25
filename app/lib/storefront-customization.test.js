@@ -97,7 +97,6 @@ test("normalizeCustomization preserves fallback stripStyle, accentColor, and aut
       primaryColor: "#14532d",
       secondaryColor: "#faf7f2",
       accentColor: "#1d4ed8",
-      enableEngraving: true,
     },
     "3",
   );
@@ -108,7 +107,6 @@ test("normalizeCustomization preserves fallback stripStyle, accentColor, and aut
   assert.equal(result.secondaryTextColor, "#111827");
   assert.equal(result.accentTextColor, "#FFFFFF");
   assert.equal(result.stripStyle, "3");
-  assert.equal(result.enableEngraving, true);
   assert.equal(THEME_PRESETS.length, 4);
 });
 

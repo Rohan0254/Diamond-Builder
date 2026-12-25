@@ -6,7 +6,7 @@
 export const FAQ_ITEMS = [
   {
     id: "setup",
-    question: "How do I set up Diamond Builder?",
+    question: "How do I set up WS Diamond Ring Builder?",
     answer:
       "Follow the two onboarding steps on the Dashboard: enable the Diamond Ring Builder App Embed in your live Shopify theme and verify it, then select your primary Ring Collection and save your settings.",
   },
@@ -18,9 +18,9 @@ export const FAQ_ITEMS = [
   },
   {
     id: "theme-changes",
-    question: "Will Diamond Builder edit my Shopify theme files?",
+    question: "Will WS Diamond Ring Builder edit my Shopify theme files?",
     answer:
-      "No. Diamond Builder uses an official Shopify Theme App Embed block, so your theme templates stay untouched and you can enable or disable it anytime from App Embeds.",
+      "No. WS Diamond Ring Builder uses an official Shopify Theme App Embed block, so your theme templates stay untouched and you can enable or disable it anytime from App Embeds.",
   },
   {
     id: "check-optimization",

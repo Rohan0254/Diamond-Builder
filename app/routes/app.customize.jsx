@@ -88,7 +88,7 @@ const GUIDE_STEPS = [
     short: "Detail & Review",
     title: "Step 4: Detail & Review Experience",
     intro:
-      "Turn on rich diamond detail enhancements and complimentary ring engraving right before checkout.",
+      "Choose what shoppers see on the diamond detail and ring review pages.",
     previewSurface: "detail",
     prevId: "listing",
   },
@@ -417,8 +417,6 @@ export default function Customize() {
         "showCompareOnCards",
         "showSettingFilters",
         "enable3DViewer",
-        "enableEngraving",
-        "showVerifiedReviews",
         "showSimilarDiamonds",
         "showRecentlyViewed",
         "showRecentActivity",

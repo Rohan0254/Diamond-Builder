@@ -1,5 +1,6 @@
 import prisma from "../db.server.js";
 import { diamondTitle } from "../features/diamonds/diamond-title.js";
+import { buildRetailPriceQuery, toRawMatch } from "../lib/retail-price-query.js";
 import { buildCategoryFacetsFromRaw } from "../lib/stone-filter-config.js";
 import {
   DEFAULT_STONE_TYPES,
@@ -189,10 +190,11 @@ export async function getCategoryFacetsCached({
   stoneConfig = null,
   shop = "",
   filterConfig = null,
+  pricingConfig = null,
 }) {
   const resolvedPageType = stoneConfig?.storefrontKey || pageType || "natural";
   const hiddenKey = filterConfig?.hiddenFilters?.join(",") || "";
-  const key = `${shop || "global"}:${resolvedPageType}:${vendorIds.join(",")}:${hiddenKey}`;
+  const key = `${shop || "global"}:${resolvedPageType}:${vendorIds.join(",")}:${hiddenKey}:${JSON.stringify(pricingConfig)}`;
   const now = Date.now();
   const cached = facetsCache.get(key);
   if (cached && cached.expiresAt > now) {
@@ -209,6 +211,10 @@ export async function getCategoryFacetsCached({
       );
     }
 
+    const { expr: retailPrice } = buildRetailPriceQuery(pricingConfig, {
+      vendorIds: validIds,
+      defaultStoneKey: stoneConfig?.stoneKey,
+    });
     const rawArr = await prisma.diamond.aggregateRaw({
       pipeline: [
         {
@@ -232,8 +238,8 @@ export async function getCategoryFacetsCached({
             symmetries: { $addToSet: "$symmetry" },
             fluorescences: { $addToSet: "$fluorescence" },
             certificates: { $addToSet: "$certificate" },
-            minPrice: { $min: "$price" },
-            maxPrice: { $max: "$price" },
+            minPrice: { $min: retailPrice },
+            maxPrice: { $max: retailPrice },
             minCarat: { $min: "$carats" },
             maxCarat: { $max: "$carats" },
             minTable: { $min: "$table" },
@@ -297,6 +303,36 @@ export async function getCategoryFacetsCached({
       filterConfig,
     );
   }
+}
+
+/** One page of stone ids filtered and sorted by retail price, plus the total count. */
+async function findRetailPage({
+  where, retailPrice, min, max, sortField, sortDirection, skip, take,
+}) {
+  const retailRange = { ...(min > 0 ? { $gte: min } : {}), ...(max > 0 ? { $lte: max } : {}) };
+  const matching = [
+    { $match: toRawMatch(where) },
+    { $project: { carats: 1, updatedAt: 1, price: retailPrice } },
+    ...(min > 0 || max > 0 ? [{ $match: { price: retailRange } }] : []),
+  ];
+  const direction = sortDirection === "desc" ? -1 : 1;
+  const [ids, counted] = await Promise.all([
+    prisma.diamond.aggregateRaw({
+      pipeline: [
+        ...matching,
+        { $sort: { [sortField]: direction, _id: direction } },
+        { $skip: skip },
+        { $limit: take },
+        { $project: { _id: 1 } },
+      ],
+      options: { allowDiskUse: true },
+    }),
+    prisma.diamond.aggregateRaw({ pipeline: [...matching, { $count: "count" }] }),
+  ]);
+  return {
+    ids: ids.map((row) => row._id.$oid),
+    totalCount: Number(unwrapMongoVal(counted[0]?.count)) || 0,
+  };
 }
 
 /**
@@ -458,24 +494,37 @@ export async function queryDiamonds({
     cfgMax && reqMax > 0 ? Math.min(cfgMax, reqMax) : cfgMax || reqMax;
 
   applyNumericRange(where, "carats", clampMin(minCarat, filterCfg.minCarat), clampMax(maxCarat, filterCfg.maxCarat));
-  applyNumericRange(where, "price", clampMin(minPrice, filterCfg.minPrice), clampMax(maxPrice, filterCfg.maxPrice));
   applyNumericRange(where, "table", clampMin(minTable, filterCfg.minTable), clampMax(maxTable, filterCfg.maxTable));
   applyNumericRange(where, "depth", clampMin(minDepth, filterCfg.minDepth), clampMax(maxDepth, filterCfg.maxDepth));
   applyNumericRange(where, "lwRatio", clampMin(minLwRatio, filterCfg.minLwRatio), clampMax(maxLwRatio, filterCfg.maxLwRatio));
 
   const effectiveSort = sort || filterCfg.defaultSort || "price_asc";
-  let orderBy = [{ price: "asc" }, { id: "asc" }];
-  if (effectiveSort === "price_desc") orderBy = [{ price: "desc" }, { id: "desc" }];
-  else if (effectiveSort === "carat_desc") orderBy = [{ carats: "desc" }, { id: "desc" }];
-  else if (effectiveSort === "carat_asc") orderBy = [{ carats: "asc" }, { id: "asc" }];
-  else if (effectiveSort === "newest") orderBy = [{ updatedAt: "desc" }, { id: "desc" }];
+  const [sortField, sortDirection] =
+    {
+      price_desc: ["price", "desc"],
+      carat_desc: ["carats", "desc"],
+      carat_asc: ["carats", "asc"],
+      newest: ["updatedAt", "desc"],
+    }[effectiveSort] || ["price", "asc"];
 
-  const [rows, totalCount, facets] = await Promise.all([
+  // Shoppers filter and sort by the price they see, not the supplier's price.
+  const retailMin = Number(clampMin(minPrice, filterCfg.minPrice)) || 0;
+  const retailMax = Number(clampMax(maxPrice, filterCfg.maxPrice)) || 0;
+  const retailQuery = buildRetailPriceQuery(storeSetting?.pricingConfig, {
+    vendorIds,
+    defaultStoneKey: stoneConfig.stoneKey,
+  });
+  const hasPriceFilter = retailMin > 0 || retailMax > 0;
+  const needsRetailPage =
+    !retailQuery.supplierRange && (hasPriceFilter || sortField === "price");
+  if (hasPriceFilter && retailQuery.supplierRange) {
+    where.price = retailQuery.supplierRange(retailMin, retailMax);
+  }
+
+  const loadRows = ({ where: rowWhere, ...paging }) =>
     prisma.diamond.findMany({
-      where,
-      orderBy,
-      skip: (safePage - 1) * safeLimit,
-      take: safeLimit,
+      where: rowWhere,
+      ...paging,
       select: {
         id: true,
         vendorId: true,
@@ -507,8 +556,39 @@ export async function queryDiamonds({
         table: true,
         maxDeliveryDays: true,
       },
-    }),
-    prisma.diamond.count({ where }),
+    });
+  const loadPage = async () => {
+    const skip = (safePage - 1) * safeLimit;
+    if (!needsRetailPage) {
+      return Promise.all([
+        loadRows({
+          where,
+          orderBy: [{ [sortField]: sortDirection }, { id: sortDirection }],
+          skip,
+          take: safeLimit,
+        }),
+        prisma.diamond.count({ where }),
+      ]);
+    }
+    const retailPage = await findRetailPage({
+      where,
+      retailPrice: retailQuery.expr,
+      min: retailMin,
+      max: retailMax,
+      sortField,
+      sortDirection,
+      skip,
+      take: safeLimit,
+    });
+    const found = retailPage.ids.length
+      ? await loadRows({ where: { id: { in: retailPage.ids } } })
+      : [];
+    const rowById = new Map(found.map((row) => [row.id, row]));
+    return [retailPage.ids.map((id) => rowById.get(id)).filter(Boolean), retailPage.totalCount];
+  };
+
+  const [[rows, totalCount], facets] = await Promise.all([
+    loadPage(),
     includeFacets
       ? getCategoryFacetsCached({
           vendorIds,
@@ -516,6 +596,7 @@ export async function queryDiamonds({
           stoneConfig,
           shop: normalizedShop,
           filterConfig: filterCfg,
+          pricingConfig: storeSetting?.pricingConfig,
         })
       : Promise.resolve(undefined),
   ]);

@@ -296,7 +296,7 @@ export async function prepareDiamondCartItem({
 
   const storeSetting = await getInstalledStoreSetting(domain);
   if (!storeSetting || storeSetting.builderEnabled === false) {
-    return { ok: false, status: 403, error: "Diamond Builder is disabled for this store." };
+    return { ok: false, status: 403, error: "WS Diamond Ring Builder is disabled for this store." };
   }
 
   const [storeBaseUrl, diamond, cachedMap] = await Promise.all([

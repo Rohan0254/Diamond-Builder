@@ -2041,7 +2041,7 @@
         e.stopPropagation();
         var id = btn.getAttribute("data-wsc-choose");
         var stone = id ? itemMap[id] : null;
-        if (stone) chooseStoneForBuilder(stone);
+        if (stone && window.WscByor) window.WscByor.chooseDiamond(stone);
       });
     });
     container.querySelectorAll("[data-wsc-open]").forEach(function (card) {

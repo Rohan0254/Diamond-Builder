@@ -506,8 +506,6 @@ export default function Dashboard() {
             "showLiveTotal",
             "showCompareOnCards",
             "enable3DViewer",
-            "enableEngraving",
-            "showVerifiedReviews",
           ]) {
             if (typeof input[boolKey] === "boolean") {
               customPatch[boolKey] = input[boolKey];

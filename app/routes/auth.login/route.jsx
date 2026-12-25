@@ -14,9 +14,9 @@ export default function Auth() {
   return (
     <AppProvider embedded={false}>
       <s-page>
-        <s-section heading="Open Diamond Builder from Shopify">
+        <s-section heading="Open WS Diamond Ring Builder from Shopify">
           <s-paragraph>
-            In your Shopify admin, go to Apps and select Diamond Builder.
+            In your Shopify admin, go to Apps and select WS Diamond Ring Builder.
           </s-paragraph>
           <s-button variant="primary" href="https://admin.shopify.com">
             Open Shopify admin

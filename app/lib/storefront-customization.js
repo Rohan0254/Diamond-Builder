@@ -80,16 +80,6 @@ export const PAGE_FEATURE_OPTIONS = Object.freeze([
     description: "Interactive 360° CAD media preview on diamond detail pages.",
   },
   {
-    key: "enableEngraving",
-    label: "Enable Complimentary Engraving",
-    description: "Adds an optional inner-band engraving field on ring review.",
-  },
-  {
-    key: "showVerifiedReviews",
-    label: "Show Verified Customer Reviews",
-    description: "Displays verified custom ring reviews before checkout.",
-  },
-  {
     key: "showSimilarDiamonds",
     label: "Show Similar Diamonds",
     description: "Recommends up to 4 matching stones by shape and carat on diamond detail pages.",
@@ -180,8 +170,6 @@ export const DEFAULT_CUSTOMIZATION = Object.freeze({
   diamondStructureView: "3d",
   diamond3dStyle: "crystal",
   diamond2dStyle: "blueprint",
-  enableEngraving: false,
-  showVerifiedReviews: false,
   showSimilarDiamonds: true,
   showRecentlyViewed: true,
   showRecentActivity: true,
@@ -401,14 +389,6 @@ export function normalizeCustomization(raw, fallbackStripStyle = "1") {
     diamondStructureView: normalizeDiamondStructureView(src.diamondStructureView),
     diamond3dStyle: normalizeDiamond3dStyle(src.diamond3dStyle),
     diamond2dStyle: normalizeDiamond2dStyle(src.diamond2dStyle),
-    enableEngraving:
-      typeof src.enableEngraving === "boolean"
-        ? src.enableEngraving
-        : DEFAULT_CUSTOMIZATION.enableEngraving,
-    showVerifiedReviews:
-      typeof src.showVerifiedReviews === "boolean"
-        ? src.showVerifiedReviews
-        : DEFAULT_CUSTOMIZATION.showVerifiedReviews,
     showSimilarDiamonds:
       typeof src.showSimilarDiamonds === "boolean"
         ? src.showSimilarDiamonds

@@ -91,8 +91,6 @@
         src.diamond2dStyle === "obsidian"
           ? src.diamond2dStyle
           : "blueprint",
-      enableEngraving: src.enableEngraving === true,
-      showVerifiedReviews: src.showVerifiedReviews === true,
     };
   }
 
@@ -531,6 +529,14 @@
     chevron:
       '<svg class="wsc-strip-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><polyline points="9 18 15 12 9 6"/></svg>',
   };
+
+  function setStartWithFlow(flow) {
+    try {
+      window.localStorage.setItem(START_WITH_KEY, flow);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
 
   function getStartWithFlow() {
     var hasD = Boolean(readJson(DIAMOND_KEY));
@@ -1484,11 +1490,7 @@
           btn.getAttribute("data-wsc-start-with") === "setting"
             ? "setting"
             : "diamond";
-        try {
-          window.localStorage.setItem(START_WITH_KEY, nextFlow);
-        } catch {
-          /* ignore storage errors */
-        }
+        setStartWithFlow(nextFlow);
         renderStrip();
       });
     });

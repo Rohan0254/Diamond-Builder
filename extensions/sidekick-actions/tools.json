@@ -49,8 +49,6 @@
         "diamondStructureView": { "type": "string", "enum": ["2d", "3d"] },
         "diamond3dStyle": { "type": "string", "enum": ["crystal", "dark_polish", "polish", "blueprint"] },
         "diamond2dStyle": { "type": "string", "enum": ["blueprint", "minimal", "crystal", "obsidian"] },
-        "enableEngraving": { "type": "boolean" },
-        "showVerifiedReviews": { "type": "boolean" },
         "certificateLogos": { "type": "object" },
         "saveNow": { "type": "boolean" }
       }

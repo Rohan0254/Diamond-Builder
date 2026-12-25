@@ -135,6 +135,7 @@ export const loader = async ({ request }) => {
         stoneConfig: st,
         shop: session.shop,
         filterConfig: null,
+        pricingConfig: setting.pricingConfig,
       });
       return [st.stoneKey, facets];
     }),
