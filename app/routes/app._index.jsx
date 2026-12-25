@@ -30,6 +30,7 @@ import {
   normalizeHexColor,
   normalizeRadiusPx,
 } from "../lib/storefront-customization.js";
+import { getSetupStatus } from "../lib/setup-status.js";
 import { getDiamondSummaryCounts } from "../data/diamonds.js";
 import {
   BUILDER_PAGE_DEFS,
@@ -122,18 +123,6 @@ export const action = async ({ request }) => {
   const intent = String(form.get("intent") || "save");
   const storefrontBaseUrl = await getStorefrontBaseUrl(session.shop);
 
-  if (intent === "check_embed") {
-    const embedStatus = await checkThemeEmbedStatus(admin);
-    return json({
-      ok: true,
-      intent,
-      embedStatus,
-      message: embedStatus.enabled
-        ? `Diamond Ring Builder app embed is active on ${embedStatus.themeName || "your live theme"}.`
-        : "Diamond Ring Builder app embed is not enabled on your live theme yet.",
-    });
-  }
-
   const selectedId = String(form.get("ringCollectionId") || "").trim();
   let extraIdsRaw = [];
   try {
@@ -224,6 +213,8 @@ export const action = async ({ request }) => {
 export default function Dashboard() {
   const loaderData = useLoaderData();
   const fetcher = useFetcher();
+  const [recheckedStatus, setRecheckedStatus] = useState(null);
+  const [isCheckingEmbed, setIsCheckingEmbed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const shopify = useAppBridge();
@@ -233,7 +224,8 @@ export default function Dashboard() {
 
   const setting = fetcher.data?.setting ?? loaderData.setting;
   const pages = fetcher.data?.pages ?? loaderData.pages;
-  const embedStatus = fetcher.data?.embedStatus ?? loaderData.embedStatus;
+  // The latest answer wins; a failed recheck keeps the last known status.
+  const embedStatus = recheckedStatus ?? loaderData.embedStatus;
   const { authError, shop, storefrontBaseUrl, collections, counts } = loaderData;
 
   const extractInitialCollectionIds = (s) => {
@@ -283,6 +275,29 @@ export default function Dashboard() {
       shopify?.toast?.show?.(fetcher.data.error, { isError: true });
     }
   }, [fetcher.data, shopify]);
+
+  // The loader checks the app embed each time the app opens. Check again when the
+  // merchant comes back to this tab, for example from the theme editor.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") recheckEmbed();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  /** Returns the new status, or null when it couldn't be checked. */
+  async function recheckEmbed() {
+    try {
+      const response = await fetch("/app/embed-status");
+      const { embedStatus: status } = await response.json();
+      if (!status?.checked) return null;
+      setRecheckedStatus(status);
+      return status;
+    } catch {
+      return null;
+    }
+  }
 
   // Keep latest form & collection values accessible inside Sidekick tool callbacks
   const latestRef = useRef({
@@ -564,13 +579,14 @@ export default function Dashboard() {
 
   const activeIntent =
     fetcher.state !== "idle" ? fetcher.formData?.get("intent") : null;
-  const isCheckingEmbed = activeIntent === "check_embed";
   const isSaving = activeIntent === "save";
 
   const hasCollection = Boolean(setting?.ringCollectionTitle);
-  const setupReady = Boolean(
-    embedStatus?.enabled && hasCollection && setting?.builderEnabled,
-  );
+  const setupStatus = getSetupStatus({
+    embedStatus,
+    hasCollection,
+    builderEnabled: setting?.builderEnabled,
+  });
   const themeEditorUrl = shop
     ? `https://${shop}/admin/themes/current/editor?context=apps`
     : "";
@@ -597,8 +613,15 @@ export default function Dashboard() {
         enabledCategories.naturalColored !== savedCategories.naturalColored),
   );
 
-  const checkEmbed = () => {
-    fetcher.submit({ intent: "check_embed" }, { method: "post" });
+  const checkEmbed = async () => {
+    setIsCheckingEmbed(true);
+    const status = await recheckEmbed();
+    setIsCheckingEmbed(false);
+    const theme = status?.themeName || "your live theme";
+    const message = status
+      ? `The app embed is ${status.enabled ? "on" : "off"} in ${theme}.`
+      : "Couldn't check your theme. Please try again.";
+    shopify?.toast?.show?.(message, { isError: !status });
   };
 
   const submitSettings = (nextBuilderEnabled) => {
@@ -623,7 +646,6 @@ export default function Dashboard() {
 
   const selectedCollection = collections.find((col) => col.id === selectedId);
   const extraCollections = collections.filter((col) => col.id !== selectedId);
-  const isPaused = Boolean(embedStatus?.enabled && hasCollection && !setting?.builderEnabled);
 
   const discardSettings = () => {
     setSelectedId(savedRingId);
@@ -677,26 +699,33 @@ export default function Dashboard() {
         )}
 
         {!authError && (
-          <s-banner
-            tone={setupReady ? "success" : "info"}
-            heading={
-              setupReady
-                ? "Diamond Ring Builder is live on your storefront"
-                : !embedStatus?.enabled
-                  ? "Step 1 of 2: Enable the Theme App Embed to start"
-                  : !hasCollection
-                    ? "Step 2 of 2: Select your Ring Collection to finish onboarding"
-                    : "Storefront builder is paused"
-            }
-          >
-            {isPaused && (
-              <s-button
-                loading={isSaving || undefined}
-                disabled={isSaving || undefined}
-                onClick={() => submitSettings(true)}
-              >
-                Turn on
-              </s-button>
+          <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "6px" }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: "10px",
+                height: "10px",
+                borderRadius: "50%",
+                background: setupStatus.live ? "#22a06b" : "#b98900",
+              }}
+            />
+            <s-text fontWeight="semibold">{setupStatus.label}</s-text>
+          </div>
+        )}
+
+        {!authError && !setupStatus.live && (
+          <s-banner tone={setupStatus.tone} heading={setupStatus.heading}>
+            {setupStatus.message}
+            {setupStatus.paused && (
+              <div style={{ marginTop: "8px" }}>
+                <s-button
+                  loading={isSaving || undefined}
+                  disabled={isSaving || undefined}
+                  onClick={() => submitSettings(true)}
+                >
+                  Turn on
+                </s-button>
+              </div>
             )}
           </s-banner>
         )}

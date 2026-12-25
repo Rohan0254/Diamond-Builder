@@ -1,5 +1,9 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Live Status
+- The Dashboard shows a green **Live** status at the top right instead of the green bar. If the builder isn't live, a message says what to do (`app/lib/setup-status.js`).
+- The app embed is checked when the Dashboard opens and again when the merchant returns to its tab (`app/routes/app.embed-status.jsx`). Checking no longer discards unsaved changes.
+
 ## 2026-12-25 — Dashboard Setup
 - **Step 2** now only holds the ring collections; the visible diamond categories have their own card (`app/routes/app._index.jsx`).
 - Additional strip collections are a dropdown with checkboxes that shows what is chosen (`app/components/CollectionMultiSelect.jsx`). Changing the primary collection replaces it instead of keeping the old one as an additional collection.
