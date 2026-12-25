@@ -1,5 +1,8 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Automatic Deploy Retry
+- A failed VPS deploy is re-run automatically on a new GitHub runner, up to 3 attempts (`.github/workflows/retry-deploy.yml`). An unreachable VPS now fails in about a minute instead of over two.
+
 ## 2026-12-25 — Shorter Cart Line Details
 - Cart lines no longer list the report number, shape, carat, color, clarity, cut, measurements, diamond price, setting price, combined total or detail link (`byor-strip.js`). The title, SKU, certificate lab and paired setting stay, and the full specs remain on the diamond's Shopify product.
 

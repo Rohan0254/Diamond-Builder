@@ -16,6 +16,10 @@ The systemd unit is `deploy/diamond-builder.service`; `deploy.sh` reinstalls it
 on each deploy. Never commit `.env` — GitHub push protection rejects the secret.
 Extension and `shopify.app.toml` changes still need `npm run deploy`.
 
+A failed deploy is re-run automatically by `.github/workflows/retry-deploy.yml`,
+up to 3 attempts in total. If all 3 fail, open the run in GitHub Actions, or
+run `/usr/local/bin/deploy-diamond-builder.sh` on the VPS.
+
 When a change touches both the server and the extension or scopes, push to
 `main`, wait for the deploy to pass, then run `npm run deploy` straight away:
 storefront add-to-cart can fail in between. After a scope change, open the app

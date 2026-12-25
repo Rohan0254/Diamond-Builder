@@ -41,8 +41,12 @@ jobs:
         run: |
           # Secrets go over SSH stdin (never on the command line); deploy.sh
           # saves non-empty ones to /etc/diamond-builder.secrets.env.
+          # If the VPS can't be reached, this fails after about a minute and
+          # retry-deploy.yml runs it again on a new runner.
           printf 'SHOPIFY_API_SECRET=%s\nDATABASE_URL=%s\n' "$SHOPIFY_API_SECRET" "$DATABASE_URL" \
             | ssh -i ~/.ssh/deploy_key -o BatchMode=yes \
+              -o ConnectTimeout=20 -o ConnectionAttempts=3 \
+              -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
               "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" deploy
 
       - name: Health check
