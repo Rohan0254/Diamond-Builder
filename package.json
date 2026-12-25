@@ -14,7 +14,7 @@
     "docker-start": "npm run setup && npm run start",
     "setup": "prisma generate && prisma db push",
     "lint": "eslint --ignore-path .gitignore --cache --cache-location ./node_modules/.cache/eslint .",
-    "test": "node --test app/lib/plans.test.js app/lib/setup-status.test.js app/lib/billing.test.js app/lib/support.test.js app/lib/shop-profile.test.js app/lib/admin/installs.test.js app/lib/byor-strips.test.js app/lib/storefront-customization.test.js app/lib/stone-types.test.js app/lib/store-config.test.js app/lib/retail-price-query.test.js app/data/store-diamonds.test.js app/data/store-setting.test.js app/vendor-import.test.js",
+    "test": "node --test app/lib/plans.test.js app/lib/setup-status.test.js app/lib/review-prompt.test.js app/lib/billing.test.js app/lib/support.test.js app/lib/shop-profile.test.js app/lib/admin/installs.test.js app/lib/byor-strips.test.js app/lib/storefront-customization.test.js app/lib/stone-types.test.js app/lib/store-config.test.js app/lib/retail-price-query.test.js app/data/store-diamonds.test.js app/data/store-setting.test.js app/vendor-import.test.js",
     "shopify": "shopify",
     "prisma": "prisma",
     "graphql-codegen": "graphql-codegen",

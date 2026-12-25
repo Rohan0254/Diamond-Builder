@@ -1,5 +1,9 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Rate Us
+- The Dashboard's top bar has a **Rate Us** button that opens Shopify's review window. When Shopify doesn't allow it, a message says why and links to the App Store page once the app is listed (`app/components/useReviewRequest.js`, `app/routes/app.review-link.jsx`).
+- The Dashboard also asks for a review every 3 days until the merchant leaves one, starting 3 days after the first visit and only while the builder is live (`app/lib/review-prompt.js`). Shopify shows its window at most once in 60 days and 3 times a year.
+
 ## 2026-12-25 — Upgrade Button
 - Stores on the Free plan see an **Upgrade** button in the Dashboard's top bar that opens the Plan page (`app/routes/app._index.jsx`, `app/routes/app.jsx`).
 - App embed messages no longer include the theme's name.

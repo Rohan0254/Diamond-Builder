@@ -4,6 +4,7 @@ import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
 import { CollectionMultiSelect } from "../components/CollectionMultiSelect.jsx";
 import { InfoIconButton } from "../components/InfoIconButton.jsx";
 import { ViewLinkButton } from "../components/ViewLinkButton.jsx";
+import { useReviewRequest } from "../components/useReviewRequest.js";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
 import {
@@ -614,6 +615,12 @@ export default function Dashboard() {
         enabledCategories.naturalColored !== savedCategories.naturalColored),
   );
 
+  const rateApp = useReviewRequest(
+    shopify,
+    shop,
+    !authError && setupStatus.live && !isDirty && fetcher.state === "idle",
+  );
+
   const checkEmbed = async () => {
     setIsCheckingEmbed(true);
     const status = await recheckEmbed();
@@ -668,7 +675,7 @@ export default function Dashboard() {
         <button disabled={isSaving} onClick={discardSettings} />
       </SaveBar>
       <s-page heading="Dashboard" inlinesize="base">
-      {/* Shopify shows the badge and button in the admin's top bar; keep them direct children of s-page. */}
+      {/* Shopify shows the badge and buttons in the admin's top bar; keep them direct children of s-page. */}
       {!authError && (
         <s-badge
           key={setupStatus.label}
@@ -686,6 +693,11 @@ export default function Dashboard() {
           onClick={() => navigate("/app/plan")}
         >
           Upgrade
+        </s-button>
+      )}
+      {!authError && (
+        <s-button slot="secondary-actions" icon="star" onClick={rateApp}>
+          Rate Us
         </s-button>
       )}
       <s-stack direction="block" gap="base">
