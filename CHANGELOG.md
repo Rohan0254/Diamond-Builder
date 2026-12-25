@@ -1,5 +1,8 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Storefront Config Guard for Products Without an Image
+- **Missing featured image (`extensions/theme-extension/blocks/dr-builder.liquid`)**: `__WSC_DR_CONFIG__.product.image` now outputs an empty string when a product has no featured image, instead of passing a blank value to `image_url`, which could output a Liquid error into the inline config script.
+
 ## 2026-12-09 — PDP Media Gallery Polish & Glassmorphic On-Hand Ring Try-On UI
 - **Full-Bleed Photo, Loupe360 Auto-Rotate & Rail Cleanup (`extensions/theme-extension/assets/diamond-view.js`, `dr-builder.css`)**:
   - Renamed **HD Photo** labels to **Photo** with icon-only uniform-size thumbnail cards (`72×72` desktop, `64×64` mobile), full-bleed edge-to-edge diamond photo cropping (`object-fit: cover`, `transform: scale(1.10)` from `center top` to remove bottom whitespace), and moved **Certificate** to the last thumbnail slot.

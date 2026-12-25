@@ -29,7 +29,7 @@
         title: {{ product.title | json }},
         url: {{ product.url | json }},
         vendor: {{ product.vendor | json }},
-        image: {{ product.featured_image | image_url: width: 400 | json }},
+        image: {% if product.featured_image %}{{ product.featured_image | image_url: width: 400 | json }}{% else %}""{% endif %},
         selectedVariantId: {{ product.selected_or_first_available_variant.id | json }},
         collectionIds: {{ product.collections | map: 'id' | json }},
         diamondId: {{ product.metafields.diamond_builder.diamond_id.value | default: '' | json }},
