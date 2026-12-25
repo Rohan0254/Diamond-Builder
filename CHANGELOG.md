@@ -1,5 +1,12 @@
 # Diamond Builder Changelog
 
+## 2026-12-25 — Upgrade Button
+- Stores on the Free plan see an **Upgrade** button in the Dashboard's top bar that opens the Plan page (`app/routes/app._index.jsx`, `app/routes/app.jsx`).
+- App embed messages no longer include the theme's name.
+
+## 2026-12-25 — Black Accent Color
+- The default accent color is now `#1A1A1A` (**Obsidian**), which replaces the Champagne choice (`app/lib/storefront-customization.js`). Stores that saved a color keep it.
+
 ## 2026-12-25 — Live Status
 - The Dashboard shows a green **Live** badge next to its title in Shopify's top bar instead of the green bar. If the builder isn't live, a message says what to do (`app/lib/setup-status.js`).
 - The app embed is checked when the Dashboard opens and again when the merchant returns to its tab (`app/routes/app.embed-status.jsx`). Checking no longer discards unsaved changes.

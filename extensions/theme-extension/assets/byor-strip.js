@@ -45,7 +45,7 @@
       String(src.accentColor || ""),
     )
       ? String(src.accentColor).toUpperCase()
-      : "#B45309";
+      : "#1A1A1A";
     var primaryTextColor =
       src.primaryTextColor || pickContrastText(primaryColor);
     var secondaryTextColor =

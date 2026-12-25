@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getSetupStatus } from "./setup-status.js";
 
-const on = { checked: true, enabled: true, themeName: "Dawn" };
-const off = { checked: true, enabled: false, themeName: "Dawn" };
+const on = { checked: true, enabled: true };
+const off = { checked: true, enabled: false };
 
 test("only a finished setup is live", () => {
   assert.equal(getSetupStatus({ embedStatus: on, hasCollection: true, builderEnabled: true }).live, true);
@@ -20,8 +20,4 @@ test("only a finished setup is live", () => {
 
 test("a failed check is not reported as a disabled app embed", () => {
   assert.equal(getSetupStatus({ embedStatus: { checked: false }, hasCollection: true }).label, "Status unknown");
-});
-
-test("an embed that is off names the theme", () => {
-  assert.match(getSetupStatus({ embedStatus: off, hasCollection: true }).message, /"Dawn"/);
 });

@@ -9,6 +9,7 @@ import {
   normalizeEnabledCategories,
 } from "./storefront-categories.js";
 import {
+  ACCENT_COLOR_PRESETS,
   DEFAULT_CUSTOMIZATION,
   THEME_PRESETS,
   countCustomizationChanges,
@@ -298,4 +299,11 @@ test("detailGalleryLayout normalizes side/bottom and falls back to side", async 
   assert.equal(normalizeDetailGalleryLayout("invalid"), "side");
   assert.equal(normalizeCustomization({ detailGalleryLayout: "bottom" }).detailGalleryLayout, "bottom");
   assert.equal(normalizeCustomization({}).detailGalleryLayout, "side");
+});
+
+test("stores without a saved accent color get the black default, which is a preset", () => {
+  assert.equal(normalizeCustomization({}).accentColor, "#1A1A1A");
+  assert.equal(ACCENT_COLOR_PRESETS[0].hex, DEFAULT_CUSTOMIZATION.accentColor);
+  assert.equal(THEME_PRESETS[0].accentColor, DEFAULT_CUSTOMIZATION.accentColor);
+  assert.equal(normalizeCustomization({ accentColor: "#B45309" }).accentColor, "#B45309");
 });

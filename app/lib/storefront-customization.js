@@ -15,7 +15,7 @@ export const SECONDARY_COLOR_PRESETS = Object.freeze([
 ]);
 
 export const ACCENT_COLOR_PRESETS = Object.freeze([
-  { id: "champagne", name: "Champagne", hex: "#B45309" },
+  { id: "obsidian", name: "Obsidian", hex: "#1A1A1A" },
   { id: "sapphire", name: "Sapphire", hex: "#1D4ED8" },
   { id: "emerald", name: "Emerald", hex: "#047857" },
   { id: "garnet", name: "Rose Garnet", hex: "#9F1239" },
@@ -25,10 +25,10 @@ export const THEME_PRESETS = Object.freeze([
   {
     id: "obsidian-noir",
     name: "Classic Noir",
-    tagline: "Crisp gallery black & warm gold",
+    tagline: "Crisp gallery black on soft gray",
     primaryColor: "#1A1A1A",
     secondaryColor: "#F5F5F5",
-    accentColor: "#B45309",
+    accentColor: "#1A1A1A",
     radiusPx: 10,
   },
   {
@@ -155,7 +155,7 @@ export const DIAMOND_2D_STYLE_OPTIONS = Object.freeze([
 export const DEFAULT_CUSTOMIZATION = Object.freeze({
   primaryColor: "#1A1A1A",
   secondaryColor: "#F5F5F5",
-  accentColor: "#B45309",
+  accentColor: "#1A1A1A",
   radiusPx: 10,
   stripStyle: "1",
   defaultStartWith: "diamond",

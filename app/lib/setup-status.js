@@ -3,7 +3,6 @@
  * otherwise a message with the next thing to do.
  */
 export function getSetupStatus({ embedStatus, hasCollection, builderEnabled }) {
-  const theme = embedStatus?.themeName ? `"${embedStatus.themeName}"` : "your live theme";
   if (!embedStatus?.checked) {
     return {
       label: "Status unknown",
@@ -19,7 +18,7 @@ export function getSetupStatus({ embedStatus, hasCollection, builderEnabled }) {
       heading: hasCollection
         ? "Diamond Ring Builder is not showing on your storefront"
         : "Step 1 of 2: Turn on the app embed",
-      message: `The app embed is off in ${theme}. Click Open Theme App Embeds, turn on Diamond Ring Builder, then save.`,
+      message: "The app embed is off. Click Open Theme App Embeds, turn on Diamond Ring Builder, then save.",
     };
   }
   if (!hasCollection) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useFetcher, useLoaderData, useLocation, useNavigate } from "react-router";
+import { useFetcher, useLoaderData, useLocation, useNavigate, useRouteLoaderData } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
 import { CollectionMultiSelect } from "../components/CollectionMultiSelect.jsx";
 import { InfoIconButton } from "../components/InfoIconButton.jsx";
@@ -212,6 +212,7 @@ export const action = async ({ request }) => {
 
 export default function Dashboard() {
   const loaderData = useLoaderData();
+  const onFreePlan = Boolean(useRouteLoaderData("routes/app")?.onFreePlan);
   const fetcher = useFetcher();
   const [recheckedStatus, setRecheckedStatus] = useState(null);
   const [isCheckingEmbed, setIsCheckingEmbed] = useState(false);
@@ -617,9 +618,8 @@ export default function Dashboard() {
     setIsCheckingEmbed(true);
     const status = await recheckEmbed();
     setIsCheckingEmbed(false);
-    const theme = status?.themeName || "your live theme";
     const message = status
-      ? `The app embed is ${status.enabled ? "on" : "off"} in ${theme}.`
+      ? `The app embed is ${status.enabled ? "on" : "off"}.`
       : "Couldn't check your theme. Please try again.";
     shopify?.toast?.show?.(message, { isError: !status });
   };
@@ -668,7 +668,7 @@ export default function Dashboard() {
         <button disabled={isSaving} onClick={discardSettings} />
       </SaveBar>
       <s-page heading="Dashboard" inlinesize="base">
-      {/* Shopify shows this badge in the admin's top bar; it must stay a direct child of s-page. */}
+      {/* Shopify shows the badge and button in the admin's top bar; keep them direct children of s-page. */}
       {!authError && (
         <s-badge
           key={setupStatus.label}
@@ -677,6 +677,16 @@ export default function Dashboard() {
         >
           {`● ${setupStatus.label}`}
         </s-badge>
+      )}
+      {onFreePlan && (
+        <s-button
+          slot="primary-action"
+          variant="primary"
+          icon="arrow-up-circle"
+          onClick={() => navigate("/app/plan")}
+        >
+          Upgrade
+        </s-button>
       )}
       <s-stack direction="block" gap="base">
         {authError && (
@@ -735,9 +745,9 @@ export default function Dashboard() {
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                 <s-badge tone={embedStatus?.enabled ? "success" : "warning"}>
                   {embedStatus?.enabled
-                    ? `Enabled${embedStatus?.themeName ? ` · ${embedStatus.themeName}` : ""}`
+                    ? "Enabled"
                     : embedStatus?.checked
-                      ? `Not enabled${embedStatus?.themeName ? ` · ${embedStatus.themeName}` : ""}`
+                      ? "Not enabled"
                       : "Status unavailable"}
                 </s-badge>
               </div>

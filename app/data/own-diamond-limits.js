@@ -8,14 +8,19 @@ export function clearOwnDiamondLimitsCache() {
   limitsCache.clear();
 }
 
-/** Entitlements of the store's active plan. Stores without a subscription are on Free. */
-export async function getStoreEntitlements(shop) {
+/** Key of the store's active plan. Stores without a subscription are on Free. */
+export async function getActivePlanKey(shop) {
   const subscription = await prisma.appSubscription.findFirst({
     where: { shop, status: "ACTIVE" },
     orderBy: { createdAt: "desc" },
     select: { planKey: true },
   });
-  const planKey = subscription?.planKey || "free";
+  return subscription?.planKey || "free";
+}
+
+/** Entitlements of the store's active plan. */
+export async function getStoreEntitlements(shop) {
+  const planKey = await getActivePlanKey(shop);
   const plan = await prisma.plan.findUnique({
     where: { key: planKey },
     select: { entitlements: true },

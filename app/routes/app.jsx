@@ -16,6 +16,7 @@ import {
 } from "../billing.server";
 import { ensureShopProfile } from "../shop-profile.server";
 import { ensureStoreSetting, getStoreSetting } from "../data/store-setting.js";
+import { getActivePlanKey } from "../data/own-diamond-limits.js";
 import { ensureBuilderPages } from "../data/shopify-pages.js";
 import NavLoadingShimmer from "../components/NavLoadingShimmer.jsx";
 import { loadChatWidget } from "../lib/chat-widget.js";
@@ -97,10 +98,18 @@ export const loader = async ({ request }) => {
     throw redirect(`/app${dropChargeId(url.search)}`);
   }
 
+  // Read after the billing sync above, so a plan approved a moment ago counts.
+  let onFreePlan = false;
+  try {
+    onFreePlan = (await getActivePlanKey(session.shop)) === "free";
+  } catch (error) {
+    console.error("Failed to read the active plan", error);
+  }
+
   // eslint-disable-next-line no-undef
   const apiKey = process.env.SHOPIFY_API_KEY || "";
 
-  return { apiKey, authError: null };
+  return { apiKey, authError: null, onFreePlan };
 };
 
 export default function App() {
