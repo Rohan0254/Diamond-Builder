@@ -1541,10 +1541,7 @@
         SKU: diamond.stockId || "",
         "Gemstone": diamond.gemType || "",
         "Color Intensity": diamond.intensity || "",
-        Cut: diamond.cut || "",
-        Certificate: [diamond.certificate, diamond.reportNo || diamond.ReportNo]
-          .filter(Boolean)
-          .join(" "),
+        Certificate: diamond.certificate || "",
       },
       extra || {},
     );
@@ -1732,7 +1729,6 @@
         var stone = prep.diamond || diamond;
         var sku = prep.sku || stone.stockId || "";
         var ringMapId = prep.ringMappingId || String(setting.productId || "");
-        var total = Number(setting.price || 0) + Number(stone.price || 0);
         var readyPromise =
           prep.notNew === false && prep.diamondProductHandle
             ? waitUntilDiamondReady(prep.diamondProductHandle)
@@ -1745,8 +1741,6 @@
           _wsc_paired: "true",
           _wsc_diamond_id: String(stone.id || ""),
           _wsc_ring_mapping_id: ringMapId,
-          "Setting Price": formatMoney(setting.price),
-          "Combined Ring Total": formatMoney(total),
         });
 
         var items = [
@@ -1761,7 +1755,6 @@
               _wsc_diamond_id: String(stone.id || ""),
               _wsc_ring_mapping_id: ringMapId,
               "Paired Setting": setting.title || "",
-              "Combined Ring Total": formatMoney(total),
             }),
           },
           {
