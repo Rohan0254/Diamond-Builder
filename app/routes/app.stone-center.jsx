@@ -483,7 +483,7 @@ function renderRangeRow({
   return (
     <s-grid
       key={keyName}
-      gridTemplateColumns="minmax(160px, 1fr) 1fr 1fr"
+      gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))"
       gap="small"
       alignItems="end"
     >
@@ -495,26 +495,28 @@ function renderRangeRow({
           {liveText}
         </s-text>
       </s-stack>
-      <s-text-field
-        label={`Min${unit ? ` (${unit})` : ""}`}
-        type="number"
-        placeholder={hasLive ? formatVal(Number(liveRange.min)) : "No min"}
-        value={minVal == null ? "" : String(minVal)}
-        onInput={(e) => {
-          const v = e.currentTarget?.value ?? e.target?.value ?? "";
-          onMinChange(v ? Number(v) : null);
-        }}
-      />
-      <s-text-field
-        label={`Max${unit ? ` (${unit})` : ""}`}
-        type="number"
-        placeholder={hasLive ? formatVal(Number(liveRange.max)) : "No cap"}
-        value={maxVal == null ? "" : String(maxVal)}
-        onInput={(e) => {
-          const v = e.currentTarget?.value ?? e.target?.value ?? "";
-          onMaxChange(v ? Number(v) : null);
-        }}
-      />
+      <s-grid gridTemplateColumns="1fr 1fr" gap="small">
+        <s-text-field
+          label={`Min${unit ? ` (${unit})` : ""}`}
+          type="number"
+          placeholder={hasLive ? formatVal(Number(liveRange.min)) : "No min"}
+          value={minVal == null ? "" : String(minVal)}
+          onInput={(e) => {
+            const v = e.currentTarget?.value ?? e.target?.value ?? "";
+            onMinChange(v ? Number(v) : null);
+          }}
+        />
+        <s-text-field
+          label={`Max${unit ? ` (${unit})` : ""}`}
+          type="number"
+          placeholder={hasLive ? formatVal(Number(liveRange.max)) : "No cap"}
+          value={maxVal == null ? "" : String(maxVal)}
+          onInput={(e) => {
+            const v = e.currentTarget?.value ?? e.target?.value ?? "";
+            onMaxChange(v ? Number(v) : null);
+          }}
+        />
+      </s-grid>
     </s-grid>
   );
 }
@@ -1086,7 +1088,7 @@ export default function StoneCenterPage() {
       <s-stack direction="block" gap="base">
         <s-section>
           <s-stack direction="inline" justifyContent="space-between" alignItems="center" gap="base">
-            <s-grid gridTemplateColumns="repeat(3, minmax(140px, 1fr))" gap="base" style={{ flex: 1 }}>
+            <s-stack direction="inline" gap="base large-300">
               <s-stack direction="block" gap="small-100">
                 <s-text color="subdued" fontSize="small">Active Store Stones</s-text>
                 <s-text fontSize="large" fontWeight="bold">
@@ -1110,7 +1112,7 @@ export default function StoneCenterPage() {
                   </s-text>
                 </s-stack>
               </s-stack>
-            </s-grid>
+            </s-stack>
             <s-button variant="secondary" onClick={() => openMarkupModal("default")}>
               Configure Pricing
             </s-button>
@@ -1506,7 +1508,7 @@ export default function StoneCenterPage() {
                   {(activeScopeRule.brackets || []).map((b, idx) => (
                     <s-grid
                       key={idx}
-                      gridTemplateColumns="1fr 1fr 1fr auto"
+                      gridTemplateColumns="repeat(auto-fit, minmax(110px, 1fr))"
                       gap="small"
                       alignItems="end"
                     >
@@ -2038,7 +2040,7 @@ export default function StoneCenterPage() {
             {hasActiveCsvVendor && filterModalTab === "custom" && (
               <s-stack direction="block" gap="base">
 
-                <s-grid gridTemplateColumns="1fr 1fr 1fr 1.4fr auto" gap="small" alignItems="end">
+                <s-grid gridTemplateColumns="repeat(auto-fit, minmax(150px, 1fr))" gap="small" alignItems="end">
                   <s-text-field
                     label="Display Name"
                     placeholder="e.g., Mine Origin"

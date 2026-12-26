@@ -71,6 +71,40 @@ const SET_SHOP_METAFIELD_MUTATION = `#graphql
   }
 `;
 
+const GET_PREVIEW_CONTEXT_QUERY = `#graphql
+  query GetPreviewContext($ids: [ID!]!) {
+    shop {
+      currencyCode
+    }
+    nodes(ids: $ids) {
+      ... on Collection {
+        products(first: 1) {
+          nodes {
+            id
+            title
+            vendor
+            featuredMedia {
+              preview {
+                image {
+                  url
+                }
+              }
+            }
+            variants(first: 10) {
+              nodes {
+                id
+                title
+                price
+                availableForSale
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
 const GET_MAIN_THEME_EMBED_QUERY = `#graphql
   query GetMainThemeEmbedStatus {
     themes(roles: [MAIN], first: 1) {
@@ -661,6 +695,66 @@ export async function fetchAllShopifyCollections(admin) {
   return all;
 }
 
+/** The `diamond_builder.store_setting` payload read by `dr-builder.liquid` and the Customize live preview. */
+export function buildStorefrontSettingPayload(setting) {
+  const customization = normalizeCustomization(
+    setting.customization,
+    setting.stripStyle,
+  );
+  return {
+    appUrl: getAppBaseUrl(),
+    builderEnabled: Boolean(setting.builderEnabled),
+    stripStyle: customization.stripStyle,
+    customization,
+    ringCollectionId: setting.ringCollectionId || "",
+    ringCollectionNumericId:
+      setting.ringCollectionNumericId ||
+      toNumericId(setting.ringCollectionId),
+    ringCollectionHandle: setting.ringCollectionHandle || "",
+    ringCollectionUrl: setting.ringCollectionUrl || "",
+    ringCollectionTitle: setting.ringCollectionTitle || "",
+    ringCollections: Array.isArray(setting.ringCollections)
+      ? setting.ringCollections
+      : [],
+    enabledCategories: normalizeEnabledCategories(setting.enabledCategories),
+    filterConfig: normalizeFilterConfig(setting.filterConfig),
+    pages: setting.pages || {},
+  };
+}
+
+/** Shop currency and one real ring setting for the Customize live preview (`ringProduct: null` if none). */
+export async function getPreviewStorefrontContext(admin, ringCollectionId) {
+  const fallback = { currency: "USD", ringProduct: null };
+  if (!admin?.graphql) return fallback;
+  try {
+    const res = await admin.graphql(GET_PREVIEW_CONTEXT_QUERY, {
+      variables: { ids: ringCollectionId ? [ringCollectionId] : [] },
+    });
+    const { data } = await res.json();
+    const product = data?.nodes?.[0]?.products?.nodes?.[0];
+    return {
+      currency: data?.shop?.currencyCode || fallback.currency,
+      ringProduct: product
+        ? {
+            id: Number(toNumericId(product.id)),
+            title: product.title,
+            vendor: product.vendor,
+            image: product.featuredMedia?.preview?.image?.url || "",
+            variants: product.variants.nodes.map((v) => ({
+              id: Number(toNumericId(v.id)),
+              title: v.title,
+              price: Number(v.price),
+              available: v.availableForSale,
+            })),
+          }
+        : null,
+    };
+  } catch (error) {
+    console.error("[store-setting] Failed to load preview context:", error);
+    return fallback;
+  }
+}
+
 /**
  * Syncs ID-first StoreSetting JSON (including dynamic appUrl, Page IDs + live URLs,
  * and Ring Collection ID + live URL) into Shopify Shop Metafield `diamond_builder.store_setting`.
@@ -677,29 +771,7 @@ export async function syncStoreSettingMetafield(admin, setting) {
     if (!shopId)
       return { ok: false, error: "Could not resolve Shopify Shop ID" };
 
-    const customization = normalizeCustomization(
-      setting.customization,
-      setting.stripStyle,
-    );
-    const value = JSON.stringify({
-      appUrl: getAppBaseUrl(),
-      builderEnabled: Boolean(setting.builderEnabled),
-      stripStyle: customization.stripStyle,
-      customization,
-      ringCollectionId: setting.ringCollectionId || "",
-      ringCollectionNumericId:
-        setting.ringCollectionNumericId ||
-        toNumericId(setting.ringCollectionId),
-      ringCollectionHandle: setting.ringCollectionHandle || "",
-      ringCollectionUrl: setting.ringCollectionUrl || "",
-      ringCollectionTitle: setting.ringCollectionTitle || "",
-      ringCollections: Array.isArray(setting.ringCollections)
-        ? setting.ringCollections
-        : [],
-      enabledCategories: normalizeEnabledCategories(setting.enabledCategories),
-      filterConfig: normalizeFilterConfig(setting.filterConfig),
-      pages: setting.pages || {},
-    });
+    const value = JSON.stringify(buildStorefrontSettingPayload(setting));
 
     const res = await admin.graphql(SET_SHOP_METAFIELD_MUTATION, {
       variables: {

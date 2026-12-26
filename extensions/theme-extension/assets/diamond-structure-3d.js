@@ -879,7 +879,9 @@
             if (s.y < minY) minY = s.y;
             if (s.y > maxY) maxY = s.y;
           });
-          var topY = Math.max(30, minY - 24);
+          // Phones: keep the labels clear of the controls along the top and right edges.
+          var narrow = wPx < 420;
+          var topY = Math.max(narrow ? 54 : 30, minY - 24);
           var rightX = Math.min(wPx - 96, maxX + 24);
           var leftX = Math.max(96, minX - 24);
           var midX = (minX + maxX) / 2;
@@ -939,7 +941,7 @@
                 '<line x1="' + pTop.x.toFixed(1) + '" y1="' + dTopY.toFixed(1) + '" x2="' + (rightX + 6).toFixed(1) + '" y2="' + dTopY.toFixed(1) + '" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3"/>',
                 '<line x1="' + pBot.x.toFixed(1) + '" y1="' + dBotY.toFixed(1) + '" x2="' + (rightX + 6).toFixed(1) + '" y2="' + dBotY.toFixed(1) + '" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3"/>',
                 '<line x1="' + rightX.toFixed(1) + '" y1="' + (dTopY + 3).toFixed(1) + '" x2="' + rightX.toFixed(1) + '" y2="' + (dBotY - 3).toFixed(1) + '" stroke="#475569" stroke-width="1.1" marker-start="url(#wsc-cad-s)" marker-end="url(#wsc-cad-e)"/>',
-                drawPillLabel(Math.min(wPx - 8, rightX + 6), dMidY, "Depth: " + dParts.join(" · "), rightX + 108 > wPx ? "end" : "start")
+                drawPillLabel(narrow ? wPx - 8 : Math.min(wPx - 8, rightX + 6), narrow ? Math.max(dMidY, 152) : dMidY, "Depth: " + dParts.join(" · "), rightX + 108 > wPx ? "end" : "start")
               );
             }
 

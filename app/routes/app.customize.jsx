@@ -6,6 +6,8 @@ import { InfoIconButton } from "../components/InfoIconButton.jsx";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticateAdminOrDiagnose } from "../shopify.server";
 import {
+  buildStorefrontSettingPayload,
+  getPreviewStorefrontContext,
   getStoreSetting,
   getStorefrontBaseUrl,
   syncStoreSettingMetafield,
@@ -13,16 +15,12 @@ import {
 } from "../data/store-setting.js";
 import { BYOR_STRIP_STYLES, resolveStripStyleInput } from "../lib/byor-strips.js";
 import {
-  ACCENT_COLOR_PRESETS,
   DEFAULT_CUSTOMIZATION,
-  DEFAULT_START_WITH_OPTIONS,
   DIAMOND_2D_STYLE_OPTIONS,
   DIAMOND_3D_STYLE_OPTIONS,
   DIAMOND_STRUCTURE_VIEW_OPTIONS,
   PAGE_FEATURE_OPTIONS,
-  PRIMARY_COLOR_PRESETS,
   RADIUS_OPTIONS,
-  SECONDARY_COLOR_PRESETS,
   countCustomizationChanges,
   normalizeCustomization,
   normalizeDetailGalleryLayout,
@@ -109,14 +107,14 @@ const EDITOR_CSS = `
   .wsc-ed-seg-btn { border: none; background: transparent; padding: 5px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 500; color: #616161; cursor: pointer; }
   .wsc-ed-seg-btn.is-active { background: #fff; color: #1f2937; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
   .wsc-ed-preview-mat { background: #f3f4f6; padding: 16px; display: flex; justify-content: center; }
-  .wsc-ed-browser { width: 100%; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.05); transition: width 0.25s ease; }
-  .wsc-ed-browser.is-mobile { width: 375px; max-width: 100%; }
+  .wsc-ed-browser { box-sizing: border-box; width: 100%; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.05); transition: width 0.25s ease; }
+  .wsc-ed-browser.is-mobile { width: 377px; max-width: 100%; }
   .wsc-ed-browser-bar { height: 30px; padding: 0 10px; background: #fafafa; border-bottom: 1px solid #eaeaea; display: flex; align-items: center; gap: 10px; }
   .wsc-ed-dots { display: inline-flex; gap: 4px; }
   .wsc-ed-dots i { width: 7px; height: 7px; border-radius: 50%; background: #d4d4d8; display: block; }
   .wsc-ed-url { flex: 1; text-align: center; font-size: 10.5px; color: #6b7280; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wsc-ed-canvas { max-height: 550px; overflow-y: auto; }
-  @media (max-width: 980px) { .wsc-ed-layout, .wsc-ed-stepper { grid-template-columns: 1fr; } .wsc-ed-sticky { position: static; } }
+  .wsc-ed-canvas { overflow: hidden; }
+  @media (max-width: 980px) { .wsc-ed-layout, .wsc-ed-stepper { grid-template-columns: minmax(0, 1fr); } .wsc-ed-sticky { position: static; } }
 `;
 
 export const loader = async ({ request }) => {
@@ -126,6 +124,7 @@ export const loader = async ({ request }) => {
       authError: auth.error,
       customization: DEFAULT_CUSTOMIZATION,
       storefrontHost: "",
+      storefront: { setting: {}, shop: "", currency: "USD", ringProduct: null },
     });
   }
   const shop = auth.context.session.shop;
@@ -133,6 +132,10 @@ export const loader = async ({ request }) => {
     getStoreSetting(shop),
     getStorefrontBaseUrl(shop),
   ]);
+  const previewContext = await getPreviewStorefrontContext(
+    auth.context.admin,
+    setting.ringCollectionId,
+  );
   const storefrontHost = (baseUrl || `https://${shop}`)
     .replace(/^https?:\/\//i, "")
     .replace(/\/+$/, "");
@@ -141,6 +144,11 @@ export const loader = async ({ request }) => {
     authError: null,
     customization: normalizeCustomization(setting?.customization, setting?.stripStyle),
     storefrontHost,
+    storefront: {
+      setting: buildStorefrontSettingPayload(setting),
+      shop,
+      ...previewContext,
+    },
   });
 };
 
@@ -183,37 +191,16 @@ export const action = async ({ request }) => {
   });
 };
 
-function ColorControl({ title, hint, customLabel, presets, value, onChange }) {
+function ColorControl({ title, hint, value, onChange }) {
   return (
     <s-stack direction="block" gap="small-100">
       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <s-text fontWeight="semibold" fontSize="small">{title}</s-text>
         {hint && <InfoIconButton text={hint} />}
       </div>
-      <div className="wsc-ed-swatches">
-        {presets.map((preset) => {
-          const active = value === preset.hex;
-          return (
-            <s-clickable
-              key={preset.id}
-              border="base"
-              borderWidth={active ? "base" : "small"}
-              borderColor={active ? "strong" : "base"}
-              borderRadius="base"
-              background={active ? "base" : "subdued"}
-              padding="small-200"
-              onClick={() => onChange(preset.hex)}
-            >
-              <div className="wsc-ed-swatch-inner">
-                <span className="wsc-ed-swatch-dot" style={{ background: preset.hex }} />
-                <span>{preset.name}</span>
-              </div>
-            </s-clickable>
-          );
-        })}
-      </div>
       <s-color-field
-        label={customLabel}
+        label=""
+        aria-label={title}
         value={value}
         onChange={(e) => {
           const next = e.currentTarget?.value ?? e.target?.value;
@@ -536,33 +523,29 @@ export default function Customize() {
                   </div>
 
                   {activeStepId === "theme" && (
-                    <s-stack direction="block" gap="base">
-                      <ColorControl
-                        title="Primary Color"
-                        hint="Main buttons, active step pills & CTAs"
-                        customLabel="Custom primary color"
-                        presets={PRIMARY_COLOR_PRESETS}
-                        value={draft.primaryColor}
-                        onChange={(hex) => updateField("primaryColor", hex)}
-                      />
+                    <s-stack direction="block" gap="small">
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "10px" }}>
+                        <ColorControl
+                          title="Primary"
+                          hint="Main buttons, active step pills & CTAs"
+                          value={draft.primaryColor}
+                          onChange={(hex) => updateField("primaryColor", hex)}
+                        />
 
-                      <ColorControl
-                        title="Secondary Color"
-                        hint="Filter boxes, step tracks & soft surfaces"
-                        customLabel="Custom secondary color"
-                        presets={SECONDARY_COLOR_PRESETS}
-                        value={draft.secondaryColor}
-                        onChange={(hex) => updateField("secondaryColor", hex)}
-                      />
+                        <ColorControl
+                          title="Secondary"
+                          hint="Filter boxes, step tracks & soft surfaces"
+                          value={draft.secondaryColor}
+                          onChange={(hex) => updateField("secondaryColor", hex)}
+                        />
 
-                      <ColorControl
-                        title="Accent Color"
-                        hint="Cert badges, selected highlights & progress lines"
-                        customLabel="Custom accent color"
-                        presets={ACCENT_COLOR_PRESETS}
-                        value={draft.accentColor}
-                        onChange={(hex) => updateField("accentColor", hex)}
-                      />
+                        <ColorControl
+                          title="Accent"
+                          hint="Cert badges, selected highlights & progress lines"
+                          value={draft.accentColor}
+                          onChange={(hex) => updateField("accentColor", hex)}
+                        />
+                      </div>
 
                       <s-stack direction="block" gap="small-100">
                         <s-text fontWeight="semibold" fontSize="small">Corner Roundness</s-text>
@@ -755,37 +738,6 @@ export default function Customize() {
 
                   {activeStepId === "pages" && (
                     <s-stack direction="block" gap="small">
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <s-text fontWeight="semibold" fontSize="small">
-                          Default Builder Order (01 &rarr; 02)
-                        </s-text>
-                        <InfoIconButton text="Start with Diamond (01 Diamond → 02 Setting) or Start with Setting (01 Setting → 02 Diamond)." />
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                        {DEFAULT_START_WITH_OPTIONS.map((opt) => {
-                          const isAct = (draft.defaultStartWith || "diamond") === opt.id;
-                          const shortLabel = opt.id === "setting" ? "Start with Setting" : "Start with Diamond";
-                          return (
-                            <s-clickable
-                              key={opt.id}
-                              border="base"
-                              borderWidth={isAct ? "base" : "small"}
-                              borderColor={isAct ? "strong" : "base"}
-                              borderRadius="base"
-                              background={isAct ? "base" : "subdued"}
-                              padding="small-200"
-                              onClick={() => updateField("defaultStartWith", opt.id)}
-                            >
-                              <div style={{ textAlign: "center", fontSize: "12.5px", fontWeight: isAct ? 600 : 500, whiteSpace: "nowrap" }}>
-                                {shortLabel}
-                              </div>
-                            </s-clickable>
-                          );
-                        })}
-                      </div>
-
-                      <s-divider />
-
                       <s-text fontWeight="semibold" fontSize="small">
                         Detail Page Gallery Layout
                       </s-text>
@@ -956,6 +908,7 @@ export default function Customize() {
             <section className="wsc-ed-sticky">
               <CustomizePreviewPane
                 draft={draft}
+                storefront={loaderData.storefront}
                 storefrontHost={loaderData.storefrontHost}
                 previewSurface={previewSurface}
                 onPreviewSurfaceChange={setPreviewSurface}

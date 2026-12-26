@@ -573,15 +573,15 @@
     { key: "color", label: "" },
     { key: "clarity", label: "" },
     { key: "cut", label: "Cut" },
-    { key: "polish", label: "Polish" },
-    { key: "symmetry", label: "Symmetry" },
-    { key: "fluorescence", label: "Fluor." },
+    { key: "polish", label: "Pol" },
+    { key: "symmetry", label: "Sym" },
+    { key: "fluorescence", label: "Fl" },
   ];
   var CHIP_RANGE_FIELDS = [
     { min: "minPrice", max: "maxPrice", fmt: "price" },
-    { min: "minCarat", max: "maxCarat", unit: " ct" },
-    { min: "minTable", max: "maxTable", label: "Table ", unit: "%" },
-    { min: "minDepth", max: "maxDepth", label: "Depth ", unit: "%" },
+    { min: "minCarat", max: "maxCarat", unit: "ct" },
+    { min: "minTable", max: "maxTable", label: "Tbl ", unit: "%" },
+    { min: "minDepth", max: "maxDepth", label: "Dpt ", unit: "%" },
     { min: "minLwRatio", max: "maxLwRatio", label: "L/W " },
   ];
 
@@ -651,15 +651,17 @@
         lo && hi
           ? chipNum(lo, r.fmt) + "–" + chipNum(hi, r.fmt) + unit
           : lo
-          ? chipNum(lo, r.fmt) + unit + "+"
-          : "Up to " + chipNum(hi, r.fmt) + unit;
+          ? "≥" + chipNum(lo, r.fmt) + unit
+          : "≤" + chipNum(hi, r.fmt) + unit;
       chips.push(chipHtml((r.label || "") + text, 'data-wsc-chip-keys="' + r.min + "," + r.max + '"'));
     }
 
     if (!chips.length) return "";
     return (
       '<div class="wsc-active-chips">' +
+      '<div class="wsc-active-chips-scroll">' +
       chips.join("") +
+      "</div>" +
       '<button type="button" class="wsc-chips-clear" data-wsc-reset="1">Clear all</button>' +
       "</div>"
     );

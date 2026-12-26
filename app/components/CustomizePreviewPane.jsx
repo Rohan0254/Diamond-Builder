@@ -1,160 +1,135 @@
 /* eslint-disable react/prop-types -- internal admin preview component */
-import { useState } from "react";
-import { getThemeContrastColors } from "../lib/storefront-customization.js";
+import { useEffect, useRef, useState } from "react";
+import {
+  PREVIEW_BRIDGE_KEY,
+  PREVIEW_PATH,
+  SAMPLE_STONES,
+  buildPreviewConfig,
+  getPreviewSurfaceUrl,
+} from "../lib/storefront-preview.js";
 
-const SAMPLE_STONES = [
-  { title: "0.52ct Round", spec: "D · VVS1 · Ex", cert: "GIA", price: "$6,850" },
-  { title: "1.20ct Oval", spec: "E · VS1 · Ex", cert: "IGI", price: "$7,420" },
-  { title: "1.50ct Emerald", spec: "F · VS1 · Ex", cert: "GIA", price: "$8,960" },
-  { title: "1.03ct Pear", spec: "G · VS2 · Ex", cert: "IGI", price: "$6,750" },
-  { title: "1.12ct Cushion", spec: "E · VVS2 · Ex", cert: "GIA", price: "$7,980" },
-  { title: "1.25ct Princess", spec: "F · VS1 · Ex", cert: "GCAL", price: "$8,450" },
+const SURFACES = [
+  { id: "listing", label: "Listing" },
+  { id: "detail", label: "Detail" },
+  { id: "review", label: "Review" },
 ];
+const VIEWPORTS = [
+  { id: "desktop", label: "Desktop", width: 1280 },
+  { id: "mobile", label: "Mobile", width: 375 },
+];
+const PREVIEW_HEIGHT = 620;
+const RELOAD_DELAY_MS = 300;
+const STRUCTURE_KEYS = ["enable3DViewer", "diamondStructureView", "diamond3dStyle", "diamond2dStyle"];
 
-import { StripPreview } from "./customize/PreviewStrip";
-import DetailReviewPreview from "./customize/DetailReviewPreview";
+function SegmentedControl({ options, value, onChange }) {
+  return (
+    <div className="wsc-ed-seg">
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={value === option.id}
+          onClick={() => onChange(option.id)}
+          className={`wsc-ed-seg-btn ${value === option.id ? "is-active" : ""}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
+/**
+ * Live preview: an iframe running the real theme-extension scripts and stylesheet with the unsaved
+ * draft, so it cannot drift from the storefront. See app/features/storefront-preview/boot.js.
+ */
 export default function CustomizePreviewPane({
   draft,
+  storefront,
   storefrontHost,
   previewSurface,
   onPreviewSurfaceChange,
   viewport,
   onViewportChange,
 }) {
-  const [startWith, setStartWith] = useState("diamond");
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [previewCategory, setPreviewCategory] = useState("natural");
+  const frameRef = useRef(null);
+  const canvasRef = useRef(null);
+  const bridgeRef = useRef(null);
+  const appliedDraftRef = useRef(draft);
+  const [canvasWidth, setCanvasWidth] = useState(0);
 
-  const PREVIEW_CATEGORIES = [
-    { id: "natural", label: "Natural Diamonds", title: "1,284 Natural Diamonds", colorLabel: "Color", colorChips: ["D", "E", "F", "G"] },
-    { id: "lab", label: "Lab Grown Diamonds", title: "940 Lab Grown Diamonds", colorLabel: "Color", colorChips: ["D", "E", "F", "G"] },
-    { id: "gemstones", label: "Gemstones", title: "412 Gemstones", colorLabel: "Color (Gemstone)", colorChips: ["Blue", "Green", "Pink", "Red"] },
-    { id: "colored", label: "Colored Diamonds", title: "728 Colored Diamonds", colorLabel: "Color", colorChips: ["Yellow", "Pink", "Blue", "D"] },
-    { id: "naturalColored", label: "Natural Colored Diamonds", title: "185 Natural Colored Diamonds", colorLabel: "Color", colorChips: ["Pink", "Yellow", "Blue", "Brown"] },
-  ];
-  const activeCatMeta = PREVIEW_CATEGORIES.find((c) => c.id === previewCategory) || PREVIEW_CATEGORIES[0];
+  const draftKey = JSON.stringify(draft);
+  const latestRef = useRef(null);
+  latestRef.current = { draft, storefront };
 
-  const mobile = viewport === "mobile";
-  const theme = getThemeContrastColors(draft);
-  const p = draft.primaryColor;
-  const pTxt = theme.primaryTextColor;
-  const s = draft.secondaryColor;
-  const sTxt = theme.secondaryTextColor;
-  const sMuted = theme.secondaryMutedColor;
-  const sBdr = theme.secondaryBorderColor;
-  const a = draft.accentColor;
-  const aTxt = theme.accentTextColor;
-  const r = draft.radiusPx;
+  const openSurface = (surface) => {
+    const { config } = bridgeRef.current;
+    const url = getPreviewSurfaceUrl(surface, config.setting.pages, config.setting.enabledCategories);
+    // Every surface starts as a fresh shopper.
+    Object.assign(bridgeRef.current, { store: {}, tab: "", position: null });
+    frameRef.current?.contentWindow?.location.replace(url);
+  };
 
-  const cards = SAMPLE_STONES.slice(0, mobile ? 4 : 6).map((stone) => (
-    <div
-      key={stone.title}
-      style={{
-        border: "1px solid #e5e7eb",
-        borderRadius: `${r}px`,
-        background: "#fff",
-        padding: "9px",
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
-      }}
-    >
-      <div
-        style={{
-          position: "relative",
-          height: mobile ? "76px" : "88px",
-          background: s,
-          borderRadius: `${Math.max(2, r - 4)}px`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          marginBottom: "8px",
-        }}
-      >
-        <span style={{ position: "absolute", top: "5px", left: "5px", fontSize: "8px", fontWeight: 700, padding: "2px 6px", borderRadius: "999px", background: a, color: aTxt }}>
-          {stone.cert}
-        </span>
-        {draft.enable3DViewer && (
-          <span style={{ position: "absolute", bottom: "5px", left: "5px", fontSize: "8px", fontWeight: 600, padding: "1px 5px", borderRadius: "999px", background: p, color: pTxt }}>
-            3D
-          </span>
-        )}
-        {(draft.defaultStartWith || "diamond") === "setting" && (
-          <span title="Paired Band" style={{ position: "absolute", bottom: "5px", right: "5px", width: "20px", height: "20px", borderRadius: "5px", background: "#fff", border: "1px solid #cbd5e1", boxShadow: "0 1px 4px rgba(15,23,42,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-              <circle cx="12" cy="14" r="6" fill="none" stroke="#64748b" strokeWidth="2.2" />
-              <polygon points="12,3 15,7 12,10 9,7" fill="#dbeafe" stroke="#0f172a" strokeWidth="1.2" />
-            </svg>
-          </span>
-        )}
-        {draft.showCompareOnCards && (
-          <span style={{ position: "absolute", top: "5px", right: "5px", fontSize: "8px", fontWeight: 600, padding: "2px 5px", borderRadius: "999px", background: "#fff", border: "1px solid #e5e7eb", color: "#111827" }}>
-            ⇄
-          </span>
-        )}
-        <svg width="34" height="34" viewBox="0 0 100 100" fill="none">
-          <circle cx="50" cy="50" r="36" fill="#fff" stroke={p} strokeWidth="2" />
-          <polygon points="50,18 72,36 64,72 36,72 28,36" fill={s} stroke={a} strokeWidth="1.4" />
-        </svg>
-      </div>
-      <div>
-        <div style={{ fontSize: "11px", fontWeight: 600, color: "#111827" }}>{stone.title}</div>
-        <div style={{ fontSize: "9.5px", color: "#6b7280", marginTop: "2px" }}>{stone.spec}</div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "6px" }}>
-          <span style={{ fontSize: "11.5px", fontWeight: 700, color: "#111827" }}>{stone.price}</span>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-            <span title="Add Diamond Directly to Cart" style={{ width: "22px", height: "22px", borderRadius: "999px", border: "1px solid #cbd5e1", background: "#fff", color: "#111827", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", fontWeight: 700 }}>
-              🛒
-            </span>
-            <span title="Choose Setting" style={{ width: "22px", height: "22px", borderRadius: "999px", background: p, color: pTxt, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "11px", fontWeight: 700 }}>
-              +
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  ));
+  useEffect(() => {
+    const bridge = {
+      config: buildPreviewConfig({ ...latestRef.current.storefront, draft: latestRef.current.draft }),
+      sampleStones: SAMPLE_STONES,
+      store: {},
+      tab: "",
+      position: null,
+      firstStone: null,
+    };
+    bridgeRef.current = bridge;
+    window[PREVIEW_BRIDGE_KEY] = bridge;
+    return () => {
+      delete window[PREVIEW_BRIDGE_KEY];
+    };
+  }, []);
+
+  useEffect(() => {
+    openSurface(previewSurface);
+  }, [previewSurface]);
+
+  useEffect(() => {
+    if (JSON.stringify(appliedDraftRef.current) === draftKey) return undefined;
+    const timer = setTimeout(() => {
+      const next = latestRef.current.draft;
+      const previous = appliedDraftRef.current;
+      appliedDraftRef.current = next;
+      const bridge = bridgeRef.current;
+      bridge.config = buildPreviewConfig({ ...latestRef.current.storefront, draft: next });
+      // Show the viewer being edited instead of the default photo.
+      if (STRUCTURE_KEYS.some((key) => previous[key] !== next[key])) bridge.tab = "structure";
+      frameRef.current?.contentWindow?.location.reload();
+    }, RELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [draftKey]);
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setCanvasWidth(entry.contentRect.width));
+    observer.observe(canvasRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  // Browsers without the Navigation API can still follow a link out of the preview; bring them back.
+  const returnToPreview = () => {
+    const path = frameRef.current?.contentWindow?.location.pathname;
+    if (path && path !== PREVIEW_PATH && path !== "blank") openSurface(previewSurface);
+  };
+
+  // Render at true device width so the storefront's own media queries apply, then scale to fit.
+  const deviceWidth = VIEWPORTS.find((v) => v.id === viewport)?.width ?? VIEWPORTS[0].width;
+  const scale = canvasWidth ? Math.min(1, canvasWidth / deviceWidth) : 1;
 
   return (
     <div className="wsc-ed-preview-card">
       <div className="wsc-ed-preview-toolbar">
-        <div className="wsc-ed-seg">
-          {[
-            { id: "listing", label: "Listing" },
-            { id: "detail", label: "Detail" },
-            { id: "review", label: "Review" },
-          ].map((sf) => (
-            <button
-              key={sf.id}
-              type="button"
-              onClick={() => onPreviewSurfaceChange(sf.id)}
-              className={`wsc-ed-seg-btn ${previewSurface === sf.id ? "is-active" : ""}`}
-            >
-              {sf.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="wsc-ed-seg">
-          {[
-            { id: "desktop", label: "Desktop" },
-            { id: "mobile", label: "Mobile" },
-          ].map((vp) => (
-            <button
-              key={vp.id}
-              type="button"
-              onClick={() => onViewportChange(vp.id)}
-              className={`wsc-ed-seg-btn ${viewport === vp.id ? "is-active" : ""}`}
-            >
-              {vp.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl options={SURFACES} value={previewSurface} onChange={onPreviewSurfaceChange} />
+        <SegmentedControl options={VIEWPORTS} value={viewport} onChange={onViewportChange} />
       </div>
 
       <div className="wsc-ed-preview-mat">
-        <div className={`wsc-ed-browser ${mobile ? "is-mobile" : ""}`}>
+        <div className={`wsc-ed-browser ${viewport === "mobile" ? "is-mobile" : ""}`}>
           <div className="wsc-ed-browser-bar">
             <span className="wsc-ed-dots">
               <i />
@@ -163,158 +138,20 @@ export default function CustomizePreviewPane({
             </span>
             <span className="wsc-ed-url">{storefrontHost}</span>
           </div>
-
-          <div className="wsc-ed-canvas">
-            <StripPreview
-              draft={draft}
-              theme={theme}
-              previewState={previewSurface === "review" ? "complete" : previewSurface === "detail" ? "diamond" : "empty"}
-              mobile={mobile}
-              startWith={startWith}
-              onToggleStart={setStartWith}
+          <div ref={canvasRef} className="wsc-ed-canvas" style={{ height: `${PREVIEW_HEIGHT}px` }}>
+            <iframe
+              ref={frameRef}
+              title="Live storefront preview"
+              onLoad={returnToPreview}
+              style={{
+                display: "block",
+                border: 0,
+                width: `${Math.max(deviceWidth, canvasWidth)}px`,
+                height: `${PREVIEW_HEIGHT / scale}px`,
+                transform: `scale(${scale})`,
+                transformOrigin: "0 0",
+              }}
             />
-
-            {previewSurface === "detail" || previewSurface === "review" ? (
-              <DetailReviewPreview draft={draft} theme={theme} mobile={mobile} mode={previewSurface} />
-            ) : (
-              <div style={{ padding: mobile ? "10px" : "14px", background: "#fff" }}>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", marginBottom: "10px" }}>
-                  {PREVIEW_CATEGORIES.map((cat) => {
-                    const isCatActive = cat.id === previewCategory;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setPreviewCategory(cat.id)}
-                        style={{
-                          padding: "4px 9px",
-                          borderRadius: "999px",
-                          fontSize: "9.5px",
-                          fontWeight: 600,
-                          border: isCatActive ? `1px solid ${p}` : "1px solid #d1d5db",
-                          background: isCatActive ? p : "#ffffff",
-                          color: isCatActive ? pTxt : "#374151",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {cat.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                {mobile ? (
-                  <div style={{ marginBottom: "10px", border: `1px solid ${sBdr}`, borderRadius: `${r}px`, overflow: "hidden" }}>
-                    <button
-                      type="button"
-                      onClick={() => setMobileFilterOpen((v) => !v)}
-                      style={{ width: "100%", border: "none", padding: "7px 10px", background: s, color: sTxt, fontSize: "11px", fontWeight: 600, display: "flex", justifyContent: "space-between", cursor: "pointer" }}
-                    >
-                      <span>Unified Filter Box</span>
-                      <span>{mobileFilterOpen ? "−" : "+"}</span>
-                    </button>
-                    {mobileFilterOpen && (
-                      <div style={{ padding: "8px", background: "#fff", borderTop: "1px solid #e5e7eb", fontSize: "10px", color: "#4b5563" }}>
-                        Shape · Carat · Color · Clarity · Price Range
-                      </div>
-                    )}
-                  </div>
-                ) : draft.filterLayout === "side" ? (
-                  <div style={{ display: "grid", gridTemplateColumns: "155px minmax(0, 1fr)", gap: "12px" }}>
-                    <aside style={{ background: s, color: sTxt, borderRadius: `${r}px`, border: `1px solid ${sBdr}`, padding: "10px" }}>
-                      <div style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", marginBottom: "8px", color: sTxt }}>
-                        Side Filters
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "4px", marginBottom: "10px" }}>
-                        {["Rnd", "Ovl", "Emr", "Pr"].map((sh, i) => (
-                          <span key={sh} style={{ padding: "4px 2px", textAlign: "center", fontSize: "9px", borderRadius: `${Math.min(r, 6)}px`, background: "#ffffff", border: i === 0 ? `1.5px solid ${p}` : "1px solid #e5e7eb", color: "#111827", fontWeight: 600 }}>
-                            {sh}
-                          </span>
-                        ))}
-                      </div>
-                      <div style={{ fontSize: "10px", fontWeight: 600, marginBottom: "5px", color: sTxt }}>Price (USD)</div>
-                      <div style={{ position: "relative", height: "4px", borderRadius: "999px", background: "rgba(128,128,128,0.28)", marginBottom: "12px" }}>
-                        <div style={{ position: "absolute", left: "18%", width: "54%", height: "100%", background: a, borderRadius: "999px" }} />
-                        <span style={{ position: "absolute", left: "16%", top: "-3px", width: "9px", height: "9px", borderRadius: "999px", background: "#fff", border: `2px solid ${a}` }} />
-                        <span style={{ position: "absolute", left: "69%", top: "-3px", width: "9px", height: "9px", borderRadius: "999px", background: "#fff", border: `2px solid ${a}` }} />
-                      </div>
-                      <div style={{ fontSize: "10px", fontWeight: 600, marginBottom: "4px", color: sTxt }}>{activeCatMeta.colorLabel}</div>
-                      <div style={{ display: "flex", gap: "3px", flexWrap: "wrap" }}>
-                        {activeCatMeta.colorChips.map((c, i) => (
-                          <span key={c} style={{ padding: "2px 5px", fontSize: "9px", borderRadius: "4px", background: i === 2 ? p : "#ffffff", color: i === 2 ? pTxt : "#111827" }}>
-                            {c}
-                          </span>
-                        ))}
-                      </div>
-                      <div style={{ marginTop: "8px", fontSize: "9px", color: sMuted }}>More Filters · Apply ›</div>
-                    </aside>
-                    <div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                        <strong style={{ fontSize: "12.5px" }}>{activeCatMeta.title}</strong>
-                        {draft.showCompareOnCards && (
-                          <span style={{ fontSize: "10px", padding: "3px 8px", borderRadius: `${Math.min(r, 8)}px`, background: s, color: sTxt, border: `1px solid ${sBdr}` }}>
-                            Compare (0)
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>{cards}</div>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div style={{ padding: "10px", background: s, color: sTxt, border: `1px solid ${sBdr}`, borderRadius: `${r}px`, marginBottom: "10px", display: "flex", flexDirection: "column", gap: "6px" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: "6px" }}>
-                        <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "6px" }}>
-                          <div style={{ fontSize: "8.5px", fontWeight: 700, textTransform: "uppercase", color: "#111827", marginBottom: "4px" }}>Shape</div>
-                          <div style={{ display: "flex", gap: "3px", flexWrap: "wrap" }}>
-                            {["Rnd", "Ovl", "Emr", "Pear", "Prn"].map((sh, idx) => (
-                              <span key={sh} style={{ padding: "2px 6px", fontSize: "8.5px", borderRadius: `${Math.min(r, 6)}px`, background: idx === 0 ? s : "#fff", border: `1px solid ${idx === 0 ? a : "#e5e7eb"}`, color: "#111827", fontWeight: idx === 0 ? 700 : 500 }}>
-                                {sh}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                        <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 8)}px`, padding: "6px" }}>
-                          <div style={{ fontSize: "8.5px", fontWeight: 700, textTransform: "uppercase", color: "#111827", marginBottom: "5px" }}>Price (USD)</div>
-                          <div style={{ position: "relative", height: "4px", borderRadius: "999px", background: "#e5e7eb", marginBottom: "6px" }}>
-                            <div style={{ position: "absolute", left: "15%", width: "60%", height: "100%", background: a, borderRadius: "999px" }} />
-                          </div>
-                          <div style={{ display: "flex", gap: "3px" }}>
-                            {["<5K", "5-10K", "10K+"].map((pr) => (
-                              <span key={pr} style={{ fontSize: "7.5px", padding: "1px 4px", border: "1px solid #e5e7eb", borderRadius: "4px", color: "#4b5563" }}>{pr}</span>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "6px" }}>
-                        {["Carat (ct)", previewCategory === "gemstones" ? "Color · Gemstone" : "Color · DB Driven", "Clarity"].map((lbl) => (
-                          <div key={lbl} style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: `${Math.min(r, 6)}px`, padding: "4px 6px", fontSize: "8px", fontWeight: 600, color: "#374151" }}>
-                            {lbl}
-                          </div>
-                        ))}
-                      </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "8.5px" }}>
-                        <span style={{ color: sMuted }}>More Filters · Reset All</span>
-                        <span style={{ padding: "3px 8px", borderRadius: `${Math.min(r, 6)}px`, background: p, color: pTxt, fontWeight: 600 }}>View Diamonds →</span>
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                      <strong style={{ fontSize: "12.5px" }}>{activeCatMeta.title}</strong>
-                      {draft.showCompareOnCards && (
-                        <span style={{ fontSize: "10px", padding: "3px 8px", borderRadius: `${Math.min(r, 8)}px`, background: s, color: sTxt, border: `1px solid ${sBdr}` }}>
-                          Compare (0)
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-
-                {(mobile || draft.filterLayout === "upper") && (
-                  <div style={{ display: "grid", gridTemplateColumns: mobile ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
-                    {cards}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
       </div>

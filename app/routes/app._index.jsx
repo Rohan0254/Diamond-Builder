@@ -587,7 +587,6 @@ export default function Dashboard() {
     fetcher.state !== "idle" ? fetcher.formData?.get("intent") : null;
   const isCheckingEmbed = activeIntent === "check_embed";
   const isSaving = activeIntent === "save";
-  const isRepairing = activeIntent === "repair_pages";
 
   const hasCollection = Boolean(setting?.ringCollectionTitle);
   const setupReady = Boolean(
@@ -648,10 +647,6 @@ export default function Dashboard() {
     setEnabledCategories(savedCategories);
     setStripStyle(savedStripStyle);
     setSidekickNotice("");
-  };
-
-  const repairPages = () => {
-    fetcher.submit({ intent: "repair_pages" }, { method: "post" });
   };
 
   return (
@@ -982,17 +977,6 @@ export default function Dashboard() {
                   })}
                 </s-grid>
               </s-stack>
-
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <s-button
-                  variant="secondary"
-                  loading={isRepairing}
-                  disabled={isRepairing}
-                  onClick={repairPages}
-                >
-                  {isRepairing ? "Syncing pages…" : "Sync Storefront Pages"}
-                </s-button>
-              </div>
             </s-stack>
           </s-section>
         </div>

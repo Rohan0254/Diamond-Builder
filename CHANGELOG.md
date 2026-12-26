@@ -1,5 +1,22 @@
 # Diamond Builder Changelog
 
+## 2026-12-26 — Responsive Fixes Across Storefront & Admin
+- **Storefront (`dr-builder.css`, `diamond-structure-3d.js`)**: On phones the floating Detail CTA shows only its button, listing card actions wrap below the price when space is tight, stacked BYOR strip cells no longer clip "Change" and the total, and the 2D/3D structure viewer keeps its controls, measurements, and anatomy row clear of each other.
+- **Merchant admin (`app.customize.jsx`, `app.stone-center.jsx`)**: The Customize page no longer overflows below 420px, Stone Center overview figures wrap, and range-limit, pricing-tier, and custom-field rows reflow in narrow modals.
+- **Super admin (`app/lib/admin/styles.js`)**: Below 900px the menu is one swipeable row beside a compact account bar, and the Diamonds filter buttons stay inside their card at 901–1100px.
+
+## 2026-12-26 — Customize Preview Runs the Real Storefront UI
+- **Live preview (`app/components/CustomizePreviewPane.jsx`, `app/features/storefront-preview/boot.js`, `app/lib/storefront-preview.js`, `app/routes/storefront-preview.js`, `app/routes/storefront-preview_.assets.$file.js`)**:
+  - Replaced the hand-drawn Listing / Detail / Review mock-ups with an iframe that loads the unmodified theme-extension scripts and `dr-builder.css` with the unsaved draft, real store stones, and one real ring setting, at true device width (1280px / 375px).
+  - Shopper storage, cart calls, and navigation are sandboxed inside the preview. Sample stones or a sample ring appear only when the store has none.
+- **Shared payload (`app/data/store-setting.js`)**: Extracted `buildStorefrontSettingPayload()` so the Shop Metafield and the preview use the same settings object.
+
+## 2026-12-26 — Customize Settings Applied on the Storefront & Mobile Detail Width
+- **Settings that were saved but ignored (`extensions/theme-extension/assets/byor-strip.js`)**: `resolveCustomization()` now passes through `defaultStartWith`, `certificateLogos`, `showSimilarDiamonds`, `showRecentlyViewed`, `showRecentActivity`, and `showDetailExtras`.
+- **Start with Setting in every strip style (`byor-strip.js`)**: Strip styles 2, 3, and 4 now order, number, and highlight their steps from the start-with flow, matching styles 1 and 5.
+- **Change / Remove / Start Over (`byor-strip.js`)**: Added the missing `setStartWithFlow()` helper; its absence threw an error that stopped the strip from refreshing after a selection was cleared.
+- **Mobile Detail width (`dr-builder.css`)**: `.wsc-pdp-hero` uses `minmax(0, 1fr)` and the trust badges wrap, so the page no longer scrolls sideways at 375px.
+
 ## 2026-12-09 — PDP Media Gallery Polish & Glassmorphic On-Hand Ring Try-On UI
 - **Full-Bleed Photo, Loupe360 Auto-Rotate & Rail Cleanup (`extensions/theme-extension/assets/diamond-view.js`, `dr-builder.css`)**:
   - Renamed **HD Photo** labels to **Photo** with icon-only uniform-size thumbnail cards (`72×72` desktop, `64×64` mobile), full-bleed edge-to-edge diamond photo cropping (`object-fit: cover`, `transform: scale(1.10)` from `center top` to remove bottom whitespace), and moved **Certificate** to the last thumbnail slot.

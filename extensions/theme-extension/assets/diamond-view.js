@@ -1959,6 +1959,11 @@
       "</button>" +
       "</div>" +
       '<div class="wsc-lcard-visual">' +
+      (d.isSample
+        ? '<span class="wsc-lcard-badge is-sample">Sample</span>'
+        : (d.certificate || d.reportNo
+            ? '<span class="wsc-lcard-badge">Verified</span>'
+            : "")) +
       renderStoneVisual(d, "wsc-lcard-img", "wsc-diamond-svg--card") +
       "</div>" +
       '<button type="button" class="wsc-icon-circle wsc-lcard-quick" data-wsc-quick="' +
@@ -3020,6 +3025,11 @@
             "</button>" +
             "</div>" +
             '<div class="wsc-lcard-visual">' +
+            (d.isSample
+              ? '<span class="wsc-lcard-badge is-sample">Sample</span>'
+              : (d.certificate || d.reportNo
+                  ? '<span class="wsc-lcard-badge">Verified</span>'
+                  : "")) +
             renderStoneVisual(d, "wsc-lcard-img", "wsc-diamond-svg--card") +
             "</div>" +
             '<button type="button" class="wsc-icon-circle wsc-lcard-quick" data-wsc-quick="' +
