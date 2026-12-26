@@ -91,6 +91,16 @@
         src.diamond2dStyle === "obsidian"
           ? src.diamond2dStyle
           : "blueprint",
+      defaultStartWith:
+        src.defaultStartWith === "setting" ? "setting" : "diamond",
+      showSimilarDiamonds: src.showSimilarDiamonds !== false,
+      showRecentlyViewed: src.showRecentlyViewed !== false,
+      showRecentActivity: src.showRecentActivity !== false,
+      showDetailExtras: src.showDetailExtras !== false,
+      certificateLogos:
+        src.certificateLogos && typeof src.certificateLogos === "object"
+          ? src.certificateLogos
+          : {},
     };
   }
 
@@ -580,6 +590,14 @@
       : "diamond";
   }
 
+  function setStartWithFlow(flow) {
+    try {
+      window.localStorage.setItem(START_WITH_KEY, flow === "setting" ? "setting" : "diamond");
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
   function buildStripMarkup(st) {
     var d = st.diamond;
     var s = st.setting;
@@ -595,35 +613,44 @@
     var sSub = s
       ? s.title + (showTotal ? " · " + formatMoney(s.price) : "")
       : "Pair with a band";
+    // `activeStep` is a position, so each step's number follows the start-with order.
+    var settingFirst = st.startWith === "setting";
+    var dPos = settingFirst ? 2 : 1;
+    var sPos = settingFirst ? 1 : 2;
+    var inOrder = function (dHtml, sHtml) {
+      return settingFirst ? sHtml + dHtml : dHtml + sHtml;
+    };
 
     if (style === "2") {
       return (
         '<div class="wsc-strip-s2">' +
         '<div class="wsc-pill-track">' +
+        inOrder(
         '<a href="' +
         esc(dHref) +
         '" class="wsc-pill-item ' +
-        (st.activeStep === 1 ? "is-active" : d ? "is-done" : "") +
+        (st.activeStep === dPos ? "is-active" : d ? "is-done" : "") +
         '">' +
         '<span class="wsc-pill-num">' +
-        (d ? STRIP_ICONS.check : "1") +
+        (d ? STRIP_ICONS.check : dPos) +
         "</span>" +
         "<span>" +
         (d
           ? esc((d.carats ? d.carats + "ct " : "") + (d.shape || "Diamond"))
-          : "1. Diamond") +
-        "</span></a>" +
+          : dPos + ". Diamond") +
+        "</span></a>",
         '<a href="' +
         esc(sHref) +
         '" class="wsc-pill-item ' +
-        (st.activeStep === 2 ? "is-active" : s ? "is-done" : "") +
+        (st.activeStep === sPos ? "is-active" : s ? "is-done" : "") +
         '">' +
         '<span class="wsc-pill-num">' +
-        (s ? STRIP_ICONS.check : "2") +
+        (s ? STRIP_ICONS.check : sPos) +
         "</span>" +
         "<span>" +
-        (s ? esc(s.title) : "2. Setting") +
-        "</span></a>" +
+        (s ? esc(s.title) : sPos + ". Setting") +
+        "</span></a>",
+        ) +
         '<a href="' +
         esc(st.bothReady && !st.onReview ? st.reviewHref : "#") +
         '" class="wsc-pill-item ' +
@@ -677,8 +704,9 @@
           "</a>";
       return (
         '<div class="wsc-strip-s3">' +
+        inOrder(
         '<div class="wsc-slot-card ' +
-        (d ? "is-filled" : st.activeStep === 1 ? "is-active" : "") +
+        (d ? "is-filled" : st.activeStep === dPos ? "is-active" : "") +
         '">' +
         '<a href="' +
         esc(dHref) +
@@ -690,7 +718,7 @@
           : '<span class="wsc-slot-icon">' + STRIP_ICONS.diamond + "</span>") +
         '<div class="wsc-step-text"><div class="wsc-step-sub">' +
         esc(
-          "1. Diamond" + (d && showTotal ? " · " + formatMoney(d.price) : ""),
+          dPos + ". Diamond" + (d && showTotal ? " · " + formatMoney(d.price) : ""),
         ) +
         '</div><div class="wsc-step-title' +
         (d ? "" : " wsc-step-title--muted") +
@@ -702,9 +730,9 @@
         (d
           ? '<button type="button" class="wsc-link-action" data-wsc-clear="diamond">Change</button>'
           : "") +
-        "</div>" +
+        "</div>",
         '<div class="wsc-slot-card ' +
-        (s ? "is-filled" : st.activeStep === 2 ? "is-active" : "") +
+        (s ? "is-filled" : st.activeStep === sPos ? "is-active" : "") +
         '">' +
         '<a href="' +
         esc(sHref) +
@@ -716,7 +744,7 @@
           : '<span class="wsc-slot-icon">' + STRIP_ICONS.ring + "</span>") +
         '<div class="wsc-step-text"><div class="wsc-step-sub">' +
         esc(
-          "2. Setting" + (s && showTotal ? " · " + formatMoney(s.price) : ""),
+          sPos + ". Setting" + (s && showTotal ? " · " + formatMoney(s.price) : ""),
         ) +
         '</div><div class="wsc-step-title' +
         (s ? "" : " wsc-step-title--muted") +
@@ -728,7 +756,8 @@
         (s
           ? '<button type="button" class="wsc-link-action" data-wsc-clear="setting">Change</button>'
           : "") +
-        "</div>" +
+        "</div>",
+        ) +
         '<div class="wsc-slot-card wsc-slot-card--summary' +
         (st.bothReady ? " is-active" : "") +
         '">' +
@@ -752,14 +781,15 @@
     if (style === "4") {
       return (
         '<div class="wsc-strip-s4">' +
+        inOrder(
         '<div class="wsc-ed-col ' +
-        (st.activeStep === 1 ? "is-active" : d ? "is-done" : "") +
+        (st.activeStep === dPos ? "is-active" : d ? "is-done" : "") +
         '">' +
         '<div class="wsc-ed-head"><a href="' +
         esc(dHref) +
         '" class="wsc-ed-title" title="' +
         esc(dSub) +
-        '"><span>01 /</span> Diamond</a>' +
+        '"><span>0' + dPos + ' /</span> Diamond</a>' +
         (d
           ? '<button type="button" class="wsc-link-action" data-wsc-clear="diamond">Edit</button>'
           : "") +
@@ -768,15 +798,15 @@
         esc(dSub) +
         '">' +
         esc(dSub) +
-        "</div></div>" +
+        "</div></div>",
         '<div class="wsc-ed-col ' +
-        (st.activeStep === 2 ? "is-active" : s ? "is-done" : "") +
+        (st.activeStep === sPos ? "is-active" : s ? "is-done" : "") +
         '">' +
         '<div class="wsc-ed-head"><a href="' +
         esc(sHref) +
         '" class="wsc-ed-title" title="' +
         esc(sSub) +
-        '"><span>02 /</span> Setting</a>' +
+        '"><span>0' + sPos + ' /</span> Setting</a>' +
         (s
           ? '<button type="button" class="wsc-link-action" data-wsc-clear="setting">Edit</button>'
           : "") +
@@ -785,7 +815,8 @@
         esc(sSub) +
         '">' +
         esc(sSub) +
-        "</div></div>" +
+        "</div></div>",
+        ) +
         '<div class="wsc-ed-col ' +
         (st.bothReady ? "is-active" : "") +
         '">' +
@@ -2182,8 +2213,11 @@
             esc(["Setting", setting.metal].filter(Boolean).join(" · ")) +
             "</div>" +
             "</div>" +
+            '<div class="wsc-review-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0;">' +
             '<div class="wsc-review-price">' +
             esc(formatMoney(setting.price)) +
+            "</div>" +
+            '<button type="button" class="wsc-link-action" data-wsc-clear="setting">Change</button>' +
             "</div>" +
             "</div>" +
             '<div class="wsc-review-item">' +
@@ -2209,8 +2243,11 @@
                 .join(" · "),
             ) +
             "</div></div>" +
+            '<div class="wsc-review-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0;">' +
             '<div class="wsc-review-price">' +
             esc(formatMoney(diamond.price)) +
+            "</div>" +
+            '<button type="button" class="wsc-link-action" data-wsc-clear="diamond">Change</button>' +
             "</div>" +
             "</div>" +
             '<div class="wsc-review-total"><span>Total Price</span><span>' +

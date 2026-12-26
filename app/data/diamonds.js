@@ -412,6 +412,7 @@ export async function queryDiamonds({
       category: true,
       stoneKey: true,
       enabled: true,
+      sample: true,
       ...(supportsVendorOwnerShop ? { ownerShop: true } : {}),
     },
     take: 200,
@@ -625,6 +626,7 @@ export async function queryDiamonds({
       ...row,
       stoneKey: row.stoneKey || rowConfig.stoneKey,
       category: vendor?.category ?? rowConfig.displayName,
+      isSample: Boolean(vendor?.sample),
       title: diamondTitle({ ...row, vendor }, rowConfig),
     };
     return storeSetting?.pricingConfig

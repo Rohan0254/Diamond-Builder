@@ -193,7 +193,7 @@ main:has(> .wsc-strip--sticky) {
 .wsc-flow-toggle button.is-active { background: var(--wsc-ink); color: var(--wsc-ink-text); font-weight: 600; }
 
 @media (max-width: 860px) {
-  .wsc-strip-s1, .wsc-strip-s3, .wsc-strip-s4 { grid-template-columns: 1fr; }
+  .wsc-strip-s1, .wsc-strip-s3, .wsc-strip-s4 { grid-template-columns: minmax(0, 1fr); }
   .wsc-arch-cell { border-right: none; border-bottom: 1px solid #e5e7eb; }
   .wsc-arch-cell:last-child { border-bottom: none; }
   .wsc-strip-s2 { border-radius: 14px; }
@@ -1261,22 +1261,39 @@ button.wsc-up-shape-item {
   gap: 10px;
 }
 
-/* Selected-filter chips fill the left of the toggle row; toggles stay right. */
+/* Selected-filter chips stay on one compact scrollable line; Clear all stays pinned right. */
 .wsc-active-chips {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px 10px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.wsc-active-chips-scroll {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.wsc-active-chips-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .wsc-active-chip {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  height: 34px;
-  padding: 0 12px 0 16px;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px 0 10px;
   border: none;
   border-radius: var(--wsc-btn-radius, 999px);
   background: #f6efe8;
@@ -1284,7 +1301,10 @@ button.wsc-up-shape-item {
   color: #5c2d0a;
   color: color-mix(in srgb, var(--wsc-accent, #1a1a1a) 55%, #000000);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color 0.14s ease;
 }
@@ -1293,12 +1313,14 @@ button.wsc-up-shape-item {
 .wsc-active-chip svg { flex-shrink: 0; opacity: 0.75; }
 
 .wsc-chips-clear {
+  flex-shrink: 0;
+  white-space: nowrap;
   background: none;
   border: none;
-  padding: 4px 2px;
-  margin-left: 4px;
+  padding: 2px 4px;
+  margin-left: 2px;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 11.5px;
   color: #374151;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1929,7 +1951,7 @@ button.wsc-sort-trigger:focus-visible {
   .wsc-grid .wsc-lcard-media { height: auto; aspect-ratio: 1 / 1; margin: -10px -10px 10px; }
   .wsc-grid .wsc-lcard-title { font-size: 12.5px; }
   .wsc-grid .wsc-lcard-specs { font-size: 11px; gap: 1px 5px; }
-  .wsc-grid .wsc-lcard-price-row { gap: 2px 6px; margin: 4px 0 10px; }
+  .wsc-grid .wsc-lcard-price-row { flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
   .wsc-grid .wsc-lcard-price { font-size: 14.5px; }
   .wsc-grid .wsc-lcard-sep { display: none; }
   .wsc-grid .wsc-lcard-cert { flex-basis: 100%; font-size: 10.5px; }
@@ -2862,7 +2884,7 @@ body.wsc-review-mode .product-media-container {
 }
 
 @media (max-width: 900px) {
-  .wsc-pdp-hero { grid-template-columns: 1fr; gap: 24px; }
+  .wsc-pdp-hero { grid-template-columns: minmax(0, 1fr); gap: 24px; }
 }
 
 .wsc-pdp-media-col { display: flex; flex-direction: column; gap: 12px; }
@@ -4792,7 +4814,7 @@ button.wsc-scale-cell.is-active.is-stone::after {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  min-height: 360px;
+  min-height: 300px;
   background: transparent;
 }
 .wsc-3d-toolbar {
@@ -4800,8 +4822,8 @@ button.wsc-scale-cell.is-active.is-stone::after {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 5px 8px;
   border-bottom: 1px solid var(--wsc-secondary-border, #e5e7eb);
   background: transparent;
 }
@@ -4811,7 +4833,7 @@ button.wsc-scale-cell.is-active.is-stone::after {
   gap: 2px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 7px;
   padding: 2px;
 }
 .wsc-3d-pill,
@@ -4821,11 +4843,11 @@ button.wsc-scale-cell.is-active.is-stone::after {
   border: 0;
   background: transparent;
   color: #475569;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   line-height: 1.2;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 3px 7px;
+  border-radius: 5px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -5171,6 +5193,11 @@ button.wsc-scale-cell.is-active.is-stone::after {
   pointer-events: auto !important;
   transform: translate(-50%, 0) !important;
 }
+/* Phones: only the button, so the bar does not cover the gallery. */
+@media (max-width: 640px) {
+  .wsc-pdp-bottom-cta { padding: 8px !important; }
+  .wsc-pdp-bottom-cta .wsc-bottom-cta-copy { display: none; }
+}
 
 
 /* Smooth transitions on BYOR strip steps & badges */
@@ -5188,6 +5215,8 @@ button.wsc-scale-cell.is-active.is-stone::after {
 .wsc-spec-pill { display: none !important; }
 
 
+.wsc-pdp-trust { display: flex !important; flex-wrap: wrap !important; align-items: stretch !important; justify-content: space-between !important; gap: 8px !important; }
+.wsc-trust-item { flex: 1 1 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; gap: 7px !important; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; border-radius: 10px !important; padding: 8px 10px !important; font-weight: 500 !important; color: #334155 !important; white-space: nowrap !important; }
 
 
 .wsc-choose-btn.wsc-choose-btn--selected { background: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; color: var(--wsc-accent-text, #ffffff) !important; border-color: var(--wsc-accent, var(--wsc-primary, #2563eb)) !important; }
@@ -5262,36 +5291,51 @@ button.wsc-scale-cell.is-active.is-stone::after {
 
 /* Unified 2D / 3D Structure panel on Diamond Detail */
 .wsc-pdp-stage--structure {
+  position: relative;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
   padding: 0;
   overflow: hidden;
+  box-sizing: border-box;
 }
 .wsc-struct-modebar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
+  box-sizing: border-box;
+  gap: 6px;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  z-index: 6;
+  pointer-events: none;
 }
 .wsc-struct-toggle {
   display: inline-flex;
   align-items: center;
   padding: 2px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
+  border-radius: 7px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
   gap: 2px;
+  pointer-events: auto;
 }
 .wsc-struct-toggle[hidden] { display: none; }
 .wsc-struct-toggle-btn {
   border: 0;
   background: transparent;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 11px;
   font-weight: 600;
   color: #475569;
   cursor: pointer;
@@ -5302,7 +5346,86 @@ button.wsc-scale-cell.is-active.is-stone::after {
   color: var(--wsc-primary-text, #ffffff);
 }
 .wsc-pdp-struct-host {
-  flex: 1;
-  min-height: 360px;
+  flex: 1 1 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.wsc-pdp-struct-host > .wsc-3d-shell,
+.wsc-pdp-struct-host > .wsc-2d-shell {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+}
+.wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-toolbar {
+  position: absolute;
+  top: 40px;
+  left: 8px;
+  right: 8px;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  z-index: 5;
+  pointer-events: none;
+}
+.wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-pill-group,
+.wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-actions {
+  pointer-events: auto;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+.wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-zoom-stack {
+  top: 76px;
+}
+
+/* Top-left card badge (Sample / Verified) */
+.wsc-lcard-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1e293b;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.wsc-lcard-badge.is-sample {
+  background: rgba(238, 242, 255, 0.94);
+  color: #3730a3;
+  border-color: rgba(55, 48, 163, 0.18);
+}
+/* Phones: view pills sit beside the 2D/3D toggle and the toggles move to the bottom corner,
+   leaving the middle clear for the diamond and its measurements. */
+@media (max-width: 640px) {
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-toolbar { position: static; }
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-pill-group,
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-actions { position: absolute; right: 8px; z-index: 7; }
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-pill-group { top: 8px; }
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-actions { bottom: 48px; gap: 4px; box-shadow: none; }
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-pill,
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-mini-btn { padding-left: 6px; padding-right: 6px; }
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-zoom-stack { top: 44px; right: 8px; }
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-hud-hint { display: none; }
+  .wsc-pdp-struct-host > .wsc-3d-shell .wsc-3d-hud-lw { left: 8px; }
+  .wsc-pdp-struct-host .wsc-3d-viewport,
+  .wsc-pdp-struct-host .wsc-2d-stage { min-height: 0; }
+  .wsc-pdp-struct-host .wsc-2d-stage { flex: 1 1 0; overflow: hidden; padding-top: 38px; }
+  .wsc-pdp-struct-host .wsc-2d-svg { height: 100%; }
+  .wsc-pdp-struct-host .wsc-3d-anatomy-row,
+  .wsc-pdp-struct-host .wsc-2d-anatomy-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .wsc-pdp-struct-host .wsc-3d-anatomy-row > *,
+  .wsc-pdp-struct-host .wsc-2d-anatomy-row > * { flex-shrink: 0; }
 }
 

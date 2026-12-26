@@ -2,6 +2,12 @@
 import { useState } from "react";
 function DetailReviewPreview({ draft, theme, mobile, mode = "detail" }) {
   const [hlPart2d, setHlPart2d] = useState(null);
+  const [structModeOverride, setStructModeOverride] = useState(null);
+  const [view2d, setView2d] = useState("top");
+  const [cam3d, setCam3d] = useState("iso");
+  const [showMeasure, setShowMeasure] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [zoom3d, setZoom3d] = useState(1);
   const p = draft.primaryColor;
   const pTxt = theme.primaryTextColor;
   const s = draft.secondaryColor;
@@ -14,16 +20,9 @@ function DetailReviewPreview({ draft, theme, mobile, mode = "detail" }) {
 
   const show3d = Boolean(draft.enable3DViewer);
   const isSideGallery = (draft.detailGalleryLayout || "side") === "side" && !mobile;
-  const structMode = (draft.diamondStructureView || "3d") === "2d" ? "2d" : "3d";
+  const structMode = structModeOverride || ((draft.diamondStructureView || "3d") === "2d" ? "2d" : "3d");
   const style3d = draft.diamond3dStyle || "crystal";
   const style2d = draft.diamond2dStyle || "blueprint";
-  const styleLabels = {
-    crystal: "Luxury Crystal Glass",
-    
-    dark_polish: "Dark Obsidian Polish",
-    polish: "Brilliant Polish",
-    blueprint: "Blueprint Wireframe",
-  };
   const style2dMap = {
     blueprint: { label: "GIA Blueprint", isDark: false, bg: "#f8fafc", grid: "rgba(37,99,235,0.06)", stroke: "#0f172a", sub: "#475569", fill: "#e2e8f0", starFill: "#f1f5f9", tableFill: "#ffffff", dim: "#2563eb", dimText: "#0f172a", dimBg: "#ffffff", titleColor: "#334155", hlFill: "rgba(37,99,235,0.28)", hlStroke: "#2563eb", shaded: false },
     minimal: { label: "Luxury Minimalist", isDark: false, bg: "#faf8f5", grid: null, stroke: "#292524", sub: "#78716c", fill: "#efe8dc", starFill: "#f7f3ec", tableFill: "#fffdf9", dim: "#b08d57", dimText: "#292524", dimBg: "#faf8f5", titleColor: "#57534e", hlFill: "rgba(176,141,87,0.28)", hlStroke: "#9a743b", shaded: false },
@@ -158,29 +157,134 @@ function DetailReviewPreview({ draft, theme, mobile, mode = "detail" }) {
             animation: "wscStructFade 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
           }}
         >
-          {show3d && structMode === "3d" && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "7px 10px", background: s, borderBottom: `1px solid ${sBdr}` }}>
-              <div style={{ display: "inline-flex", gap: "3px", background: "#fff", padding: "2px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                {["3D Isometric", "Top", "Side", "Bottom"].map((cam, idx) => (
-                  <span key={cam} style={{ fontSize: "8.5px", fontWeight: 600, padding: "3px 6px", borderRadius: "4px", background: idx === 0 ? p : "transparent", color: idx === 0 ? pTxt : "#475569" }}>
-                    {cam}
-                  </span>
-                ))}
+          {show3d && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "5px 10px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0", gap: "6px" }}>
+              <div style={{ display: "inline-flex", gap: "2px", background: "#fff", padding: "2px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                {["2d", "3d"].map((m) => {
+                  const active = structMode === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setStructModeOverride(m)}
+                      style={{
+                        border: 0,
+                        borderRadius: "4px",
+                        padding: "3px 8px",
+                        fontSize: "9px",
+                        fontWeight: 600,
+                        background: active ? p : "transparent",
+                        color: active ? pTxt : "#475569",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {m.toUpperCase()}
+                    </button>
+                  );
+                })}
               </div>
-              <span style={{ fontSize: "8.5px", fontWeight: 600, padding: "2px 7px", borderRadius: "999px", background: a, color: aTxt }}>
-                {styleLabels[style3d] || "Crystal"}
-              </span>
+              {structMode === "2d" && (
+                <div style={{ display: "inline-flex", gap: "2px", background: "#fff", padding: "2px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                  {[
+                    { id: "top", label: "Top View" },
+                    { id: "side", label: "Side Profile" },
+                  ].map((vw) => {
+                    const active = view2d === vw.id;
+                    return (
+                      <button
+                        key={vw.id}
+                        type="button"
+                        onClick={() => setView2d(vw.id)}
+                        style={{
+                          border: 0,
+                          borderRadius: "4px",
+                          padding: "3px 7px",
+                          fontSize: "8.5px",
+                          fontWeight: 600,
+                          background: active ? p : "transparent",
+                          color: active ? pTxt : "#475569",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {vw.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {structMode === "3d" && (
+                <span style={{ fontSize: "8.5px", fontWeight: 600, padding: "2px 7px", borderRadius: "999px", background: a, color: aTxt }}>
+                  Interactive 3D
+                </span>
+              )}
             </div>
           )}
 
-          {show3d && structMode === "2d" && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "7px 10px", background: active2d.isDark ? "#101520" : s, borderBottom: `1px solid ${active2d.isDark ? "#1e293b" : sBdr}` }}>
-              <span style={{ fontSize: "9px", fontWeight: 700, padding: "2px 7px", borderRadius: "999px", background: p, color: pTxt }}>
-                2D · {active2d.label}
-              </span>
-              <span style={{ fontSize: "8.5px", fontWeight: 600, padding: "2px 7px", borderRadius: "999px", background: a, color: aTxt }}>
-                Top &amp; Side Studio
-              </span>
+          {show3d && structMode === "3d" && (
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", padding: "5px 8px", background: s, borderBottom: `1px solid ${sBdr}`, gap: "4px" }}>
+              <div style={{ display: "inline-flex", gap: "2px", background: "#fff", padding: "2px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                {[
+                  { id: "iso", label: "3D Isometric" },
+                  { id: "top", label: "Top" },
+                  { id: "side", label: "Side" },
+                  { id: "bottom", label: "Bottom" },
+                ].map((cam) => {
+                  const active = cam3d === cam.id;
+                  return (
+                    <button
+                      key={cam.id}
+                      type="button"
+                      onClick={() => setCam3d(cam.id)}
+                      style={{
+                        border: 0,
+                        fontSize: "8px",
+                        fontWeight: 600,
+                        padding: "3px 6px",
+                        borderRadius: "4px",
+                        background: active ? p : "transparent",
+                        color: active ? pTxt : "#475569",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {cam.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ display: "inline-flex", gap: "4px" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowMeasure((v) => !v)}
+                  style={{
+                    border: `1px solid ${showMeasure ? p : "#e2e8f0"}`,
+                    fontSize: "8px",
+                    fontWeight: 600,
+                    padding: "3px 6px",
+                    borderRadius: "4px",
+                    background: showMeasure ? p : "#fff",
+                    color: showMeasure ? pTxt : "#475569",
+                    cursor: "pointer",
+                  }}
+                >
+                  Measurements
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoRotate((v) => !v)}
+                  style={{
+                    border: `1px solid ${autoRotate ? p : "#e2e8f0"}`,
+                    fontSize: "8px",
+                    fontWeight: 600,
+                    padding: "3px 6px",
+                    borderRadius: "4px",
+                    background: autoRotate ? p : "#fff",
+                    color: autoRotate ? pTxt : "#475569",
+                    cursor: "pointer",
+                  }}
+                >
+                  Auto-Rotate
+                </button>
+              </div>
             </div>
           )}
 
@@ -415,16 +519,57 @@ function DetailReviewPreview({ draft, theme, mobile, mode = "detail" }) {
             </>
           ) : (
             <>
-              <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "8px 12px" }}>
-                <svg viewBox="0 0 240 165" width="100%" height="165" style={{ animation: "wsc3dOrbitBob 3.6s ease-in-out infinite" }}>
+              <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "8px 12px", position: "relative" }}>
+                <div style={{ position: "absolute", top: "8px", right: "8px", display: "flex", flexDirection: "column", gap: "4px", zIndex: 2 }}>
+                  {[
+                    { lbl: "+", fn: () => setZoom3d((z) => Math.min(+(z + 0.12).toFixed(2), 1.4)) },
+                    { lbl: "−", fn: () => setZoom3d((z) => Math.max(+(z - 0.12).toFixed(2), 0.75)) },
+                    { lbl: "↻", fn: () => { setZoom3d(1); setCam3d("iso"); } },
+                  ].map((b) => (
+                    <button
+                      key={b.lbl}
+                      type="button"
+                      onClick={b.fn}
+                      style={{
+                        width: "22px",
+                        height: "22px",
+                        borderRadius: "5px",
+                        border: "1px solid #cbd5e1",
+                        background: "#fff",
+                        color: "#0f172a",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        lineHeight: 1,
+                        padding: 0,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {b.lbl}
+                    </button>
+                  ))}
+                </div>
+                <svg
+                  viewBox="0 0 240 165"
+                  width="100%"
+                  height="165"
+                  style={{
+                    transform: `scale(${zoom3d})`,
+                    transition: "transform 0.2s ease",
+                    animation: autoRotate ? "wsc3dOrbitBob 3.6s ease-in-out infinite" : "none",
+                  }}
+                >
                   <defs>
                     <linearGradient id="wscPrevFacet" x1="0" y1="0" x2="1" y2="1">
                       <stop offset="0%" stopColor={stylePalette.fillA} />
                       <stop offset="100%" stopColor={stylePalette.fillB} />
                     </linearGradient>
                   </defs>
-                  <line x1="56" y1="18" x2="184" y2="18" stroke={stylePalette.stroke} strokeWidth="0.9" strokeDasharray="2 2" />
-                  <text x="120" y="13" textAnchor="middle" fontSize="9" fontWeight="600" fill={stylePalette.text}>Width: 6.55 mm</text>
+                  {showMeasure && (
+                    <>
+                      <line x1="56" y1="18" x2="184" y2="18" stroke={stylePalette.stroke} strokeWidth="0.9" strokeDasharray="2 2" />
+                      <text x="120" y="13" textAnchor="middle" fontSize="9" fontWeight="600" fill={stylePalette.text}>Width: 6.55 mm</text>
+                    </>
+                  )}
                   <g opacity={stylePalette.opacity}>
                     <polygon points="74,36 166,36 190,62 120,138 50,62" fill="url(#wscPrevFacet)" stroke={stylePalette.stroke} strokeWidth="1.5" />
                     <polygon points="74,36 166,36 144,62 96,62" fill={stylePalette.fillA} stroke={stylePalette.stroke} strokeWidth="1.1" />
@@ -438,9 +583,16 @@ function DetailReviewPreview({ draft, theme, mobile, mode = "detail" }) {
                     <line x1="74" y1="66" x2="120" y2="138" stroke={stylePalette.stroke} strokeWidth="0.85" />
                     <line x1="166" y1="66" x2="120" y2="138" stroke={stylePalette.stroke} strokeWidth="0.85" />
                   </g>
-                  <text x="200" y="88" fontSize="9" fontWeight="600" fill={stylePalette.text}>61.8%</text>
-                  <text x="16" y="156" fontSize="8.5" fontWeight="600" fill={stylePalette.text}>L/W: 1.01</text>
+                  {showMeasure && (
+                    <text x="200" y="88" fontSize="9" fontWeight="600" fill={stylePalette.text}>61.8%</text>
+                  )}
                 </svg>
+                <span style={{ position: "absolute", bottom: "6px", left: "8px", fontSize: "8px", fontWeight: 600, padding: "2px 6px", borderRadius: "5px", background: stylePalette.chipBg, border: `1px solid ${stylePalette.chipBorder}`, color: stylePalette.text }}>
+                  L/W Ratio: 0.99
+                </span>
+                <span style={{ position: "absolute", bottom: "6px", right: "8px", fontSize: "8px", fontWeight: 500, padding: "2px 6px", borderRadius: "5px", background: stylePalette.chipBg, border: `1px solid ${stylePalette.chipBorder}`, color: stylePalette.text }}>
+                  Drag to orbit · Scroll to zoom
+                </span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", padding: "7px 10px", background: stylePalette.chipBg, borderTop: `1px solid ${stylePalette.chipBorder}` }}>
                 <span style={{ fontSize: "8.5px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Anatomy:</span>

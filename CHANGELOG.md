@@ -1,5 +1,92 @@
 # Diamond Builder Changelog
 
+## 2026-12-26 — Responsive Fixes Across Storefront & Admin
+- Removed the vendor search box; the category buttons filter the list (`app/routes/app.stone-center.jsx`).
+
+## 2026-12-25 — Plan Features
+- Plans no longer list "Sample diamonds included", and the plan comparison has no sample diamonds row (`app/lib/plans.js`, `Plan` collection).
+
+## 2026-12-25 — Rate Us
+- The Dashboard's top bar has a **Rate Us** button that opens Shopify's review window. When Shopify doesn't allow it, a message says why and links to the App Store page once the app is listed (`app/components/useReviewRequest.js`, `app/routes/app.review-link.jsx`).
+- The Dashboard also asks for a review every 3 days until the merchant leaves one, starting 3 days after the first visit and only while the builder is live (`app/lib/review-prompt.js`). Shopify shows its window at most once in 60 days and 3 times a year.
+
+## 2026-12-25 — Upgrade Button
+- Stores on the Free plan see an **Upgrade** button in the Dashboard's top bar that opens the Plan page (`app/routes/app._index.jsx`, `app/routes/app.jsx`).
+- App embed messages no longer include the theme's name.
+
+## 2026-12-25 — Black Accent Color
+- The default accent color is now `#1A1A1A` (**Obsidian**), which replaces the Champagne choice (`app/lib/storefront-customization.js`). Stores that saved a color keep it.
+
+## 2026-12-25 — Live Status
+- The Dashboard shows a green **Live** badge next to its title in Shopify's top bar instead of the green bar. If the builder isn't live, a message says what to do (`app/lib/setup-status.js`).
+- The app embed is checked when the Dashboard opens and again when the merchant returns to its tab (`app/routes/app.embed-status.jsx`). Checking no longer discards unsaved changes.
+
+## 2026-12-25 — Dashboard Setup
+- **Step 2** now only holds the ring collections; the visible diamond categories have their own card (`app/routes/app._index.jsx`).
+- Additional strip collections are a dropdown with checkboxes that shows what is chosen (`app/components/CollectionMultiSelect.jsx`). Changing the primary collection replaces it instead of keeping the old one as an additional collection.
+- Added a View button for the primary collection.
+- Removed the storefront switch and **Sync Storefront Pages**. A paused builder can be turned on from the banner, and a deleted builder page is created again when the app is next opened.
+
+## 2026-12-25 — Ring Review Variant
+- The review page shows the ring's metal or color when it has that option, and no longer shows "Default Title" (`byor-strip.js`, `dr-builder.liquid`).
+- The review page keeps the ring variant the shopper picked, with its price. It used to switch back to the default variant.
+
+## 2026-12-25 — No Free Trial
+- Paid plans no longer have a 14-day free trial (`app/lib/plans.js`). The plan page only mentions a trial when a plan's stored `trialDays` is above 0.
+- The Free card shows the **Current plan** tag when no paid plan is active (`app/routes/app.plan.jsx`).
+
+## 2026-12-25 — CSV Import Fix
+- **CSVs with extra columns import again (`app/vendor-import.server.js`)**: A column the app doesn't know, such as `markupPrice`, made the whole import fail. Those columns are now ignored.
+- A feed whose first import fails is no longer left behind empty, and syncing a feed now reports the real result (`app/routes/app.stone-center.jsx`).
+- Removed the **All** tab from the Stone Center vendor list.
+
+## 2026-12-25 — Honest Plans & Own Diamond Limits
+- **Plan text (`app/lib/plans.js`)**: Removed features the app doesn't have (earring and pendant builders, AI score, Nivoda, engraving, logo removal, add-ons, CSS, language manager) from the plans and comparison table.
+- **Own diamond limits (`app/data/own-diamond-limits.js`)**: Free shows 10% of each of the store's own feeds, Basic up to 1,000 stones in total, Advance all. Applied to listings, filters, detail pages, recent activity and the cart.
+- **CSV upload limit**: 5 MB, checked in the browser and on the server.
+- **Plan page** opens on yearly prices, except for merchants already paying monthly.
+
+## 2026-12-25 — Automatic Deploy Retry
+- A failed VPS deploy is re-run automatically on a new GitHub runner, up to 3 attempts (`.github/workflows/retry-deploy.yml`). An unreachable VPS now fails in about a minute instead of over two.
+
+## 2026-12-25 — Shorter Cart Line Details
+- Cart lines no longer list the report number, shape, carat, color, clarity, cut, measurements, diamond price, setting price, combined total or detail link (`byor-strip.js`). The title, SKU, certificate lab and paired setting stay, and the full specs remain on the diamond's Shopify product.
+
+## 2026-12-25 — Retail Price Filter & Sorting, Remove Button, Unused Switches
+- **Price filter, sorting and slider range (`app/lib/retail-price-query.js`, `app/data/diamonds.js`)**: These now use the store's marked-up price instead of the supplier price. One store-wide markup is converted to a supplier price range so the `price` index still applies; supplier, category or tiered markups are calculated in MongoDB. Stone Center price limits now also apply to the marked-up price.
+- **Removing a chosen diamond or setting (`byor-strip.js`)** and **Choose Setting on recommended diamond cards (`diamond-view.js`)**: Both called functions that didn't exist.
+- **Removed the "Complimentary Engraving" and "Verified Customer Reviews" switches** from Customize, its preview and Sidekick, because the storefront never used them.
+
+## 2026-12-25 — App Renamed to WS Diamond Ring Builder
+- The login page, Help page, FAQ and cart error text now use the app's new name. The theme app embed is still called **Diamond Ring Builder**, as shown in the theme editor.
+
+## 2026-12-25 — App Store Review Fixes, Signed Cart Requests & Consistent Markup
+- **Signed cart requests (`app/routes/api.proxy.cart-prepare.js`, `shopify.app.toml`, `byor-strip.js`)**: The public `/api/cart-prepare` endpoint is removed. The storefront now calls `/apps/diamond-builder/cart-prepare` through the Shopify app proxy, and the shop comes from Shopify's signature. Ring names come from Shopify, and product lookup by SKU only matches products this app created.
+- **Markup applied everywhere (`app/data/diamonds.js`, `app/data/cart-jit.js`, `app/routes/api.diamonds.js`, `app/routes/api.sidekick.js`)**: The detail page, recent activity, cart and Sidekick search now use the store's marked-up price and vendor selection, like the listing. `/api/diamonds` and `/embed/diamonds` return no stones without an installed `shop`, so supplier prices are not public.
+- **No uncharged diamonds**: The `properties_only` fallback is removed. If a diamond has no price or its Shopify product can't be created or published, nothing is added to the cart and the shopper sees why.
+- **No built-in store promises (`diamond-view.js`, `byor-strip.js`, `DetailReviewPreview.jsx`)**: Removed fixed shipping, returns, warranty, gift and delivery-date claims that merchants never entered.
+- **App Store requirements**: `/auth/login` no longer asks for a shop domain, and the Brevo chat loads after App Bridge (`app/lib/chat-widget.js`).
+- **Scopes**: Removed unused `write_metaobjects` and `write_metaobject_definitions` (and the template's example metaobject); added `write_app_proxy`.
+
+## 2026-12-25 — Storefront Config Guard for Products Without an Image
+- **Missing featured image (`extensions/theme-extension/blocks/dr-builder.liquid`)**: `__WSC_DR_CONFIG__.product.image` now outputs an empty string when a product has no featured image, instead of passing a blank value to `image_url`, which could output a Liquid error into the inline config script.
+=======
+## 2026-12-26 — Responsive Fixes Across Storefront & Admin
+- **Storefront (`dr-builder.css`, `diamond-structure-3d.js`)**: On phones the floating Detail CTA shows only its button, listing card actions wrap below the price when space is tight, stacked BYOR strip cells no longer clip "Change" and the total, and the 2D/3D structure viewer keeps its controls, measurements, and anatomy row clear of each other.
+- **Merchant admin (`app.customize.jsx`, `app.stone-center.jsx`)**: The Customize page no longer overflows below 420px, Stone Center overview figures wrap, and range-limit, pricing-tier, and custom-field rows reflow in narrow modals.
+- **Super admin (`app/lib/admin/styles.js`)**: Below 900px the menu is one swipeable row beside a compact account bar, and the Diamonds filter buttons stay inside their card at 901–1100px.
+
+## 2026-12-26 — Customize Preview Runs the Real Storefront UI
+- **Live preview (`app/components/CustomizePreviewPane.jsx`, `app/features/storefront-preview/boot.js`, `app/lib/storefront-preview.js`, `app/routes/storefront-preview.js`, `app/routes/storefront-preview_.assets.$file.js`)**:
+  - Replaced the hand-drawn Listing / Detail / Review mock-ups with an iframe that loads the unmodified theme-extension scripts and `dr-builder.css` with the unsaved draft, real store stones, and one real ring setting, at true device width (1280px / 375px).
+  - Shopper storage, cart calls, and navigation are sandboxed inside the preview. Sample stones or a sample ring appear only when the store has none.
+- **Shared payload (`app/data/store-setting.js`)**: Extracted `buildStorefrontSettingPayload()` so the Shop Metafield and the preview use the same settings object.
+
+## 2026-12-26 — Customize Settings Applied on the Storefront & Mobile Detail Width
+- **Settings that were saved but ignored (`extensions/theme-extension/assets/byor-strip.js`)**: `resolveCustomization()` now passes through `defaultStartWith`, `certificateLogos`, `showSimilarDiamonds`, `showRecentlyViewed`, `showRecentActivity`, and `showDetailExtras`.
+- **Start with Setting in every strip style (`byor-strip.js`)**: Strip styles 2, 3, and 4 now order, number, and highlight their steps from the start-with flow, matching styles 1 and 5.
+- **Change / Remove / Start Over (`byor-strip.js`)**: Added the missing `setStartWithFlow()` helper; its absence threw an error that stopped the strip from refreshing after a selection was cleared.
+- **Mobile Detail width (`dr-builder.css`)**: `.wsc-pdp-hero` uses `minmax(0, 1fr)` and the trust badges wrap, so the page no longer scrolls sideways at 375px.
 ## 2026-12-25 — Stone Center Vendors
 - Removed the vendor search box; the category buttons filter the list (`app/routes/app.stone-center.jsx`).
 

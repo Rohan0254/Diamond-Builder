@@ -517,6 +517,10 @@ export const ADMIN_CSS = `
   .sa-login__title { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
   .sa-login__hint { margin: 0 0 18px; color: var(--sa-subdued); }
 
+  @media (max-width: 1100px) {
+    .sa-diamond-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .sa-diamond-filter-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  }
   @media (max-width: 900px) {
     .sa-diamond-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .sa-diamond-filter-actions { grid-column: 1 / -1; justify-content: flex-end; }
@@ -527,14 +531,24 @@ export const ADMIN_CSS = `
       height: auto;
       width: 100%;
       flex: 0 0 auto;
+      flex-flow: row wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
       border-right: 0;
       border-bottom: 1px solid var(--sa-border);
     }
-    .sa-nav { flex-direction: row; flex-wrap: wrap; }
-    .sa-nav__link { border: 1px solid var(--sa-border); }
+    /* One swipeable row, below the brand and account. */
+    .sa-nav { order: 3; flex: 0 0 100%; flex-direction: row; gap: 6px; overflow-x: auto; }
+    .sa-nav__heading { display: none; }
+    .sa-nav__link { flex-shrink: 0; border: 1px solid var(--sa-border); }
+    .sa-sidebar__footer { margin: 0; flex-direction: row; align-items: center; }
+    .sa-user { padding: 0; border: 0; background: none; }
     .sa-main { padding: 20px 16px 40px; }
   }
   @media (max-width: 520px) {
+    .sa-user__meta { display: none; }
     .sa-diamond-filters { grid-template-columns: minmax(0, 1fr); }
     .sa-diamond-filter-actions { grid-column: auto; justify-content: flex-start; }
     .sa-diamond-inventory { padding: 12px; }

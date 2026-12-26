@@ -1,6 +1,9 @@
 /* eslint-disable react/prop-types -- internal admin preview component */
 
 function previewTotals(previewState) {
+  if (previewState === "listing" || previewState === "detail") {
+    return { hasD: false, hasS: false, activeStep: 1, total: previewState === "detail" ? "$6,850" : "$0" };
+  }
   if (previewState === "empty" || previewState === "setting") {
     return { hasD: false, hasS: true, activeStep: 1, total: "$1,250" };
   }
