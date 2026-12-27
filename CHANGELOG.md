@@ -1,5 +1,12 @@
 # Diamond Builder Changelog
 
+## 2026-12-27 — Touch & Small Screen Fixes
+- Small controls (Change / Start Over links, info icons, Back to All, color and clarity grades) have larger tap areas on touch screens (`dr-builder.css`, `app/components/InfoIconButton.jsx`).
+- Diamond card buttons no longer slide open when tapped; the slide-open label stays on desktop hover.
+- The Detail page's floating bar is also slim on tablets, and its four thumbnails stay in one row at 320px.
+- Step strip style 2 fits phones without swiping; only a long stone or ring name is shortened.
+- `/embed/diamonds`: the list table scrolls inside its own box, and **Previous** / **Next** work again (`app/routes/embed.diamonds.jsx`).
+
 ## 2026-12-26 — Responsive Fixes Across Storefront & Admin
 - Removed the vendor search box; the category buttons filter the list (`app/routes/app.stone-center.jsx`).
 

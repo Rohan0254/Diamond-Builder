@@ -75,7 +75,7 @@ export default function DiamondsStandalonePreview() {
     const next = new URLSearchParams(searchParams);
     if (!value) next.delete(key);
     else next.set(key, value);
-    next.set("page", "1");
+    if (key !== "page") next.set("page", "1");
     setSearchParams(next);
   };
 
@@ -99,6 +99,7 @@ export default function DiamondsStandalonePreview() {
         .wsc-standalone-media { height: 190px; background: #f8fafc; display: flex; align-items: center; justify-content: center; padding: 12px; }
         .wsc-standalone-media img { max-width: 100%; max-height: 100%; object-fit: contain; }
         .wsc-standalone-body { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+        .wsc-standalone-scroll { overflow-x: auto; }
         .wsc-standalone-table { width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; background: #fff; font-size: 13px; }
         .wsc-standalone-table th, .wsc-standalone-table td { padding: 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
         .wsc-standalone-table th { background: #f8fafc; color: #475569; }
@@ -150,6 +151,7 @@ export default function DiamondsStandalonePreview() {
       {diamonds.length === 0 ? (
         <div className="wsc-standalone-card" style={{ padding: "24px", textAlign: "center" }}>No diamonds found for this category.</div>
       ) : viewMode === "list" ? (
+        <div className="wsc-standalone-scroll">
         <table className="wsc-standalone-table">
           <thead>
             <tr><th>Title</th><th>Shape</th><th>Carat</th><th>Color</th><th>Clarity</th><th>Cut</th><th>Price</th></tr>
@@ -168,6 +170,7 @@ export default function DiamondsStandalonePreview() {
             ))}
           </tbody>
         </table>
+        </div>
       ) : (
         <div className="wsc-standalone-grid">
           {diamonds.map((d) => (

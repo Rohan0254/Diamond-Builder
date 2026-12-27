@@ -198,6 +198,14 @@ main:has(> .wsc-strip--sticky) {
   .wsc-arch-cell:last-child { border-bottom: none; }
   .wsc-strip-s2 { border-radius: 14px; }
 }
+/* Phones: all three pills fit. Badges are dropped and only a long stone or ring name is shortened. */
+@media (max-width: 480px) {
+  .wsc-strip-s2 { padding: 8px; }
+  .wsc-pill-track { width: 100%; box-sizing: border-box; }
+  .wsc-pill-item { flex: 1 0 auto; justify-content: center; padding: 7px 6px; }
+  .wsc-pill-num { display: none; }
+  .wsc-pill-item:not(:last-child) > span:last-child { max-width: calc(50vw - 96px); overflow: hidden; text-overflow: ellipsis; }
+}
 
 /* ---------- Choose Setting CTA & Review Box (?review=1 UI refined) ---------- */
 html.wsc-is-ring-product form[data-wsc-ring-form="1"] add-to-cart-component:not(:has(.wsc-choose-btn)),
@@ -3338,7 +3346,7 @@ button.wsc-dims-nav-btn:hover {
   .wsc-pdp-rail {
     order: 2;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
     gap: 6px;
     width: 100%;
   }
@@ -5193,9 +5201,10 @@ button.wsc-scale-cell.is-active.is-stone::after {
   pointer-events: auto !important;
   transform: translate(-50%, 0) !important;
 }
-/* Phones: only the button, so the bar does not cover the gallery. */
-@media (max-width: 640px) {
+/* Phones and tablets: only the button, so the bar does not cover the gallery. */
+@media (max-width: 900px) {
   .wsc-pdp-bottom-cta { padding: 8px !important; }
+  .wsc-pdp-bottom-cta .wsc-choose-btn { width: 100%; }
   .wsc-pdp-bottom-cta .wsc-bottom-cta-copy { display: none; }
 }
 
@@ -5429,3 +5438,24 @@ button.wsc-scale-cell.is-active.is-stone::after {
   .wsc-pdp-struct-host .wsc-2d-anatomy-row > * { flex-shrink: 0; }
 }
 
+/* Touch: labels never slide open on tap (the wide pill does not fit a phone card). */
+@media (hover: none), (max-width: 520px) {
+  .wsc-lcard-actions .wsc-lcard-cart,
+  .wsc-lcard-actions .wsc-lcard-choose { max-width: 36px !important; padding: 0 9px !important; }
+  .wsc-lcard-actions .wsc-btn-pill-text { max-width: 0 !important; margin-right: 0 !important; opacity: 0 !important; }
+}
+
+/* Touch: extend the tap area of small controls without changing how they look. */
+@media (hover: none), (max-width: 640px) {
+  .wsc-link-action,
+  .wsc-compare-rm,
+  .wsc-detail-back,
+  .wsc-scale-info-btn,
+  .wsc-struct-toggle-btn { position: relative; }
+  .wsc-link-action::after,
+  .wsc-compare-rm::after,
+  .wsc-detail-back::after,
+  .wsc-scale-info-btn::after { content: ""; position: absolute; inset: -10px -8px; }
+  .wsc-struct-toggle-btn::after { content: ""; position: absolute; inset: -8px 0; }
+  button.wsc-scale-cell { min-height: 34px; }
+}

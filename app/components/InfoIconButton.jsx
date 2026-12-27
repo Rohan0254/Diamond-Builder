@@ -45,6 +45,7 @@ export function InfoIconButton({ text }) {
           else show();
         }}
         style={{
+          position: "relative",
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
@@ -56,6 +57,8 @@ export function InfoIconButton({ text }) {
           lineHeight: 1,
         }}
       >
+        {/* Larger tap area around the 14px icon, without affecting layout. */}
+        <span aria-hidden="true" style={{ position: "absolute", inset: "-8px" }} />
         <svg
           width="14"
           height="14"
