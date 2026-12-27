@@ -11,6 +11,11 @@
 
 import prisma from "./db.server";
 import {
+  isBrevoConfigured,
+  sendSupportTicketAdminEmail,
+  sendSupportTicketUserConfirmation,
+} from "./email.server";
+import {
   buildSupportTicketRecord,
   normalizeSupportEmail,
   normalizeSupportText,
@@ -158,6 +163,22 @@ export async function createSupportTicket({
  * stored leaves the ticket intact and is reported separately.
  */
 export async function notifySupportTicket(ticket, env = process.env) {
+  if (isBrevoConfigured(env)) {
+    const [adminRes, userRes] = await Promise.all([
+      sendSupportTicketAdminEmail(ticket, env),
+      sendSupportTicketUserConfirmation(ticket, env),
+    ]);
+    const anySent = Boolean(adminRes?.sent || userRes?.sent);
+    return {
+      sent: anySent,
+      reason: adminRes?.sent
+        ? "brevo-ok"
+        : adminRes?.reason || userRes?.reason || "brevo-error",
+      admin: adminRes,
+      user: userRes,
+    };
+  }
+
   const webhookUrl =
     typeof env?.SUPPORT_EMAIL_WEBHOOK_URL === "string"
       ? env.SUPPORT_EMAIL_WEBHOOK_URL.trim()

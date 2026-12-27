@@ -1,6 +1,7 @@
 import { Form, Link, useActionData, useLoaderData } from "react-router";
 import prisma from "../db.server";
 import { requireStaff } from "../admin-auth.server";
+import { sendTicketStatusUpdateEmail } from "../email.server";
 import { PERMISSIONS } from "../lib/admin/roles";
 import {
   TICKET_STATUSES,
@@ -128,10 +129,16 @@ export const action = async ({ request }) => {
   console.info(
     `[admin] ${staff.email} moved ticket ${ticket.ticketId} to ${status}`,
   );
+  const emailResult = await sendTicketStatusUpdateEmail(
+    ticket,
+    status,
+    TICKET_STATUS_LABELS[status],
+  );
+  const emailNote = emailResult?.sent ? " Customer notified by email." : "";
 
   return {
     ok: true,
-    message: `Ticket ${ticket.ticketId} moved to ${TICKET_STATUS_LABELS[status]}.`,
+    message: `Ticket ${ticket.ticketId} moved to ${TICKET_STATUS_LABELS[status]}.${emailNote}`,
   };
 };
 
