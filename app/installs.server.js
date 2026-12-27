@@ -6,6 +6,10 @@
 
 import prisma from "./db.server";
 import {
+  sendAppInstallAdminEmail,
+  sendAppUninstallAdminEmail,
+} from "./email.server";
+import {
   INSTALL_STATUS,
   buildInstallationWhere,
   normalizeShopDomain,
@@ -51,7 +55,7 @@ export async function recordShopInstalled({
     });
 
     if (!existing) {
-      return prisma.shopInstallation.create({
+      const created = await prisma.shopInstallation.create({
         data: {
           shop: shopDomain,
           status: INSTALL_STATUS.INSTALLED,
@@ -60,10 +64,17 @@ export async function recordShopInstalled({
           lastEventAt: now,
         },
       });
+      sendAppInstallAdminEmail({
+        shop: shopDomain,
+        name: created.name,
+        email: created.email,
+        reinstalled: false,
+      }).catch(() => {});
+      return created;
     }
 
     if (existing.status === INSTALL_STATUS.UNINSTALLED) {
-      return prisma.shopInstallation.update({
+      const updated = await prisma.shopInstallation.update({
         where: { shop: shopDomain },
         data: {
           ...fields,
@@ -73,6 +84,13 @@ export async function recordShopInstalled({
           reinstallCount: { increment: 1 },
         },
       });
+      sendAppInstallAdminEmail({
+        shop: shopDomain,
+        name: updated.name,
+        email: updated.email,
+        reinstalled: true,
+      }).catch(() => {});
+      return updated;
     }
 
     if (Object.keys(fields).length === 0) return existing;
@@ -121,8 +139,8 @@ export async function recordShopUninstalled({
         profile?.shopifyShopId,
     });
 
-    return existing
-      ? prisma.shopInstallation.update({
+    const saved = existing
+      ? await prisma.shopInstallation.update({
           where: { shop: shopDomain },
           data: {
             ...fields,
@@ -131,7 +149,7 @@ export async function recordShopUninstalled({
             lastEventAt: now,
           },
         })
-      : prisma.shopInstallation.create({
+      : await prisma.shopInstallation.create({
           data: {
             shop: shopDomain,
             status: INSTALL_STATUS.UNINSTALLED,
@@ -141,6 +159,12 @@ export async function recordShopUninstalled({
             lastEventAt: now,
           },
         });
+    sendAppUninstallAdminEmail({
+      shop: shopDomain,
+      name: saved.name,
+      email: saved.email,
+    }).catch(() => {});
+    return saved;
   } catch (error) {
     console.error(
       `[installs] could not record the uninstall of ${shopDomain}`,

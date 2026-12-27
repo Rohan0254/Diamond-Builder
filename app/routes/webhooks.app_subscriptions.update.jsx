@@ -12,6 +12,7 @@ import {
 } from "../lib/billing";
 import { getPlan } from "../lib/plans";
 import { getPlans } from "../plans.server";
+import { sendPlanChangeAdminEmail } from "../email.server";
 
 /**
  * Handles the `app_subscriptions/update` webhook.
@@ -62,22 +63,36 @@ export const action = async ({ request }) => {
   if (subscription) {
     // Match the authoritative Shopify price against the live (database) plans.
     const plans = await getPlans();
-    await upsertSubscriptionFromShopify({
+    const fallbackPlan = getPlan(local?.planKey, plans);
+    const updated = await upsertSubscriptionFromShopify({
       shop,
       subscription,
-      fallbackPlan: getPlan(local?.planKey, plans),
+      fallbackPlan,
       plans,
     });
+    sendPlanChangeAdminEmail({
+      shop,
+      planName: updated?.planName ?? fallbackPlan?.name ?? local?.planKey,
+      status: updated?.status ?? mapShopifySubscriptionStatus(subscription.status),
+      previousStatus: local?.status ?? null,
+    }).catch(() => {});
   } else if (local) {
+    const nextStatus = mapShopifySubscriptionStatus(webhookStatus);
     await prisma.appSubscription.update({
       where: { id: local.id },
       data: {
-        status: mapShopifySubscriptionStatus(webhookStatus),
-        ...(mapShopifySubscriptionStatus(webhookStatus) === "CANCELLED"
+        status: nextStatus,
+        ...(nextStatus === "CANCELLED"
           ? { cancelledAt: local.cancelledAt ?? new Date() }
           : {}),
       },
     });
+    sendPlanChangeAdminEmail({
+      shop,
+      planName: local.planName ?? local.planKey,
+      status: nextStatus,
+      previousStatus: local.status ?? null,
+    }).catch(() => {});
   }
 
   return new Response();
