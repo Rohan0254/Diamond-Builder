@@ -1,5 +1,17 @@
 # Diamond Builder Changelog
 
+## 2026-12-29 — Sticky BYOR Strip Navbar Fix, Non-Destructive Change Flow & Cleanup
+- **Sticky BYOR Strip Stacking & Offset (`extensions/theme-extension/assets/dr-builder.css`, `byor-strip.js`)**:
+  - Expanded header `z-index: 40 !important` selectors to include Shopify OS 2.0 header wrappers (`.shopify-section-group-header-group`, `.section-header`, `[id$="__header"].shopify-section`) so the theme navbar stays above `.wsc-strip--sticky` (`z-index: 25`).
+  - Removed the lagging `transition: top 0.14s ease-out` on `.wsc-strip--sticky`, added `MutationObserver` + `transitionend` syncing on header wrappers, published `--wsc-sticky-top` and `--wsc-strip-height` on `:root`, and replaced the hardcoded side-filter column `top: 104px` with `calc(var(--wsc-sticky-top, 0px) + var(--wsc-strip-height, 84px) + 16px)`.
+- **BYOR Flows (`extensions/theme-extension/assets/byor-strip.js`)**:
+  - Switched **Change** / **Edit** buttons across Styles 1, 3, 4 and the Review summary box to `data-wsc-change="diamond|setting"`: clicking **Change** resolves the saved category/collection URL first, clears only the selected part being changed (preserving the paired item and updating step order), re-renders immediately, and navigates (or scrolls smoothly on the same listing). Also wired completed step links in **Style 2** and **Style 5** to `data-wsc-change` and added a **Start Over** link to **Style 5** when an item is selected.
+  - Added `normalizePathname()`, `resolveDiamondListingUrl()`, and `resolveSettingCollectionUrl()` so changing a diamond returns to its own category page (`natural`, `lab`, `gemstones`, `colored`, `naturalColored`), changing a setting returns to its saved `collectionUrl`, and same-page changes smoothly scroll to the catalog grid.
+  - Updated `Choose This Setting` to record `collectionUrl` and `setStartWithFlow("setting")` (when chosen first), updated `chooseDiamond()` to record `pageType`, append `&from=<pageType>` to `detailUrl`, and set `setStartWithFlow("diamond")` (when chosen first), and fixed `openDiamondSelectedPopup()` so replacing a diamond when a setting is already paired always routes straight to Review.
+- **Dead Code Removal & Render Guards (`extensions/theme-extension/assets/byor-strip.js`)**:
+  - Removed the duplicate `setStartWithFlow()` definition and two unreachable `if (false && ...)` blocks (~145 lines of disabled inline setting filter bar and setting-only fallback button).
+  - Guarded `:root` token application (`rootTokensApplied`) and `strip.innerHTML` writes (`strip.dataset.wscMarkup`) against redundant updates, and consolidated `[data-wsc-start-with]` clicks into the single delegated listener.
+
 ## 2026-12-27 — Touch & Small Screen Fixes
 - Small controls (Change / Start Over links, info icons, Back to All, color and clarity grades) have larger tap areas on touch screens (`dr-builder.css`, `app/components/InfoIconButton.jsx`).
 - Diamond card buttons no longer slide open when tapped; the slide-open label stays on desktop hover.

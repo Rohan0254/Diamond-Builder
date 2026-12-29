@@ -40,6 +40,9 @@ main:has(.wsc-builder-mount) .page-width--narrow {
 /* ---------- 5 Selectable BYOR Strip Designs ---------- */
 /* Keep Shopify OS 2.0 site headers/navbars above the sticky builder strip */
 .shopify-section-header-sticky,
+.shopify-section-group-header-group,
+.section-header,
+[id$="__header"].shopify-section,
 sticky-header,
 #shopify-section-header,
 .site-header,
@@ -81,7 +84,6 @@ main:has(> .wsc-strip--sticky) {
   background: #ffffff;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
-  transition: top 0.14s ease-out;
 }
 
 .wsc-strip-svg { width: 17px; height: 17px; flex-shrink: 0; }
@@ -758,8 +760,8 @@ html.wsc-is-ring-review shopify-accelerated-checkout {
   }
 
   body:has(.wsc-strip--sticky) .wsc-catalog-shell--side .wsc-filters-col {
-    top: 104px;
-    max-height: calc(100vh - 116px);
+    top: calc(var(--wsc-sticky-top, 0px) + var(--wsc-strip-height, 84px) + 16px);
+    max-height: calc(100vh - var(--wsc-sticky-top, 0px) - var(--wsc-strip-height, 84px) - 28px);
   }
 }
 
