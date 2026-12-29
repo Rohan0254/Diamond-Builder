@@ -31,8 +31,25 @@ main:has(.wsc-builder-mount) .page-width--narrow {
   box-sizing: border-box !important;
 }
 
-/* The builder shows its own heading, so hide the Shopify page title above it. */
+/* The builder shows its own heading, so hide the Shopify page title on integrated pages via CSS to prevent load flicker. */
 .shopify-section:has(.wsc-builder-mount) .main-page-title,
+.shopify-section:has(.wsc-builder-mount) .page-title,
+.shopify-section:has(.wsc-builder-mount) .page__title,
+.shopify-section:has(.wsc-builder-mount) .page-header,
+.shopify-section:has(.wsc-builder-mount) .section-header__title,
+.shopify-section:has(.wsc-builder-mount) h1:not(.wsc-builder-mount *),
+main:has(.wsc-builder-mount) .main-page-title,
+main:has(.wsc-builder-mount) .page-title,
+main:has(.wsc-builder-mount) .page__title,
+main:has(.wsc-builder-mount) .page-header,
+main:has(.wsc-builder-mount) .section-header__title,
+main:has(.wsc-builder-mount) h1:not(.wsc-builder-mount *),
+#MainContent:has(.wsc-builder-mount) .main-page-title,
+#MainContent:has(.wsc-builder-mount) .page-title,
+#MainContent:has(.wsc-builder-mount) .page__title,
+#MainContent:has(.wsc-builder-mount) .page-header,
+#MainContent:has(.wsc-builder-mount) .section-header__title,
+#MainContent:has(.wsc-builder-mount) h1:not(.wsc-builder-mount *),
 .wsc-theme-heading-hidden {
   display: none !important;
 }
@@ -938,13 +955,28 @@ input[type="range"].wsc-dual-input::-moz-range-thumb {
   justify-content: center;
   width: 14px;
   height: 14px;
+  padding: 0;
+  background: transparent;
   border-radius: 999px;
   border: 1px solid #9ca3af;
+  font-family: inherit;
   font-size: 9px;
   font-weight: 600;
+  line-height: 1;
   color: #6b7280;
   margin-left: 4px;
   cursor: help;
+}
+
+.wsc-info-tip:hover,
+.wsc-info-tip:focus-visible {
+  border-color: var(--wsc-primary, #111827);
+  color: var(--wsc-primary, #111827);
+}
+
+.wsc-info-tip:focus-visible {
+  outline: 2px solid var(--wsc-primary, #111827);
+  outline-offset: 2px;
 }
 
 /* ---------- UPPER VIEW FILTER BOARD ---------- */
@@ -1734,6 +1766,89 @@ button.wsc-up-more-head {
   transition: opacity 0.14s ease;
 }
 .wsc-apply-btn:hover { opacity: 0.92; }
+
+/* ---------- Listing Search Bar ---------- */
+.wsc-search-bar {
+  margin: 0 0 12px;
+}
+
+.wsc-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 420px;
+}
+
+.wsc-search-icon {
+  position: absolute;
+  left: 12px;
+  color: #6b7280;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+input.wsc-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 34px 0 36px;
+  border: 1px solid #e7e2dc;
+  border-radius: var(--wsc-btn-radius, 8px);
+  background: #ffffff;
+  color: #111827;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input.wsc-search-input::placeholder {
+  color: #9ca3af;
+}
+
+input.wsc-search-input:focus {
+  border-color: var(--wsc-primary, #111827);
+  box-shadow: 0 0 0 2px rgba(17, 24, 39, 0.08);
+}
+
+input.wsc-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  display: none;
+}
+
+button.wsc-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.wsc-search-clear[hidden] {
+  display: none !important;
+}
+
+button.wsc-search-clear:hover {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+@media (max-width: 640px) {
+  .wsc-search-box {
+    max-width: 100%;
+  }
+}
 
 /* ---------- Listing Toolbar, Cards & List View ---------- */
 .wsc-toolbar {
@@ -4785,6 +4900,76 @@ button.wsc-scale-cell.is-active.is-stone::after {
 
 .wsc-toast.is-visible { opacity: 1; transform: translateY(0); }
 .wsc-toast-dot { display: inline-block !important; width: 7px; height: 7px; border-radius: 999px; background: #34d399; flex-shrink: 0; }
+.wsc-toast--error { background: #7f1d1d; }
+.wsc-toast--error .wsc-toast-dot { background: #f87171; }
+
+@keyframes wsc-cart-spin {
+  to { transform: rotate(360deg); }
+}
+
+.wsc-lcard-cart.is-cart-loading,
+.wsc-lcard-cart.is-cart-success,
+.wsc-lcard-cart.is-cart-error {
+  position: relative;
+}
+
+.wsc-lcard-cart.is-cart-loading,
+#wsc-pdp-cart-direct-btn.is-cart-loading,
+#wsc-add-loose-btn.is-cart-loading {
+  opacity: 0.78;
+  cursor: wait;
+}
+
+.wsc-lcard-cart.is-cart-loading svg {
+  opacity: 0;
+}
+
+.wsc-lcard-cart.is-cart-loading .wsc-btn-pill-text {
+  max-width: 0 !important;
+  margin-right: 0 !important;
+  opacity: 0 !important;
+}
+
+.wsc-lcard-cart.is-cart-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: wsc-cart-spin 0.65s linear infinite;
+}
+
+.wsc-lcard-cart.is-cart-success,
+#wsc-pdp-cart-direct-btn.is-cart-success,
+#wsc-add-loose-btn.is-cart-success {
+  border-color: #16a34a !important;
+  color: #166534 !important;
+  background: #dcfce7 !important;
+}
+
+.wsc-lcard-cart.is-cart-error,
+#wsc-pdp-cart-direct-btn.is-cart-error,
+#wsc-add-loose-btn.is-cart-error {
+  border-color: #dc2626 !important;
+  color: #991b1b !important;
+  background: #fee2e2 !important;
+}
+
+.wsc-cart-inline-err {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .wsc-hidden-control { display: none !important; }
 
 @media (max-width: 768px) {

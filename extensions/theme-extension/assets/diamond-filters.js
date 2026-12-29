@@ -681,13 +681,14 @@
     }).join("");
   }
 
-  function infoIconHtml(tip) {
+  function infoIconHtml(tip, label) {
+    var ariaLabel = label ? label + " info: " + tip : tip;
     return (
-      '<span class="wsc-info-tip" title="' +
+      '<button type="button" class="wsc-info-tip" title="' +
       esc(tip) +
       '" aria-label="' +
-      esc(tip) +
-      '">i</span>'
+      esc(ariaLabel) +
+      '">i</button>'
     );
   }
 
@@ -1237,7 +1238,8 @@
           infoIconHtml(
             colourMode === "fancy"
               ? "Select gemstone or fancy stone color hues available in our catalog."
-              : "Color grades D (colorless) through faint or fancy colors."
+              : "Color grades D (colorless) through faint or fancy colors.",
+            "Color"
           ) +
           "</span>" +
           (state.color
@@ -1254,7 +1256,7 @@
       row2Cards.push(
         '<div class="wsc-up-card">' +
           '<div class="wsc-up-card-head"><span class="wsc-up-card-label">Clarity ' +
-          infoIconHtml("Flawless (FL) through Included grades.") +
+          infoIconHtml("Flawless (FL) through Included grades.", "Clarity") +
           "</span>" +
           (state.clarity
             ? '<button type="button" class="wsc-sec-clear" data-wsc-clear-field="clarity">Clear</button>'
@@ -1276,7 +1278,7 @@
     if (spec.cuts.length) {
       moreCards.push(
         '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Cut ' +
-          infoIconHtml("Brilliance and light performance grade.") +
+          infoIconHtml("Brilliance and light performance grade.", "Cut") +
           "</span></div>" +
           buildSteppedQualityHtml("cut", spec.cuts, state.cut, "Cut") +
           "</div>"
@@ -1285,7 +1287,7 @@
     if (spec.polishes.length) {
       moreCards.push(
         '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Polish ' +
-          infoIconHtml("Surface smoothness on stone facets.") +
+          infoIconHtml("Surface smoothness on stone facets.", "Polish") +
           "</span></div>" +
           buildSteppedQualityHtml("polish", spec.polishes, state.polish, "Polish") +
           "</div>"
@@ -1294,7 +1296,7 @@
     if (spec.symmetries.length) {
       moreCards.push(
         '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Symmetry ' +
-          infoIconHtml("Precision of facet alignment.") +
+          infoIconHtml("Precision of facet alignment.", "Symmetry") +
           "</span></div>" +
           buildSteppedQualityHtml("symmetry", spec.symmetries, state.symmetry, "Symmetry") +
           "</div>"
@@ -1303,7 +1305,7 @@
     if (spec.fluorescences.length) {
       moreCards.push(
         '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Fluorescence ' +
-          infoIconHtml("UV light glow strength.") +
+          infoIconHtml("UV light glow strength.", "Fluorescence") +
           "</span></div>" +
           buildSteppedQualityHtml("fluorescence", spec.fluorescences, state.fluorescence, "Fluorescence") +
           "</div>"
@@ -1368,7 +1370,7 @@
         '<div class="wsc-inline-box wsc-inline-box--sm"><input type="number" min="' + lr.min + '" max="' + lr.max + '" step="0.05" data-wsc-num="maxLwRatio" value="' + esc(state.maxLwRatio || "") + '" placeholder="' + lr.max.toFixed(2) + '"></div></div>';
       moreCards.push(
         '<div class="wsc-up-card wsc-up-card--sub"><div class="wsc-up-card-head"><span class="wsc-up-card-label">Length / Width Ratio ' +
-          infoIconHtml("Ratio of stone length divided by width.") +
+          infoIconHtml("Ratio of stone length divided by width.", "Length / Width Ratio") +
           "</span>" +
           lwInputs +
           "</div>" +
@@ -2339,6 +2341,7 @@
         onChange(
           Object.assign(cleared, {
             shape: "",
+            search: "",
             cut: "",
             polish: "",
             symmetry: "",
