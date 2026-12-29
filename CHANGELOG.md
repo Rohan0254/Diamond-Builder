@@ -1,5 +1,8 @@
 # Diamond Builder Changelog
 
+## 2026-12-29 — Production Build Fix
+- Removed repeated copies of four email functions that stopped the app from building, so every deploy since 27 Dec failed (`app/email.server.js`).
+
 ## 2026-12-29 — Sticky BYOR Strip Navbar Fix, Non-Destructive Change Flow & Cleanup
 - **Sticky BYOR Strip Stacking & Offset (`extensions/theme-extension/assets/dr-builder.css`, `byor-strip.js`)**:
   - Expanded header `z-index: 40 !important` selectors to include Shopify OS 2.0 header wrappers (`.shopify-section-group-header-group`, `.section-header`, `[id$="__header"].shopify-section`) so the theme navbar stays above `.wsc-strip--sticky` (`z-index: 25`).
