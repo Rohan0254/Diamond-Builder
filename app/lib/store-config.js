@@ -8,6 +8,54 @@ export const ALLOWED_STORE_SORTS = Object.freeze([
   { value: "newest", label: "Newest Updated" },
 ]);
 
+export const DEFAULT_SHIPPING_DAYS = 10;
+
+export const DELIVERY_DAY_PRESETS = Object.freeze([
+  { value: 5, label: "1–5" },
+  { value: 10, label: "1–10" },
+  { value: 15, label: "1–15" },
+  { value: 20, label: "1–20" },
+  { value: null, label: "Ignore" },
+]);
+
+export function normalizeShippingDays(raw) {
+  if (raw === "" || raw == null) return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1) return null;
+  return num;
+}
+
+export function normalizeMaxDeliveryDays(raw) {
+  if (raw === "" || raw == null) return null;
+  if (String(raw).trim().toLowerCase() === "ignore") return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 1) return null;
+  return Math.floor(num);
+}
+
+export function resolveEffectiveDeliveryDays(stone, shippingDaysByVendor = {}) {
+  const stoneRaw = stone?.maxDeliveryDays ?? stone?.deliveryDays;
+  const stoneNum = stoneRaw === "" || stoneRaw == null ? NaN : Number(stoneRaw);
+  if (Number.isFinite(stoneNum) && stoneNum >= 1) {
+    return Math.round(stoneNum);
+  }
+  const vKey = stone?.vendorId != null ? String(stone.vendorId) : "";
+  const vendorNum =
+    vKey && shippingDaysByVendor && shippingDaysByVendor[vKey] != null
+      ? Number(shippingDaysByVendor[vKey])
+      : NaN;
+  if (Number.isFinite(vendorNum) && vendorNum >= 1) {
+    return Math.round(vendorNum);
+  }
+  return DEFAULT_SHIPPING_DAYS;
+}
+
+export function formatShippingLabel(days) {
+  const n = Number(days);
+  const safe = Number.isFinite(n) && n >= 1 ? Math.round(n) : DEFAULT_SHIPPING_DAYS;
+  return `Ships in ${safe} days`;
+}
+
 export const ROUND_OFF_MODES = Object.freeze([
   { value: "none", label: "Exact cents (No rounding)" },
   { value: "nearest_1", label: "Nearest $1" },
@@ -168,7 +216,12 @@ export function buildStoreFilterCatalog(stoneTypes = DEFAULT_STONE_TYPES) {
 
 export function normalizeVendorConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { mode: "all", enabledVendorIds: [], disabledVendorIds: [] };
+    return {
+      mode: "all",
+      enabledVendorIds: [],
+      disabledVendorIds: [],
+      shippingDaysByVendor: {},
+    };
   }
   const mode = raw.mode === "selected" ? "selected" : "all";
   const enabledVendorIds = Array.isArray(raw.enabledVendorIds)
@@ -177,7 +230,17 @@ export function normalizeVendorConfig(raw) {
   const disabledVendorIds = Array.isArray(raw.disabledVendorIds)
     ? [...new Set(raw.disabledVendorIds.map((id) => String(id).trim()).filter(Boolean))]
     : [];
-  return { mode, enabledVendorIds, disabledVendorIds };
+  const shippingDaysByVendor = {};
+  if (raw.shippingDaysByVendor && typeof raw.shippingDaysByVendor === "object" && !Array.isArray(raw.shippingDaysByVendor)) {
+    for (const [vid, days] of Object.entries(raw.shippingDaysByVendor)) {
+      const k = String(vid || "").trim();
+      const parsed = normalizeShippingDays(days);
+      if (k && parsed !== null) {
+        shippingDaysByVendor[k] = parsed;
+      }
+    }
+  }
+  return { mode, enabledVendorIds, disabledVendorIds, shippingDaysByVendor };
 }
 
 /**
@@ -390,7 +453,7 @@ export function normalizeFilterConfig(raw, stoneTypes = DEFAULT_STONE_TYPES) {
       const maxTable = toPosNumOrNull(catRaw.maxTable);
       const minDepth = toPosNumOrNull(catRaw.minDepth);
       const maxDepth = toPosNumOrNull(catRaw.maxDepth);
-      const maxDeliveryDays = toPosNumOrNull(catRaw.maxDeliveryDays);
+      const maxDeliveryDays = normalizeMaxDeliveryDays(catRaw.maxDeliveryDays);
       const allowedValues = normalizeAllowedValuesMap(catRaw.allowedValues);
       const allowedShapes = cleanStrList(catRaw.allowedShapes || allowedValues.shapes);
       const allowedCertificates = cleanStrList(catRaw.allowedCertificates || allowedValues.certificate);
@@ -449,7 +512,7 @@ export function normalizeFilterConfig(raw, stoneTypes = DEFAULT_STONE_TYPES) {
     maxTable: toPosNumOrNull(src.maxTable),
     minDepth: toPosNumOrNull(src.minDepth),
     maxDepth: toPosNumOrNull(src.maxDepth),
-    maxDeliveryDays: toPosNumOrNull(src.maxDeliveryDays),
+    maxDeliveryDays: normalizeMaxDeliveryDays(src.maxDeliveryDays),
     allowedValues: rootAllowedValues,
     customAttributes: normalizeCustomAttributes(src.customAttributes),
     shapeIcons: normalizeShapeIcons(src.shapeIcons),
@@ -569,7 +632,14 @@ function normalizePricingRuleMap(rawMap) {
         ? null
         : Math.max(0, Math.round((Number(rule.compareAtValue) || 0) * 100) / 100);
     const brackets = normalizeBrackets(rule.brackets);
+    const marginStatus = rule.marginStatus === false ? false : true;
+    const overflowPolicy =
+      rule.overflowPolicy === "zero" || rule.overflowPolicy === "open_ended"
+        ? rule.overflowPolicy
+        : "last_tier";
+    const updatedAt = typeof rule.updatedAt === "string" && rule.updatedAt ? rule.updatedAt : null;
     if (
+      marginStatus === false ||
       catMargin !== null ||
       catRound !== "inherit" ||
       formulaMode !== "inherit" ||
@@ -578,6 +648,8 @@ function normalizePricingRuleMap(rawMap) {
       brackets.length > 0
     ) {
       out[key] = {
+        marginStatus,
+        overflowPolicy,
         marginPercent: catMargin,
         roundoff: catRound,
         formulaMode,
@@ -586,6 +658,7 @@ function normalizePricingRuleMap(rawMap) {
         compareAtMode,
         compareAtValue,
         brackets,
+        ...(updatedAt ? { updatedAt } : {}),
       };
     }
   }
@@ -625,10 +698,9 @@ export function normalizePricingConfig(raw) {
  */
 export function isVendorMarkupEligible(vendor) {
   if (!vendor || typeof vendor !== "object") return false;
-  if (vendor.sample || vendor.isPrivate || vendor.ownerShop) return false;
+  if (vendor.isPrivate || vendor.ownerShop) return false;
   const nameLower = String(vendor.name || "").trim().toLowerCase();
   if (
-    nameLower === "sample" ||
     nameLower.startsWith("my diamond") ||
     nameLower.startsWith("my gemstone")
   ) {
@@ -668,22 +740,48 @@ function resolveRuleMetrics(rule, basePrice, carats) {
       : rule.bracketMode === "ppc"
         ? ppc
         : basePrice;
-  const matchedBracket = rule.brackets?.find(
-    (b) => dim >= b.from && (b.to == null || dim <= b.to),
-  );
-  const margin =
-    matchedBracket != null
-      ? matchedBracket.marginPercent
-      : rule.marginPercent != null
-        ? rule.marginPercent
-        : null;
+  const marginEnabled = rule.marginStatus !== false;
+  let matchedBracket = null;
+  let margin = null;
+
+  if (marginEnabled) {
+    const overflowPolicy =
+      rule.overflowPolicy === "zero" || rule.overflowPolicy === "open_ended"
+        ? rule.overflowPolicy
+        : "last_tier";
+    matchedBracket = rule.brackets?.find((b, i) => {
+      const isOpenLast = overflowPolicy === "open_ended" && i === rule.brackets.length - 1;
+      return dim >= b.from && (isOpenLast || b.to == null || dim <= b.to);
+    });
+    // V2 Bug #3 fix: seamless overflow fallback starting at highestTo + 0.01
+    if (!matchedBracket && overflowPolicy === "last_tier" && Array.isArray(rule.brackets) && rule.brackets.length > 0) {
+      const last = rule.brackets[rule.brackets.length - 1];
+      const hasLastTo = last.to != null && last.to !== "" && Number.isFinite(Number(last.to));
+      if (hasLastTo && dim >= Math.round((Number(last.to) + 0.01) * 100) / 100) {
+        matchedBracket = last;
+      }
+    }
+    margin =
+      matchedBracket != null
+        ? matchedBracket.marginPercent
+        : overflowPolicy === "zero" && Array.isArray(rule.brackets) && rule.brackets.length > 0
+          ? 0
+          : rule.marginPercent != null
+            ? rule.marginPercent
+            : null;
+  } else {
+    // V2 Bug #4 fix: keep Round-Off & Strikethrough active when master switch is off
+    margin = 0;
+  }
+
   const roundoff = rule.roundoff && rule.roundoff !== "inherit" ? rule.roundoff : null;
   const formulaMode = rule.formulaMode && rule.formulaMode !== "inherit" ? rule.formulaMode : null;
-  const minProfitFloor = rule.minProfitFloor != null ? rule.minProfitFloor : null;
+  const minProfitFloor = marginEnabled && rule.minProfitFloor != null ? rule.minProfitFloor : null;
   const compareAtMode =
     rule.compareAtMode && rule.compareAtMode !== "inherit" ? rule.compareAtMode : null;
   const compareAtValue = rule.compareAtValue != null ? rule.compareAtValue : null;
   return {
+    marginStatus: marginEnabled,
     margin,
     matchedBracket: matchedBracket || null,
     roundoff,
@@ -777,6 +875,8 @@ export function evaluatePricingBreakdown(stone, pricingConfig) {
  */
 export function applyStorePricing(stone, pricingConfig) {
   if (!stone || stone.price == null) return stone;
+  // CSV-uploaded custom diamonds use their own file pricing and skip markup rules.
+  if (stone.isPrivate || stone.ownerShop) return stone;
   const breakdown = evaluatePricingBreakdown(stone, pricingConfig);
   if (!breakdown) return stone;
 

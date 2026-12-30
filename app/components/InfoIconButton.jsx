@@ -1,30 +1,68 @@
 /* eslint-disable react/prop-types */
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 /**
- * Compact (i) icon button with an instant hover/focus tooltip that escapes overflow containers.
+ * Compact (i) icon button with an instant hover/focus tooltip.
+ * Uses `position: fixed` so it escapes overflow containers, and measures the
+ * rendered rect in `useLayoutEffect` to cancel out any ancestor containing-block
+ * offset (e.g. inside Shopify Polaris `<s-modal>`).
  */
 export function InfoIconButton({ text }) {
   const [coords, setCoords] = useState(null);
   const btnRef = useRef(null);
+  const tipRef = useRef(null);
 
   const show = () => {
     const el = btnRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const placeBelow = rect.top < 90;
-    const centerX = Math.min(
-      Math.max(rect.left + rect.width / 2, 132),
-      (typeof window !== "undefined" ? window.innerWidth : 1024) - 132,
-    );
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+    const placeBelow = rect.top < 110;
+    const targetX = Math.min(Math.max(rect.left + rect.width / 2, 132), vw - 132);
+    const targetY = placeBelow ? rect.bottom + 6 : rect.top - 6;
     setCoords({
-      left: centerX,
-      top: placeBelow ? rect.bottom + 6 : rect.top - 6,
+      targetX,
+      targetY,
+      left: targetX,
+      top: targetY,
       placeBelow,
+      adjusted: false,
     });
   };
 
   const hide = () => setCoords(null);
+
+  useLayoutEffect(() => {
+    if (!coords || coords.adjusted) return;
+    const btn = btnRef.current;
+    const tip = tipRef.current;
+    if (!btn || !tip) return;
+    const bRect = btn.getBoundingClientRect();
+    const tRect = tip.getBoundingClientRect();
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+
+    const desiredCenterX = bRect.left + bRect.width / 2;
+    const halfW = tRect.width / 2;
+    const clampedCenterX = Math.min(Math.max(desiredCenterX, halfW + 8), vw - halfW - 8);
+    const actualCenterX = tRect.left + halfW;
+    const dx = actualCenterX - clampedCenterX;
+
+    const desiredTop = coords.placeBelow ? bRect.bottom + 6 : bRect.top - 6 - tRect.height;
+    const dy = tRect.top - desiredTop;
+
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+      setCoords((prev) =>
+        prev
+          ? {
+              ...prev,
+              left: prev.left - dx,
+              top: prev.top - dy,
+              adjusted: true,
+            }
+          : null,
+      );
+    }
+  }, [coords]);
 
   return (
     <span
@@ -77,6 +115,7 @@ export function InfoIconButton({ text }) {
       </button>
       {coords && (
         <span
+          ref={tipRef}
           role="tooltip"
           style={{
             position: "fixed",

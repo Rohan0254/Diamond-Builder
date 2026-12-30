@@ -2,33 +2,37 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
 import { InfoIconButton } from "../components/InfoIconButton.jsx";
+import MarkupSettingsModal from "../components/MarkupSettingsModal.jsx";
+import VendorDiamondsModal from "../components/VendorDiamondsModal.jsx";
 import prisma from "../db.server.js";
 import { authenticate } from "../shopify.server.js";
 import {
   clearCategoryFacetsCache,
   getCategoryFacetsCached,
 } from "../data/diamonds.js";
-import { getStoreEntitlements } from "../data/own-diamond-limits.js";
+import { getActivePlanKey, getStoreEntitlements } from "../data/own-diamond-limits.js";
+import { enforceMarkupPlanLimits } from "../lib/markup-tiers.js";
+import { getMarkupLimitsForPlan, getPlan } from "../lib/plans.js";
 import {
   attachVendorOwnerShops,
   getStoreSetting,
   hasVendorField,
+  syncStoreSettingMetafield,
   updateMerchantStoneCenterConfig,
+  updateStoreCustomization,
   writeVendorOwnerShop,
 } from "../data/store-setting.js";
 import {
   ALLOWED_STORE_SORTS,
-  BRACKET_MODES,
-  COMPARE_AT_MODES,
-  FORMULA_MODES,
-  MARKUP_PRESETS,
-  ROUND_OFF_MODES,
+  applyStorePricing,
   buildStoreFilterCatalog,
-  evaluatePricingBreakdown,
+  DEFAULT_SHIPPING_DAYS,
   isVendorMarkupEligible,
   normalizeFilterConfig,
   normalizePricingConfig,
+  normalizeShippingDays,
   normalizeVendorConfig,
+  resolveEffectiveDeliveryDays,
   resolveScopedVendorsForShop,
 } from "../lib/store-config.js";
 import {
@@ -109,11 +113,14 @@ export const loader = async ({ request }) => {
     });
   }
 
-  const [setting, vendors, entitlements] = await Promise.all([
+  const [setting, vendors, entitlements, planKey] = await Promise.all([
     getStoreSetting(session.shop),
     loadScopedStoreVendors(session.shop),
     getStoreEntitlements(session.shop.toLowerCase()),
+    getActivePlanKey(session.shop.toLowerCase()),
   ]);
+  const planRecord = getPlan(planKey);
+  const markupLimits = getMarkupLimitsForPlan(entitlements);
 
   const activeVendors = resolveScopedVendorsForShop(
     vendors,
@@ -161,6 +168,8 @@ export const loader = async ({ request }) => {
       isPrivate: Boolean(v.ownerShop),
       lastImportAt: v.lastImportAt ? v.lastImportAt.toISOString() : null,
       storeActive: activeIdSet.has(v.id),
+      shippingDays:
+        setting.vendorConfig?.shippingDaysByVendor?.[v.id] ?? DEFAULT_SHIPPING_DAYS,
     })),
     vendorConfig: setting.vendorConfig,
     pricingConfig: setting.pricingConfig,
@@ -172,6 +181,10 @@ export const loader = async ({ request }) => {
       max: entitlements.ownInventoryMax ?? null,
       uploadLimitMb: entitlements.uploadLimitMb ?? null,
     },
+    planKey,
+    planName: planRecord?.name || "Free",
+    markupLimits,
+    showDeliveryDate: Boolean(setting.customization?.showDeliveryDate),
   };
 };
 
@@ -229,7 +242,12 @@ export const action = async ({ request }) => {
         return json({ ok: false, error: "Invalid pricing configuration." }, 400);
       }
     }
-    const pricingConfig = normalizePricingConfig(rawPricing);
+    const entitlements = await getStoreEntitlements(session.shop.toLowerCase());
+    const markupLimits = getMarkupLimitsForPlan(entitlements);
+    const pricingConfig = enforceMarkupPlanLimits(
+      normalizePricingConfig(rawPricing),
+      markupLimits,
+    );
     const saved = await updateMerchantStoneCenterConfig({
       admin,
       shop: session.shop,
@@ -240,6 +258,23 @@ export const action = async ({ request }) => {
       intent,
       message: "Markup & rounding settings saved.",
       pricingConfig: saved.pricingConfig,
+    });
+  }
+
+  if (intent === "toggle_delivery_date") {
+    const enable = form.get("enable") === "true";
+    const updated = await updateStoreCustomization({
+      shop: session.shop,
+      customization: { showDeliveryDate: enable },
+    });
+    await syncStoreSettingMetafield(admin, updated);
+    return json({
+      ok: true,
+      intent,
+      showDeliveryDate: enable,
+      message: enable
+        ? "Delivery date enabled on Diamond Detail Page."
+        : "Delivery date hidden on Diamond Detail Page.",
     });
   }
 
@@ -275,6 +310,7 @@ export const action = async ({ request }) => {
         mode: "custom",
         enabledVendorIds,
         disabledVendorIds,
+        shippingDaysByVendor: setting.vendorConfig?.shippingDaysByVendor || {},
       }),
     });
     clearCategoryFacetsCache();
@@ -311,6 +347,7 @@ export const action = async ({ request }) => {
         mode: "custom",
         enabledVendorIds: [...nextSet],
         disabledVendorIds: vendors.map((v) => v.id).filter((id) => !nextSet.has(id)),
+        shippingDaysByVendor: setting.vendorConfig?.shippingDaysByVendor || {},
       }),
     });
     clearCategoryFacetsCache();
@@ -321,12 +358,67 @@ export const action = async ({ request }) => {
     });
   }
 
+  if (intent === "save_vendor_shipping") {
+    const vendorId = String(form.get("vendorId") || "").trim();
+    if (!OBJECT_ID.test(vendorId)) {
+      return json({ ok: false, error: "Invalid vendor ID." }, 400);
+    }
+    const rawDays = String(form.get("shippingDays") ?? "").trim();
+    if (!rawDays) {
+      return json({ ok: false, error: "Shipping days cannot be blank." }, 400);
+    }
+    const days = normalizeShippingDays(rawDays);
+    if (days == null) {
+      return json(
+        { ok: false, error: "Shipping days must be a whole number of 1 or more." },
+        400,
+      );
+    }
+    const setting = await getStoreSetting(session.shop);
+    const nextShipping = {
+      ...(setting.vendorConfig?.shippingDaysByVendor || {}),
+      [vendorId]: days,
+    };
+    await updateMerchantStoneCenterConfig({
+      admin,
+      shop: session.shop,
+      vendorConfig: normalizeVendorConfig({
+        ...setting.vendorConfig,
+        shippingDaysByVendor: nextShipping,
+      }),
+    });
+    clearCategoryFacetsCache();
+    return json({
+      ok: true,
+      intent,
+      vendorId,
+      shippingDays: days,
+      message: `Shipping lead time saved (${days} days).`,
+    });
+  }
+
   if (intent === "preview_csv" || intent === "import_csv") {
     const name = String(form.get("name") || "").trim() || "My Store Inventory";
     const stoneKeyInput = String(form.get("stoneKey") || "natural").trim();
     const feedUrl = String(form.get("feedUrl") || "").trim();
     let csvText = String(form.get("csvText") || "");
     const fileName = String(form.get("fileName") || "").trim() || null;
+    const rawShippingDays = form.has("shippingDays")
+      ? String(form.get("shippingDays") ?? "").trim()
+      : String(DEFAULT_SHIPPING_DAYS);
+    if (intent === "import_csv") {
+      if (!rawShippingDays) {
+        return json({ ok: false, error: "Shipping days cannot be blank." }, 400);
+      }
+      if (normalizeShippingDays(rawShippingDays) == null) {
+        return json(
+          { ok: false, error: "Shipping days must be a whole number of 1 or more." },
+          400,
+        );
+      }
+    }
+    const parsedShippingDays =
+      normalizeShippingDays(rawShippingDays) ?? DEFAULT_SHIPPING_DAYS;
 
     if (!csvText.trim() && feedUrl) {
       try {
@@ -434,6 +526,10 @@ export const action = async ({ request }) => {
         mode: "custom",
         enabledVendorIds: [...nextSet],
         disabledVendorIds: vendors.map((v) => v.id).filter((id) => !nextSet.has(id)),
+        shippingDaysByVendor: {
+          ...(setting.vendorConfig?.shippingDaysByVendor || {}),
+          [created.id]: parsedShippingDays,
+        },
       }),
     });
     clearCategoryFacetsCache();
@@ -482,6 +578,8 @@ export const action = async ({ request }) => {
       setting.vendorConfig,
       session.shop,
     );
+    const nextShipping = { ...(setting.vendorConfig?.shippingDaysByVendor || {}) };
+    delete nextShipping[vendorId];
     await updateMerchantStoneCenterConfig({
       admin,
       shop: session.shop,
@@ -491,10 +589,101 @@ export const action = async ({ request }) => {
         disabledVendorIds: remaining
           .map((v) => v.id)
           .filter((id) => !nextActive.some((a) => a.id === id)),
+        shippingDaysByVendor: nextShipping,
       }),
     });
     clearCategoryFacetsCache();
     return json({ ok: true, intent, message: `Deleted ${target.name}.` });
+  }
+
+  if (intent === "list_vendor_diamonds") {
+    const vendorId = String(form.get("vendorId") || "").trim();
+    if (!OBJECT_ID.test(vendorId)) {
+      return json({ ok: false, intent, error: "Invalid vendor ID." }, 400);
+    }
+    const page = Math.max(1, Number.parseInt(String(form.get("page") || "1"), 10) || 1);
+    const pageSize = Math.min(
+      50,
+      Math.max(1, Number.parseInt(String(form.get("pageSize") || "24"), 10) || 24),
+    );
+    const q = String(form.get("q") || "").trim();
+
+    const [setting, vendors] = await Promise.all([
+      getStoreSetting(session.shop),
+      loadScopedStoreVendors(session.shop),
+    ]);
+    const target = vendors.find((v) => v.id === vendorId);
+    if (!target) {
+      return json({ ok: false, intent, error: "Vendor not found." }, 404);
+    }
+
+    const where = { vendorId, status: 1 };
+    if (q) {
+      where.OR = [
+        { stockId: { contains: q, mode: "insensitive" } },
+        { shape: { contains: q, mode: "insensitive" } },
+        { reportNo: { contains: q, mode: "insensitive" } },
+        { gemType: { contains: q, mode: "insensitive" } },
+      ];
+    }
+
+    const skip = (page - 1) * pageSize;
+    const [rows, totalCount] = await Promise.all([
+      prisma.diamond.findMany({
+        where,
+        orderBy: [{ price: "asc" }, { id: "asc" }],
+        skip,
+        take: pageSize,
+        select: {
+          id: true,
+          vendorId: true,
+          stockId: true,
+          stoneKey: true,
+          shape: true,
+          carats: true,
+          color: true,
+          intensity: true,
+          gemType: true,
+          clarity: true,
+          cut: true,
+          polish: true,
+          symmetry: true,
+          fluorescence: true,
+          certificate: true,
+          reportNo: true,
+          price: true,
+          image: true,
+          maxDeliveryDays: true,
+        },
+      }),
+      prisma.diamond.count({ where }),
+    ]);
+
+    const shippingDaysByVendor = normalizeVendorConfig(
+      setting.vendorConfig,
+    ).shippingDaysByVendor;
+    const isPrivate = Boolean(target.ownerShop);
+    const diamonds = rows.map((row) => {
+      const base = {
+        ...row,
+        stoneKey: row.stoneKey || target.stoneKey,
+        deliveryDays: resolveEffectiveDeliveryDays(row, shippingDaysByVendor),
+      };
+      return !isPrivate && setting.pricingConfig
+        ? applyStorePricing(base, setting.pricingConfig)
+        : base;
+    });
+
+    return json({
+      ok: true,
+      intent,
+      vendorId,
+      diamonds,
+      totalCount,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    });
   }
 
   return json({ ok: false, error: "Unknown action." }, 400);
@@ -566,12 +755,15 @@ export default function StoneCenterPage() {
     filterConfig,
     filterCatalog,
     liveFacetsByCategory,
+    markupLimits,
+    showDeliveryDate,
   } = useLoaderData();
   const fetcher = useFetcher();
+  const diamondsFetcher = useFetcher();
+  const [viewingDiamondsVendor, setViewingDiamondsVendor] = useState(null);
   const shopify = useAppBridge();
 
   const [activeCategory, setActiveCategory] = useState(stoneTypes[0]?.stoneKey);
-  const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
   const addFeedModalRef = useRef(null);
   const markupModalRef = useRef(null);
   const filterModalRef = useRef(null);
@@ -593,8 +785,6 @@ export default function StoneCenterPage() {
   const [newAttrCol, setNewAttrCol] = useState("");
   const [newAttrType, setNewAttrType] = useState("select");
   const [newAttrValues, setNewAttrValues] = useState("");
-  const [simPrice, setSimPrice] = useState("1000");
-  const [simCarat, setSimCarat] = useState("1.20");
 
   const activeFilterRule =
     filterScope === "default"
@@ -651,9 +841,45 @@ export default function StoneCenterPage() {
     stoneTypes[0]?.stoneKey || "natural",
   );
   const [feedUrl, setFeedUrl] = useState("");
+  const [feedShippingDays, setFeedShippingDays] = useState(
+    String(DEFAULT_SHIPPING_DAYS),
+  );
+  const [feedShippingError, setFeedShippingError] = useState("");
   const [csvText, setCsvText] = useState("");
   const [fileName, setFileName] = useState("");
   const [previewData, setPreviewData] = useState(null);
+  const [shippingModalOpen, setShippingModalOpen] = useState(false);
+  const [editingShippingVendor, setEditingShippingVendor] = useState(null);
+  const [shippingModalValue, setShippingModalValue] = useState(
+    String(DEFAULT_SHIPPING_DAYS),
+  );
+  const [shippingModalError, setShippingModalError] = useState("");
+
+  const openShippingModal = (vendor) => {
+    setEditingShippingVendor(vendor);
+    setShippingModalValue(
+      String(vendor.shippingDays ?? DEFAULT_SHIPPING_DAYS),
+    );
+    setShippingModalError("");
+    setShippingModalOpen(true);
+  };
+
+  const closeShippingModal = () => {
+    setShippingModalOpen(false);
+    setShippingModalError("");
+  };
+
+  useEffect(() => {
+    if (!shippingModalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setShippingModalOpen(false);
+        setShippingModalError("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [shippingModalOpen]);
 
   useEffect(() => {
     setPricingDraft(normalizePricingConfig(pricingConfig));
@@ -671,10 +897,16 @@ export default function StoneCenterPage() {
       markupModalRef.current?.hideOverlay?.();
     } else if (fetcher.data.intent === "save_filters" && fetcher.data.ok) {
       filterModalRef.current?.hideOverlay?.();
+    } else if (fetcher.data.intent === "save_vendor_shipping" && fetcher.data.ok) {
+      setShippingModalOpen(false);
+      setEditingShippingVendor(null);
+      setShippingModalError("");
     } else if (fetcher.data.intent === "import_csv" && fetcher.data.ok) {
       addFeedModalRef.current?.hideOverlay?.();
       setFeedName("");
       setFeedUrl("");
+      setFeedShippingDays(String(DEFAULT_SHIPPING_DAYS));
+      setFeedShippingError("");
       setCsvText("");
       setFileName("");
       setPreviewData(null);
@@ -769,107 +1001,6 @@ export default function StoneCenterPage() {
   );
   const pricingDirty =
     JSON.stringify(normalizedDraftPricing) !== JSON.stringify(savedNormalizedPricing);
-
-  const activeVendorScopeId = pricingScope.startsWith("vendor:")
-    ? pricingScope.slice("vendor:".length)
-    : null;
-  const activeVendorScope = activeVendorScopeId
-    ? vendors.find((v) => v.id === activeVendorScopeId) || null
-    : null;
-
-  const simBreakdown = useMemo(
-    () =>
-      evaluatePricingBreakdown(
-        {
-          stoneKey: activeVendorScope
-            ? activeVendorScope.stoneKey
-            : pricingScope === "default"
-              ? undefined
-              : pricingScope,
-          vendorId: activeVendorScope?.id,
-          price: Math.max(1, Number(simPrice) || 1000),
-          carats: Math.max(0.01, Number(simCarat) || 1.2),
-        },
-        normalizedDraftPricing,
-      ),
-    [pricingScope, activeVendorScope, simPrice, simCarat, normalizedDraftPricing],
-  );
-
-  const activeScopeRule =
-    pricingScope === "default"
-      ? {
-          marginPercent: pricingDraft.marginPercent ?? 0,
-          roundoff: pricingDraft.roundoff || "none",
-          formulaMode: pricingDraft.formulaMode || "cost_markup",
-          bracketMode: pricingDraft.bracketMode || "price",
-          minProfitFloor: pricingDraft.minProfitFloor ?? 0,
-          compareAtMode: pricingDraft.compareAtMode || "none",
-          compareAtValue: pricingDraft.compareAtValue ?? 0,
-          brackets: pricingDraft.brackets || [],
-        }
-      : activeVendorScopeId
-        ? pricingDraft.byVendor?.[activeVendorScopeId] || {
-            marginPercent: "",
-            roundoff: "inherit",
-            formulaMode: "inherit",
-            bracketMode: "price",
-            minProfitFloor: "",
-            compareAtMode: "inherit",
-            compareAtValue: "",
-            brackets: [],
-          }
-        : pricingDraft.byCategory?.[pricingScope] || {
-            marginPercent: "",
-            roundoff: "inherit",
-            formulaMode: "inherit",
-            bracketMode: "price",
-            minProfitFloor: "",
-            compareAtMode: "inherit",
-            compareAtValue: "",
-            brackets: [],
-          };
-
-  const updateActiveScopeRule = (patch) => {
-    if (pricingScope === "default") {
-      setPricingDraft((prev) => ({ ...prev, ...patch }));
-      return;
-    }
-    const baseEmpty = {
-      marginPercent: "",
-      roundoff: "inherit",
-      formulaMode: "inherit",
-      bracketMode: "price",
-      minProfitFloor: "",
-      compareAtMode: "inherit",
-      compareAtValue: "",
-      brackets: [],
-    };
-    if (activeVendorScopeId) {
-      setPricingDraft((prev) => ({
-        ...prev,
-        byVendor: {
-          ...(prev.byVendor || {}),
-          [activeVendorScopeId]: {
-            ...baseEmpty,
-            ...(prev.byVendor?.[activeVendorScopeId] || {}),
-            ...patch,
-          },
-        },
-      }));
-      return;
-    }
-    setPricingDraft((prev) => ({
-      ...prev,
-      byCategory: {
-        ...(prev.byCategory || {}),
-        [pricingScope]: {
-          ...baseEmpty,
-          ...(prev.byCategory?.[pricingScope] || {}),
-          ...patch,
-        },
-      },
-    }));
-  };
 
   const isBusy = fetcher.state !== "idle";
 
@@ -1082,23 +1213,17 @@ export default function StoneCenterPage() {
     return scoped;
   }, [activeLiveFacets, allShapeNames, filterScope, filterCatalog]);
 
+  const activeMarkupRuleCount = stoneTypes.filter((st) => {
+    const rule = savedNormalizedPricing.byCategory?.[st.stoneKey];
+    if (!rule || rule.marginStatus === false) return false;
+    return (
+      (Array.isArray(rule.brackets) && rule.brackets.length > 0) ||
+      (rule.marginPercent != null && Number(rule.marginPercent) > 0)
+    );
+  }).length;
+
   return (
     <s-page heading="Stone Center">
-      <s-button
-        slot="primary-action"
-        variant="primary"
-        onClick={openAddFeedModal}
-      >
-        Add CSV Feed
-      </s-button>
-      <s-button
-        slot="secondary-actions"
-        variant="secondary"
-        onClick={openFilterModal}
-      >
-        Filter Settings
-      </s-button>
-
       <SaveBar id="wsc-stone-center-save-bar" open={pricingDirty} discardConfirmation>
         <button
           variant="primary"
@@ -1125,10 +1250,10 @@ export default function StoneCenterPage() {
 
       <s-stack direction="block" gap="base">
         <s-section>
-          <s-stack direction="inline" justifyContent="space-between" alignItems="center" gap="base">
-            <s-stack direction="inline" gap="base large-300">
+          <s-stack direction="inline" justifyContent="space-between" alignItems="center" gap="base" wrap>
+            <s-stack direction="inline" gap="base large-300" wrap>
               <s-stack direction="block" gap="small-100">
-                <s-text color="subdued" fontSize="small">Active Store Stones</s-text>
+                <s-text color="subdued" fontSize="small">Active Stones</s-text>
                 <s-text fontSize="large" fontWeight="bold">
                   {totalActiveStones.toLocaleString()}
                 </s-text>
@@ -1140,20 +1265,45 @@ export default function StoneCenterPage() {
                 </s-text>
               </s-stack>
               <s-stack direction="block" gap="small-100">
-                <s-text color="subdued" fontSize="small">Store Markup</s-text>
-                <s-stack direction="inline" gap="small-100" alignItems="baseline">
+                <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                  <s-text color="subdued" fontSize="small">Markup Rules</s-text>
+                  <InfoIconButton text="Categories with active runtime markup rules. CSV-uploaded private feeds use their own file pricing." />
+                </div>
+                <s-stack direction="inline" gap="small-100" alignItems="center">
                   <s-text fontSize="large" fontWeight="bold">
-                    +{Number(savedNormalizedPricing.marginPercent || 0)}%
+                    {activeMarkupRuleCount} / {stoneTypes.length}
                   </s-text>
-                  <s-text color="subdued" fontSize="small">
-                    ({savedNormalizedPricing.roundoff} · {Object.keys(savedNormalizedPricing.byCategory || {}).length} cat · {Object.keys(savedNormalizedPricing.byVendor || {}).length} vendor)
-                  </s-text>
+                  <s-badge tone={activeMarkupRuleCount > 0 ? "success" : "neutral"}>
+                    {activeMarkupRuleCount > 0 ? "Active" : "Off"}
+                  </s-badge>
                 </s-stack>
               </s-stack>
             </s-stack>
-            <s-button variant="secondary" onClick={() => openMarkupModal("default")}>
-              Configure Pricing
-            </s-button>
+
+            <s-stack direction="inline" gap="small-100" alignItems="center" wrap>
+              <s-switch
+                label="Show delivery date on PDP"
+                checked={Boolean(showDeliveryDate)}
+                disabled={isBusy}
+                onChange={(e) =>
+                  fetcher.submit(
+                    {
+                      intent: "toggle_delivery_date",
+                      enable: String(
+                        Boolean(e.currentTarget?.checked ?? e.target?.checked),
+                      ),
+                    },
+                    { method: "post" },
+                  )
+                }
+              />
+              <s-button variant="secondary" onClick={openFilterModal}>
+                Filter Settings
+              </s-button>
+              <s-button variant="primary" onClick={openAddFeedModal}>
+                Add CSV Feed
+              </s-button>
+            </s-stack>
           </s-stack>
         </s-section>
 
@@ -1187,7 +1337,7 @@ export default function StoneCenterPage() {
               </s-select>
             </s-grid>
 
-            <s-grid gridTemplateColumns="repeat(auto-fit, minmax(240px, 1fr))" gap="base">
+            <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
               <s-text-field
                 label="CSV Feed URL (Optional)"
                 value={feedUrl}
@@ -1197,13 +1347,26 @@ export default function StoneCenterPage() {
                   setPreviewData(null);
                 }}
               />
-              <s-stack direction="block" gap="small-100">
-                <s-text fontWeight="semibold" fontSize="small">
-                  Or Upload CSV File{ownDiamondPlan.uploadLimitMb ? `, up to ${ownDiamondPlan.uploadLimitMb} MB` : ""} {fileName ? `(${fileName})` : ""}
-                </s-text>
-                <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFile} />
-              </s-stack>
+              <s-text-field
+                label="Shipping Days"
+                details="Base delivery days added to stones from this vendor."
+                value={feedShippingDays}
+                placeholder={String(DEFAULT_SHIPPING_DAYS)}
+                error={feedShippingError || undefined}
+                onInput={(e) => {
+                  const nextVal = e.currentTarget?.value ?? e.target?.value ?? "";
+                  setFeedShippingDays(nextVal);
+                  if (feedShippingError) setFeedShippingError("");
+                }}
+              />
             </s-grid>
+
+            <s-stack direction="block" gap="small-100">
+              <s-text fontWeight="semibold" fontSize="small">
+                Or Upload CSV File{ownDiamondPlan.uploadLimitMb ? `, up to ${ownDiamondPlan.uploadLimitMb} MB` : ""} {fileName ? `(${fileName})` : ""}
+              </s-text>
+              <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFile} />
+            </s-stack>
 
             <s-stack direction="inline" gap="small" alignItems="center">
               <s-button
@@ -1227,6 +1390,16 @@ export default function StoneCenterPage() {
                 variant="primary"
                 disabled={isBusy}
                 onClick={() => {
+                  const trimmedDays = String(feedShippingDays ?? "").trim();
+                  if (!trimmedDays) {
+                    setFeedShippingError("Shipping days cannot be blank");
+                    return;
+                  }
+                  if (normalizeShippingDays(trimmedDays) == null) {
+                    setFeedShippingError("Enter a whole number of 1 or more");
+                    return;
+                  }
+                  setFeedShippingError("");
                   // Show the tab the new feed will appear in.
                   setActiveCategory(feedStoneKey);
                   fetcher.submit(
@@ -1235,6 +1408,7 @@ export default function StoneCenterPage() {
                       name: feedName,
                       stoneKey: feedStoneKey,
                       feedUrl,
+                      shippingDays: trimmedDays,
                       csvText,
                       fileName,
                     },
@@ -1258,387 +1432,23 @@ export default function StoneCenterPage() {
           </s-stack>
         </s-modal>
 
-        <s-modal
-          ref={markupModalRef}
-          id="wsc-markup-modal"
-          heading={
-            activeVendorScope
-              ? `Markup · ${activeVendorScope.name} (${activeVendorScope.category})`
-              : "Markup & Retail Pricing"
+        <MarkupSettingsModal
+          modalRef={markupModalRef}
+          stoneTypes={stoneTypes}
+          pricingConfig={pricingConfig}
+          markupLimits={markupLimits}
+          isSaving={isBusy}
+          onClose={() => markupModalRef.current?.hideOverlay?.()}
+          onSave={(nextPricing) =>
+            fetcher.submit(
+              {
+                intent: "save_pricing",
+                pricingJson: JSON.stringify(nextPricing),
+              },
+              { method: "post" },
+            )
           }
-          size="large"
-        >
-          <s-stack direction="block" gap="base">
-            <s-stack direction="inline" gap="small-100" alignItems="center">
-              <InfoIconButton text="Markup adds your profit margin on top of supplier wholesale prices. Storefront prices update immediately without changing the supplier feed." />
-              <s-button
-                size="slim"
-                variant={pricingScope === "default" ? "primary" : "secondary"}
-                onClick={() => setPricingScope("default")}
-              >
-                All Stones (+{Number(pricingDraft.marginPercent || 0)}%)
-              </s-button>
-              {stoneTypes.map((st) => {
-                const catCfg = pricingDraft.byCategory?.[st.stoneKey];
-                const hasCustom =
-                  catCfg &&
-                  ((catCfg.marginPercent !== null && catCfg.marginPercent !== "") ||
-                    (catCfg.roundoff && catCfg.roundoff !== "inherit") ||
-                    (catCfg.brackets && catCfg.brackets.length > 0));
-                return (
-                  <s-button
-                    key={st.stoneKey}
-                    size="slim"
-                    variant={pricingScope === st.stoneKey ? "primary" : "secondary"}
-                    onClick={() => setPricingScope(st.stoneKey)}
-                  >
-                    {st.displayName}
-                    {hasCustom && catCfg.marginPercent !== null && catCfg.marginPercent !== ""
-                      ? ` (+${catCfg.marginPercent}%)`
-                      : hasCustom
-                        ? " (Custom)"
-                        : ""}
-                  </s-button>
-                );
-              })}
-              {activeVendorScope && (
-                <s-badge tone="info">
-                  Vendor: {activeVendorScope.name} ({activeVendorScope.category})
-                </s-badge>
-              )}
-            </s-stack>
-
-            <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
-                  <s-text fontWeight="medium">
-                    {activeScopeRule.formulaMode === "flat"
-                      ? "Profit Markup ($)"
-                      : "Profit Markup (%)"}
-                  </s-text>
-                  <InfoIconButton text="Example: 20% turns a $1,000 stone into $1,200 on your store." />
-                </div>
-                <s-text-field
-                  label=""
-                  aria-label={
-                    activeScopeRule.formulaMode === "flat"
-                      ? "Profit Markup ($)"
-                      : "Profit Markup (%)"
-                  }
-                  type="number"
-                  value={
-                    activeScopeRule.marginPercent === null ||
-                    activeScopeRule.marginPercent === undefined
-                      ? ""
-                      : String(activeScopeRule.marginPercent)
-                  }
-                  placeholder={pricingScope === "default" ? "0" : `Inherit (${pricingDraft.marginPercent ?? 0}%)`}
-                  onInput={(e) => {
-                    const val = e.currentTarget?.value ?? e.target?.value ?? "";
-                    updateActiveScopeRule({
-                      marginPercent: pricingScope === "default" ? val || "0" : val,
-                    });
-                  }}
-                />
-              </div>
-
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
-                  <s-text fontWeight="medium">Round Retail Prices</s-text>
-                  <InfoIconButton text="Optional clean rounding for customer-facing prices." />
-                </div>
-                <s-select
-                  label=""
-                  aria-label="Round Retail Prices"
-                  value={activeScopeRule.roundoff || (pricingScope === "default" ? "none" : "inherit")}
-                  onChange={(e) =>
-                    updateActiveScopeRule({
-                      roundoff: e.currentTarget?.value ?? e.target?.value ?? "none",
-                    })
-                  }
-                >
-                  {pricingScope !== "default" && (
-                    <s-option value="inherit">Use Store Default ({pricingDraft.roundoff || "none"})</s-option>
-                  )}
-                  {ROUND_OFF_MODES.map((m) => (
-                    <s-option key={m.value} value={m.value}>
-                      {m.label}
-                    </s-option>
-                  ))}
-                </s-select>
-              </div>
-            </s-grid>
-
-            {simBreakdown && (
-              <s-box padding="small" background="subdued" borderRadius="base" borderWidth="small" borderColor="base">
-                <s-stack direction="block" gap="small-100">
-                  <s-text fontSize="small">
-                    <strong>Live Example:</strong> Supplier cost{" "}
-                    <strong>${simBreakdown.basePrice.toLocaleString()}</strong> → Storefront price{" "}
-                    <strong>${simBreakdown.finalPrice.toLocaleString()}</strong>
-                    {simBreakdown.compareAtPrice ? ` (Compare-at $${simBreakdown.compareAtPrice.toLocaleString()})` : ""}
-                    {" · "}Your profit{" "}
-                    <strong>+${simBreakdown.netProfit.toLocaleString()}</strong> ({simBreakdown.grossMarginPct}% margin)
-                  </s-text>
-                </s-stack>
-              </s-box>
-            )}
-
-            <s-stack direction="inline" justifyContent="space-between" alignItems="center">
-              <s-button
-                size="slim"
-                variant="tertiary"
-                onClick={() => setShowAdvancedPricing((v) => !v)}
-              >
-                {showAdvancedPricing
-                  ? "Hide Advanced Rules"
-                  : "Advanced Rules (Price Tiers, Compare-At, Presets)"}
-              </s-button>
-            </s-stack>
-
-            {showAdvancedPricing && (
-              <s-stack direction="block" gap="base">
-                <s-stack direction="inline" gap="small-100" alignItems="center">
-                  <s-text fontSize="small" color="subdued">Quick Presets:</s-text>
-                  {MARKUP_PRESETS.map((preset) => (
-                    <s-button
-                      key={preset.id}
-                      size="slim"
-                      variant="tertiary"
-                      onClick={() =>
-                        updateActiveScopeRule({
-                          formulaMode: preset.formulaMode,
-                          marginPercent: preset.marginPercent,
-                          roundoff: preset.roundoff,
-                          minProfitFloor: preset.minProfitFloor,
-                          compareAtMode: preset.compareAtMode,
-                          compareAtValue: preset.compareAtValue,
-                          bracketMode: preset.bracketMode,
-                          brackets: preset.brackets,
-                        })
-                      }
-                    >
-                      {preset.label}
-                    </s-button>
-                  ))}
-                </s-stack>
-
-                <s-grid gridTemplateColumns="repeat(auto-fit, minmax(190px, 1fr))" gap="small">
-                  <s-select
-                    label="Calculation Formula"
-                    value={activeScopeRule.formulaMode || (pricingScope === "default" ? "cost_markup" : "inherit")}
-                    onChange={(e) =>
-                      updateActiveScopeRule({
-                        formulaMode: e.currentTarget?.value ?? e.target?.value ?? "cost_markup",
-                      })
-                    }
-                  >
-                    {pricingScope !== "default" && (
-                      <s-option value="inherit">Inherit ({pricingDraft.formulaMode || "cost_markup"})</s-option>
-                    )}
-                    {FORMULA_MODES.map((f) => (
-                      <s-option key={f.value} value={f.value}>
-                        {f.label}
-                      </s-option>
-                    ))}
-                  </s-select>
-
-                  <s-text-field
-                    label="Min Profit Floor ($)"
-                    type="number"
-                    value={
-                      activeScopeRule.minProfitFloor === null ||
-                      activeScopeRule.minProfitFloor === undefined
-                        ? ""
-                        : String(activeScopeRule.minProfitFloor)
-                    }
-                    placeholder="0"
-                    onInput={(e) =>
-                      updateActiveScopeRule({
-                        minProfitFloor: e.currentTarget?.value ?? e.target?.value ?? "",
-                      })
-                    }
-                  />
-
-                  <s-select
-                    label="Strikethrough Compare-At"
-                    value={activeScopeRule.compareAtMode || (pricingScope === "default" ? "none" : "inherit")}
-                    onChange={(e) =>
-                      updateActiveScopeRule({
-                        compareAtMode: e.currentTarget?.value ?? e.target?.value ?? "none",
-                      })
-                    }
-                  >
-                    {pricingScope !== "default" && (
-                      <s-option value="inherit">Inherit ({pricingDraft.compareAtMode || "none"})</s-option>
-                    )}
-                    {COMPARE_AT_MODES.map((c) => (
-                      <s-option key={c.value} value={c.value}>
-                        {c.label}
-                      </s-option>
-                    ))}
-                  </s-select>
-
-                  <s-text-field
-                    label="Compare-At Value"
-                    type="number"
-                    value={
-                      activeScopeRule.compareAtValue === null ||
-                      activeScopeRule.compareAtValue === undefined
-                        ? ""
-                        : String(activeScopeRule.compareAtValue)
-                    }
-                    placeholder="0"
-                    onInput={(e) =>
-                      updateActiveScopeRule({
-                        compareAtValue: e.currentTarget?.value ?? e.target?.value ?? "",
-                      })
-                    }
-                  />
-                </s-grid>
-
-                <s-stack direction="block" gap="small-100">
-                  <s-stack direction="inline" justifyContent="space-between" alignItems="center">
-                    <s-text fontWeight="semibold" fontSize="small">
-                      Tiered Rules
-                    </s-text>
-                    <s-stack direction="inline" gap="small-100" alignItems="center">
-                      <s-select
-                        label="Match By"
-                        value={activeScopeRule.bracketMode || "price"}
-                        onChange={(e) =>
-                          updateActiveScopeRule({
-                            bracketMode: e.currentTarget?.value ?? e.target?.value ?? "price",
-                          })
-                        }
-                      >
-                        {BRACKET_MODES.map((b) => (
-                          <s-option key={b.value} value={b.value}>
-                            {b.label}
-                          </s-option>
-                        ))}
-                      </s-select>
-                      <s-button
-                        size="slim"
-                        variant="secondary"
-                        onClick={() => {
-                          const prevBrackets = activeScopeRule.brackets || [];
-                          const lastTo = prevBrackets.length
-                            ? Number(prevBrackets[prevBrackets.length - 1].to || 0)
-                            : 0;
-                          updateActiveScopeRule({
-                            brackets: [
-                              ...prevBrackets,
-                              {
-                                from: lastTo > 0 ? Math.round((lastTo + 0.01) * 100) / 100 : 0,
-                                to: "",
-                                marginPercent: Number(
-                                  activeScopeRule.marginPercent || pricingDraft.marginPercent || 15,
-                                ),
-                              },
-                            ],
-                          });
-                        }}
-                      >
-                        + Add Tier
-                      </s-button>
-                    </s-stack>
-                  </s-stack>
-
-                  {(activeScopeRule.brackets || []).map((b, idx) => (
-                    <s-grid
-                      key={idx}
-                      gridTemplateColumns="repeat(auto-fit, minmax(110px, 1fr))"
-                      gap="small"
-                      alignItems="end"
-                    >
-                      <s-text-field
-                        label="From"
-                        type="number"
-                        value={String(b.from ?? 0)}
-                        onInput={(e) => {
-                          const next = [...(activeScopeRule.brackets || [])];
-                          next[idx] = { ...next[idx], from: e.currentTarget?.value ?? e.target?.value ?? 0 };
-                          updateActiveScopeRule({ brackets: next });
-                        }}
-                      />
-                      <s-text-field
-                        label="To (blank = Above)"
-                        type="number"
-                        placeholder="Above"
-                        value={b.to === null || b.to === undefined ? "" : String(b.to)}
-                        onInput={(e) => {
-                          const next = [...(activeScopeRule.brackets || [])];
-                          next[idx] = { ...next[idx], to: e.currentTarget?.value ?? e.target?.value ?? "" };
-                          updateActiveScopeRule({ brackets: next });
-                        }}
-                      />
-                      <s-text-field
-                        label="Markup"
-                        type="number"
-                        value={String(b.marginPercent ?? 0)}
-                        onInput={(e) => {
-                          const next = [...(activeScopeRule.brackets || [])];
-                          next[idx] = {
-                            ...next[idx],
-                            marginPercent: e.currentTarget?.value ?? e.target?.value ?? 0,
-                          };
-                          updateActiveScopeRule({ brackets: next });
-                        }}
-                      />
-                      <s-button
-                        size="slim"
-                        tone="critical"
-                        variant="tertiary"
-                        onClick={() => {
-                          const next = (activeScopeRule.brackets || []).filter((_, i) => i !== idx);
-                          if (idx > 0 && next[idx]) {
-                            const prevTo = Number(next[idx - 1]?.to);
-                            if (Number.isFinite(prevTo) && prevTo > 0) {
-                              next[idx] = { ...next[idx], from: Math.round((prevTo + 0.01) * 100) / 100 };
-                            }
-                          }
-                          updateActiveScopeRule({ brackets: next });
-                        }}
-                      >
-                        Remove
-                      </s-button>
-                    </s-grid>
-                  ))}
-                </s-stack>
-
-                <s-grid gridTemplateColumns="1fr 1fr" gap="small">
-                  <s-text-field label="Test Supplier Cost ($)" type="number" value={simPrice} onInput={(e) => setSimPrice(e.currentTarget?.value ?? e.target?.value ?? "1000")} />
-                  <s-text-field label="Test Carat Weight (ct)" type="number" value={simCarat} onInput={(e) => setSimCarat(e.currentTarget?.value ?? e.target?.value ?? "1.20")} />
-                </s-grid>
-              </s-stack>
-            )}
-          </s-stack>
-
-          <s-button
-            slot="primary-action"
-            variant="primary"
-            disabled={isBusy}
-            onClick={() =>
-              fetcher.submit(
-                {
-                  intent: "save_pricing",
-                  pricingJson: JSON.stringify(normalizedDraftPricing),
-                },
-                { method: "post" },
-              )
-            }
-          >
-            Save Markup
-          </s-button>
-          <s-button
-            slot="secondary-actions"
-            variant="secondary"
-            onClick={() => markupModalRef.current?.hideOverlay?.()}
-          >
-            Cancel
-          </s-button>
-        </s-modal>
+        />
 
         <s-modal
           ref={filterModalRef}
@@ -1731,27 +1541,6 @@ export default function StoneCenterPage() {
                         {s.label}
                       </s-option>
                     ))}
-                  </s-select>
-
-                  <s-select
-                    label="Delivery Speed"
-                    value={
-                      activeFilterRule.maxDeliveryDays == null
-                        ? ""
-                        : String(activeFilterRule.maxDeliveryDays)
-                    }
-                    onChange={(e) => {
-                      const v = e.currentTarget?.value ?? e.target?.value ?? "";
-                      updateActiveFilterRule({ maxDeliveryDays: v ? Number(v) : null });
-                    }}
-                  >
-                    <s-option value="">
-                      {filterScope === "default" ? "All delivery speeds" : "Use Store Default"}
-                    </s-option>
-                    <s-option value="5">1–5 Days</s-option>
-                    <s-option value="10">1–10 Days</s-option>
-                    <s-option value="15">1–15 Days</s-option>
-                    <s-option value="20">1–20 Days</s-option>
                   </s-select>
                 </s-grid>
 
@@ -2192,6 +1981,387 @@ export default function StoneCenterPage() {
           </s-button>
         </s-modal>
 
+        {shippingModalOpen && (() => {
+          const savedShippingStr = String(
+            editingShippingVendor?.shippingDays ?? DEFAULT_SHIPPING_DAYS,
+          );
+          const trimmedShipping = String(shippingModalValue ?? "").trim();
+          const isShippingDirty = trimmedShipping !== savedShippingStr;
+          const handleSaveShipping = () => {
+            if (!editingShippingVendor || !isShippingDirty || isBusy) return;
+            if (!trimmedShipping) {
+              setShippingModalError("Shipping days cannot be blank");
+              return;
+            }
+            const parsed = normalizeShippingDays(trimmedShipping);
+            if (parsed == null) {
+              setShippingModalError("Enter a whole number of 1 or more");
+              return;
+            }
+            setShippingModalError("");
+            fetcher.submit(
+              {
+                intent: "save_vendor_shipping",
+                vendorId: editingShippingVendor.id,
+                shippingDays: String(parsed),
+              },
+              { method: "post" },
+            );
+          };
+          return (
+            <div
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 1000,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "16px",
+              }}
+            >
+              <button
+                type="button"
+                aria-label="Close shipping lead time modal"
+                onClick={closeShippingModal}
+                style={{
+                  position: "fixed",
+                  inset: 0,
+                  border: "none",
+                  background: "rgba(15, 23, 42, 0.36)",
+                  cursor: "default",
+                }}
+              />
+              <div
+                id="wsc-shipping-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="wsc-shipping-modal-title"
+                style={{
+                  position: "relative",
+                  zIndex: 1,
+                  width: "100%",
+                  maxWidth: "360px",
+                  background: "#ffffff",
+                  borderRadius: "12px",
+                  border: "1px solid #e3e3e3",
+                  boxShadow: "0 12px 32px rgba(0, 0, 0, 0.14)",
+                  overflow: "hidden",
+                  fontFamily:
+                    '-apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, sans-serif',
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    padding: "14px 16px",
+                    borderBottom: "1px solid #ebebeb",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      minWidth: 0,
+                    }}
+                  >
+                    <h2
+                      id="wsc-shipping-modal-title"
+                      style={{
+                        margin: 0,
+                        fontSize: "14px",
+                        fontWeight: 600,
+                        color: "#303030",
+                        lineHeight: "20px",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Shipping Lead Time
+                    </h2>
+                    {editingShippingVendor?.name && (
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          background: "#f1f2f3",
+                          color: "#616161",
+                          fontSize: "11px",
+                          fontWeight: 500,
+                          lineHeight: "16px",
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          maxWidth: "120px",
+                        }}
+                      >
+                        {editingShippingVendor.name}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    onClick={closeShippingModal}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "24px",
+                      height: "24px",
+                      border: "none",
+                      borderRadius: "6px",
+                      background: "transparent",
+                      color: "#616161",
+                      fontSize: "18px",
+                      lineHeight: 1,
+                      cursor: "pointer",
+                      flexShrink: 0,
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div style={{ padding: "16px" }}>
+                  <label
+                    htmlFor="wsc-shipping-days-input"
+                    style={{
+                      display: "block",
+                      fontSize: "13px",
+                      fontWeight: 500,
+                      color: "#303030",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    Shipping days
+                  </label>
+                  <div
+                    style={{
+                      position: "relative",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <input
+                      id="wsc-shipping-days-input"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={shippingModalValue}
+                      placeholder={String(DEFAULT_SHIPPING_DAYS)}
+                      onChange={(e) => {
+                        setShippingModalValue(e.target.value);
+                        if (shippingModalError) setShippingModalError("");
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSaveShipping();
+                        }
+                      }}
+                      style={{
+                        width: "100%",
+                        height: "34px",
+                        padding: "0 44px 0 10px",
+                        borderRadius: "8px",
+                        border: shippingModalError
+                          ? "1px solid #d72c0d"
+                          : "1px solid #c9cccf",
+                        background: "#ffffff",
+                        color: "#303030",
+                        fontSize: "13px",
+                        outline: "none",
+                        boxSizing: "border-box",
+                      }}
+                    />
+                    <span
+                      style={{
+                        position: "absolute",
+                        right: "10px",
+                        fontSize: "12px",
+                        color: "#8c9196",
+                        pointerEvents: "none",
+                        userSelect: "none",
+                      }}
+                    >
+                      days
+                    </span>
+                  </div>
+                  <p
+                    style={{
+                      margin: "6px 0 0",
+                      fontSize: "12px",
+                      lineHeight: "16px",
+                      color: shippingModalError ? "#d72c0d" : "#616161",
+                    }}
+                  >
+                    {shippingModalError ||
+                      "Fallback delivery time when a stone has no individual lead time."}
+                  </p>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      marginTop: "14px",
+                      flexWrap: "nowrap",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "12px",
+                        color: "#616161",
+                        marginRight: "2px",
+                        whiteSpace: "nowrap",
+                        flexShrink: 0,
+                      }}
+                    >
+                      Presets
+                    </span>
+                    {[5, 10, 15, 20].map((presetDays) => {
+                      const active =
+                        trimmedShipping !== "" &&
+                        Number(trimmedShipping) === presetDays;
+                      return (
+                        <button
+                          key={presetDays}
+                          type="button"
+                          onClick={() => {
+                            setShippingModalValue(String(presetDays));
+                            setShippingModalError("");
+                          }}
+                          onMouseEnter={(e) => {
+                            if (active) e.currentTarget.style.background = "#1a1a1a";
+                            else e.currentTarget.style.background = "#f6f6f7";
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = active
+                              ? "#303030"
+                              : "#ffffff";
+                          }}
+                          style={{
+                            flex: "1 1 0",
+                            height: "28px",
+                            padding: "0 6px",
+                            borderRadius: "6px",
+                            border: active
+                              ? "1px solid #303030"
+                              : "1px solid #d4d4d4",
+                            background: active ? "#303030" : "#ffffff",
+                            color: active ? "#ffffff" : "#303030",
+                            fontSize: "12px",
+                            fontWeight: 500,
+                            cursor: "pointer",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {presetDays}d
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "flex-end",
+                    gap: "8px",
+                    padding: "12px 16px",
+                    borderTop: "1px solid #ebebeb",
+                    background: "#fafafa",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={closeShippingModal}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = "#f6f6f7";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = "#ffffff";
+                    }}
+                    style={{
+                      height: "30px",
+                      padding: "0 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #d4d4d4",
+                      background: "#ffffff",
+                      color: "#303030",
+                      fontSize: "12px",
+                      fontWeight: 500,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isShippingDirty || isBusy}
+                    onClick={handleSaveShipping}
+                    onMouseEnter={(e) => {
+                      if (!isShippingDirty || isBusy) return;
+                      e.currentTarget.style.background = "#1a1a1a";
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!isShippingDirty || isBusy) return;
+                      e.currentTarget.style.background = "#303030";
+                    }}
+                    style={{
+                      height: "30px",
+                      padding: "0 14px",
+                      borderRadius: "8px",
+                      border: "1px solid transparent",
+                      background:
+                        !isShippingDirty || isBusy ? "#e5e5e5" : "#303030",
+                      color:
+                        !isShippingDirty || isBusy ? "#8c9196" : "#ffffff",
+                      fontSize: "12px",
+                      fontWeight: 500,
+                      cursor:
+                        !isShippingDirty || isBusy ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        <VendorDiamondsModal
+          vendor={viewingDiamondsVendor}
+          data={
+            diamondsFetcher.data?.vendorId === viewingDiamondsVendor?.id
+              ? diamondsFetcher.data
+              : null
+          }
+          loading={diamondsFetcher.state !== "idle"}
+          onClose={() => setViewingDiamondsVendor(null)}
+          onQueryChange={(nextPage, q) => {
+            if (!viewingDiamondsVendor) return;
+            diamondsFetcher.submit(
+              {
+                intent: "list_vendor_diamonds",
+                vendorId: viewingDiamondsVendor.id,
+                page: String(nextPage),
+                pageSize: "24",
+                q: q || "",
+              },
+              { method: "post" },
+            );
+          }}
+        />
+
         <s-section heading="Vendors & Sample Diamonds">
           <s-stack direction="block" gap="base">
             <s-stack direction="inline" gap="small-100" alignItems="center">
@@ -2223,13 +2393,15 @@ export default function StoneCenterPage() {
             <s-table>
               <s-table-header-row>
                 <s-table-header listSlot="primary">Vendor</s-table-header>
-                <s-table-header>Category</s-table-header>
-                <s-table-header>Stones</s-table-header>
-                <s-table-header>Storefront</s-table-header>
                 <s-table-header>Actions</s-table-header>
+                <s-table-header>Stones</s-table-header>
+                <s-table-header>Shipping</s-table-header>
+                <s-table-header>Storefront</s-table-header>
               </s-table-header-row>
               <s-table-body>
-                {filteredVendors.map((v) => (
+                {filteredVendors.map((v) => {
+                  const savedShipping = Number(v.shippingDays ?? DEFAULT_SHIPPING_DAYS);
+                  return (
                   <s-table-row key={v.id}>
                     <s-table-cell>
                       <s-stack direction="inline" gap="small-100" alignItems="center">
@@ -2237,26 +2409,6 @@ export default function StoneCenterPage() {
                         {v.sample && <s-badge tone="info">Sample</s-badge>}
                         {v.isPrivate && <s-badge tone="success">Private CSV</s-badge>}
                       </s-stack>
-                    </s-table-cell>
-                    <s-table-cell>{v.category}</s-table-cell>
-                    <s-table-cell>{Number(v.diamondCount || 0).toLocaleString()}</s-table-cell>
-                    <s-table-cell>
-                      <s-switch
-                        checked={v.storeActive}
-                        disabled={isBusy}
-                        onChange={(e) =>
-                          fetcher.submit(
-                            {
-                              intent: "toggle_vendor",
-                              vendorId: v.id,
-                              enable: String(
-                                Boolean(e.currentTarget?.checked ?? e.target?.checked),
-                              ),
-                            },
-                            { method: "post" },
-                          )
-                        }
-                      />
                     </s-table-cell>
                     <s-table-cell>
                       <s-stack direction="inline" gap="small-100">
@@ -2316,15 +2468,64 @@ export default function StoneCenterPage() {
                               : "Markup"}
                           </s-button>
                         )}
-                        {!v.isPrivate && !isVendorMarkupEligible(v) && (
-                          <s-text color="subdued" fontSize="small">
-                            —
-                          </s-text>
-                        )}
                       </s-stack>
                     </s-table-cell>
+                    <s-table-cell>
+                      <s-button
+                        size="slim"
+                        variant="tertiary"
+                        onClick={() => setViewingDiamondsVendor(v)}
+                      >
+                        <span
+                          style={{
+                            textDecoration: "underline",
+                            textUnderlineOffset: "2px",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {Number(v.diamondCount || 0).toLocaleString()}
+                        </span>
+                      </s-button>
+                    </s-table-cell>
+                    <s-table-cell>
+                      <s-button
+                        size="slim"
+                        variant="tertiary"
+                        disabled={isBusy}
+                        onClick={() => openShippingModal(v)}
+                      >
+                        <s-stack direction="inline" gap="small-100" alignItems="center">
+                          <s-text fontSize="small">
+                            {savedShipping} {savedShipping === 1 ? "day" : "days"}
+                          </s-text>
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                          </svg>
+                        </s-stack>
+                      </s-button>
+                    </s-table-cell>
+                    <s-table-cell>
+                      <s-switch
+                        checked={v.storeActive}
+                        disabled={isBusy}
+                        onChange={(e) =>
+                          fetcher.submit(
+                            {
+                              intent: "toggle_vendor",
+                              vendorId: v.id,
+                              enable: String(
+                                Boolean(e.currentTarget?.checked ?? e.target?.checked),
+                              ),
+                            },
+                            { method: "post" },
+                          )
+                        }
+                      />
+                    </s-table-cell>
                   </s-table-row>
-                ))}
+                  );
+                })}
               </s-table-body>
             </s-table>
           </s-stack>

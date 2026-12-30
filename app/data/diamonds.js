@@ -9,6 +9,9 @@ import {
 } from "../lib/stone-types.js";
 import {
   applyStorePricing,
+  DEFAULT_SHIPPING_DAYS,
+  normalizeVendorConfig,
+  resolveEffectiveDeliveryDays,
   resolveFilterConfigForCategory,
   resolveScopedVendorsForShop,
 } from "../lib/store-config.js";
@@ -468,10 +471,30 @@ export async function queryDiamonds({
   if (intensityFilter) where.intensity = intensityFilter;
   const treatmentFilter = buildMultiOrExactFilter(treatment || av.treatment?.join(",") || "");
   if (treatmentFilter) where.treatment = treatmentFilter;
-  if (quickShip === true || quickShip === "true" || quickShip === "1") {
-    where.maxDeliveryDays = { lte: filterCfg.maxDeliveryDays ? Math.min(4, filterCfg.maxDeliveryDays) : 4 };
-  } else if (filterCfg.maxDeliveryDays) {
-    where.maxDeliveryDays = { lte: filterCfg.maxDeliveryDays };
+  const shippingDaysByVendor = normalizeVendorConfig(
+    storeSetting?.vendorConfig,
+  ).shippingDaysByVendor;
+  const effectiveMaxDeliveryDays =
+    quickShip === true || quickShip === "true" || quickShip === "1"
+      ? filterCfg.maxDeliveryDays
+        ? Math.min(4, filterCfg.maxDeliveryDays)
+        : 4
+      : filterCfg.maxDeliveryDays;
+  if (effectiveMaxDeliveryDays != null) {
+    const eligibleVendorIds = vendorIds.filter((vid) => {
+      const days = shippingDaysByVendor[String(vid)] ?? DEFAULT_SHIPPING_DAYS;
+      return days <= effectiveMaxDeliveryDays;
+    });
+    const deliveryClauses = [{ maxDeliveryDays: { lte: effectiveMaxDeliveryDays } }];
+    if (eligibleVendorIds.length) {
+      deliveryClauses.push({
+        AND: [
+          { OR: [{ maxDeliveryDays: null }, { maxDeliveryDays: { isSet: false } }] },
+          { vendorId: { in: eligibleVendorIds } },
+        ],
+      });
+    }
+    where.AND = [...(where.AND || []), { OR: deliveryClauses }];
   }
   if (hasVideo === true || hasVideo === "true" || hasVideo === "1") {
     // Only stones with a usable 360° video URL.
@@ -627,6 +650,7 @@ export async function queryDiamonds({
       stoneKey: row.stoneKey || rowConfig.stoneKey,
       category: vendor?.category ?? rowConfig.displayName,
       isSample: Boolean(vendor?.sample),
+      deliveryDays: resolveEffectiveDeliveryDays(row, shippingDaysByVendor),
       title: diamondTitle({ ...row, vendor }, rowConfig),
     };
     return storeSetting?.pricingConfig
@@ -728,6 +752,9 @@ export async function getStoreDiamondById(id, storeSetting) {
 
   const resolvedKey = row.stoneKey || resolveStoneKeyFromVendor(vendor, stoneTypes);
   const stoneConfig = resolveStoneType(resolvedKey, stoneTypes);
+  const shippingDaysByVendor = normalizeVendorConfig(
+    storeSetting?.vendorConfig,
+  ).shippingDaysByVendor;
 
   return applyStorePricing(
     {
@@ -735,6 +762,7 @@ export async function getStoreDiamondById(id, storeSetting) {
       stoneKey: resolvedKey,
       category: vendor.category ?? stoneConfig.displayName,
       detailMode: stoneConfig.detailMode,
+      deliveryDays: resolveEffectiveDeliveryDays(row, shippingDaysByVendor),
       title: diamondTitle({ ...row, vendor }, stoneConfig),
     },
     storeSetting.pricingConfig,

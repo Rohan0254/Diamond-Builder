@@ -13,6 +13,48 @@ function ownDiamondsShown({ ownInventoryPercent = 100, ownInventoryMax = null })
     : ownInventoryPercent + "%";
 }
 
+const MARKUP_LIMITS_BY_PLAN = Object.freeze({
+  free: {
+    maxTiers: 2,
+    allowCaratMode: false,
+    allowRoundOff: false,
+    allowStrikethrough: false,
+    allowFlatStrikethrough: false,
+  },
+  basic: {
+    maxTiers: 5,
+    allowCaratMode: true,
+    allowRoundOff: true,
+    allowStrikethrough: true,
+    allowFlatStrikethrough: true,
+  },
+  advance: {
+    maxTiers: null,
+    allowCaratMode: true,
+    allowRoundOff: true,
+    allowStrikethrough: true,
+    allowFlatStrikethrough: true,
+  },
+});
+
+export function getMarkupLimitsForPlan(entitlementsOrKey) {
+  if (typeof entitlementsOrKey === "string") {
+    const k = entitlementsOrKey.trim().toLowerCase();
+    return { ...(MARKUP_LIMITS_BY_PLAN[k] || MARKUP_LIMITS_BY_PLAN.free) };
+  }
+  const ml = entitlementsOrKey?.markupLimits;
+  if (ml && typeof ml === "object") {
+    return {
+      maxTiers: ml.maxTiers == null ? null : Math.max(1, Math.floor(Number(ml.maxTiers) || 1)),
+      allowCaratMode: Boolean(ml.allowCaratMode),
+      allowRoundOff: Boolean(ml.allowRoundOff),
+      allowStrikethrough: Boolean(ml.allowStrikethrough),
+      allowFlatStrikethrough: Boolean(ml.allowFlatStrikethrough),
+    };
+  }
+  return { ...MARKUP_LIMITS_BY_PLAN.advance };
+}
+
 // Only list what the app does. `ownInventoryPercent`, `ownInventoryMax` and
 // `uploadLimitMb` are enforced by app/data/own-diamond-limits.js.
 export const PLANS = [
@@ -23,6 +65,7 @@ export const PLANS = [
   const entitlements = {
     builders:true, appearanceManager:true,
     ownInventoryPercent:ownPercent, ownInventoryMax:ownMax, uploadLimitMb:UPLOAD_LIMIT_MB,
+    markupLimits: { ...(MARKUP_LIMITS_BY_PLAN[plan.key] || MARKUP_LIMITS_BY_PLAN.free) },
   };
   return {
     ...plan, currency:CURRENCY_CODE, interval:BILLING_INTERVAL,

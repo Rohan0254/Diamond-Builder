@@ -3,13 +3,18 @@ import test from "node:test";
 import {
   applyStorePricing,
   buildStoreFilterCatalog,
+  DEFAULT_SHIPPING_DAYS,
+  formatShippingLabel,
   getVisibleStoreFilterChips,
   groupVendorsByProvider,
   isVendorMarkupEligible,
   normalizeFilterConfig,
+  normalizeMaxDeliveryDays,
   normalizePricingConfig,
   normalizeRingCollections,
+  normalizeShippingDays,
   normalizeVendorConfig,
+  resolveEffectiveDeliveryDays,
   resolveFilterConfigForCategory,
   resolveScopedVendorsForShop,
 } from "./store-config.js";
@@ -183,9 +188,9 @@ test("applyStorePricing computes read-time markup and rounding modes without mut
     1200,
   );
 
-  // Sample, My Diamonds, and My Gemstones are excluded from per-vendor markup UI
+  // Sample diamonds are eligible for markup; private CSV feeds (My Diamonds / My Gemstones) are excluded
   assert.equal(isVendorMarkupEligible({ name: "Nivoda", sample: false }), true);
-  assert.equal(isVendorMarkupEligible({ name: "Sample", sample: true }), false);
+  assert.equal(isVendorMarkupEligible({ name: "Sample", sample: true }), true);
   assert.equal(isVendorMarkupEligible({ name: "My Diamonds", isPrivate: true }), false);
   assert.equal(isVendorMarkupEligible({ name: "My Gemstones", ownerShop: "test.myshopify.com" }), false);
 
@@ -224,4 +229,51 @@ test("normalizeRingCollections deduplicates and guarantees strictly one primary 
   ]);
   assert.equal(auto[0].isPrimary, true);
   assert.equal(auto[0].url, "/collections/vintage");
+});
+
+test("delivery time normalization and effective delivery resolution", () => {
+  assert.equal(DEFAULT_SHIPPING_DAYS, 10);
+  assert.equal(normalizeShippingDays(""), null);
+  assert.equal(normalizeShippingDays(null), null);
+  assert.equal(normalizeShippingDays("0"), null);
+  assert.equal(normalizeShippingDays("-3"), null);
+  assert.equal(normalizeShippingDays("4.5"), null);
+  assert.equal(normalizeShippingDays("7"), 7);
+
+  assert.equal(normalizeMaxDeliveryDays(""), null);
+  assert.equal(normalizeMaxDeliveryDays(undefined), null);
+  assert.equal(normalizeMaxDeliveryDays("ignore"), null);
+  assert.equal(normalizeMaxDeliveryDays("Ignore"), null);
+  assert.equal(normalizeMaxDeliveryDays(5), 5);
+  assert.equal(normalizeMaxDeliveryDays("15"), 15);
+  assert.equal(normalizeMaxDeliveryDays(0), null);
+
+  const vCfg = normalizeVendorConfig({
+    mode: "all",
+    shippingDaysByVendor: { v1: 5, v2: "12", bad: 0, empty: "" },
+  });
+  assert.deepEqual(vCfg.shippingDaysByVendor, { v1: 5, v2: 12 });
+
+  // Precedence: stone.maxDeliveryDays -> stone.deliveryDays -> vendor.shippingDays -> 10
+  assert.equal(resolveEffectiveDeliveryDays({ vendorId: "v1", maxDeliveryDays: 3 }, vCfg.shippingDaysByVendor), 3);
+  assert.equal(resolveEffectiveDeliveryDays({ vendorId: "v1", deliveryDays: "6" }, vCfg.shippingDaysByVendor), 6);
+  assert.equal(resolveEffectiveDeliveryDays({ vendorId: "v1", maxDeliveryDays: null }, vCfg.shippingDaysByVendor), 5);
+  assert.equal(resolveEffectiveDeliveryDays({ vendorId: "unknown" }, vCfg.shippingDaysByVendor), 10);
+  assert.equal(resolveEffectiveDeliveryDays({ vendorId: "v2", maxDeliveryDays: "bad" }, vCfg.shippingDaysByVendor), 12);
+
+  assert.equal(formatShippingLabel(7), "Ships in 7 days");
+  assert.equal(formatShippingLabel(null), "Ships in 10 days");
+  assert.equal(formatShippingLabel("bad"), "Ships in 10 days");
+
+  // normalizeFilterConfig handles "ignore" cleanly
+  const fCfg = normalizeFilterConfig({
+    maxDeliveryDays: "ignore",
+    byCategory: {
+      natural: { maxDeliveryDays: "5" },
+      lab: { maxDeliveryDays: "ignore" },
+    },
+  });
+  assert.equal(fCfg.maxDeliveryDays, null);
+  assert.equal(fCfg.byCategory.natural.maxDeliveryDays, 5);
+  assert.equal(fCfg.byCategory.lab, undefined);
 });
