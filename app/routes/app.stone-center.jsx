@@ -150,27 +150,48 @@ export const loader = async ({ request }) => {
   );
   const liveFacetsByCategory = Object.fromEntries(liveFacetsEntries);
 
+  const privateVendorIds = vendors.filter((v) => v.ownerShop).map((v) => v.id);
+  const latestImportByVendor = new Map();
+  if (privateVendorIds.length > 0) {
+    const recentImports = await prisma.diamondImport.findMany({
+      where: { vendorId: { in: privateVendorIds } },
+      orderBy: { startedAt: "desc" },
+      select: { vendorId: true, fileName: true, source: true },
+      take: privateVendorIds.length * 4,
+    });
+    for (const imp of recentImports) {
+      if (!latestImportByVendor.has(imp.vendorId)) {
+        latestImportByVendor.set(imp.vendorId, imp);
+      }
+    }
+  }
+
   return {
     shop: session.shop,
     stoneTypes: stoneTypes.map((st) => ({
       stoneKey: st.stoneKey,
       displayName: st.displayName,
     })),
-    vendors: vendors.map((v) => ({
-      id: v.id,
-      name: v.name,
-      vendorCode: v.vendorCode,
-      stoneKey: v.stoneKey || resolveStoneType(v.category, stoneTypes).stoneKey,
-      category: v.category,
-      diamondCount: v.diamondCount || 0,
-      hasFeedUrl: Boolean(v.feedUrl),
-      sample: Boolean(v.sample),
-      isPrivate: Boolean(v.ownerShop),
-      lastImportAt: v.lastImportAt ? v.lastImportAt.toISOString() : null,
-      storeActive: activeIdSet.has(v.id),
-      shippingDays:
-        setting.vendorConfig?.shippingDaysByVendor?.[v.id] ?? DEFAULT_SHIPPING_DAYS,
-    })),
+    vendors: vendors.map((v) => {
+      const latestImp = latestImportByVendor.get(v.id);
+      return {
+        id: v.id,
+        name: v.name,
+        vendorCode: v.vendorCode,
+        stoneKey: v.stoneKey || resolveStoneType(v.category, stoneTypes).stoneKey,
+        category: v.category,
+        diamondCount: v.diamondCount || 0,
+        feedUrl: v.feedUrl || "",
+        hasFeedUrl: Boolean(v.feedUrl),
+        lastFileName: latestImp?.fileName || null,
+        sample: Boolean(v.sample),
+        isPrivate: Boolean(v.ownerShop),
+        lastImportAt: v.lastImportAt ? v.lastImportAt.toISOString() : null,
+        storeActive: activeIdSet.has(v.id),
+        shippingDays:
+          setting.vendorConfig?.shippingDaysByVendor?.[v.id] ?? DEFAULT_SHIPPING_DAYS,
+      };
+    }),
     vendorConfig: setting.vendorConfig,
     pricingConfig: setting.pricingConfig,
     filterConfig: setting.filterConfig,
@@ -358,23 +379,32 @@ export const action = async ({ request }) => {
     });
   }
 
-  if (intent === "save_vendor_shipping") {
+  if (intent === "save_vendor_shipping" || intent === "update_vendor_settings") {
     const vendorId = String(form.get("vendorId") || "").trim();
     if (!OBJECT_ID.test(vendorId)) {
-      return json({ ok: false, error: "Invalid vendor ID." }, 400);
+      return json({ ok: false, intent, error: "Invalid vendor ID." }, 400);
     }
     const rawDays = String(form.get("shippingDays") ?? "").trim();
     if (!rawDays) {
-      return json({ ok: false, error: "Shipping days cannot be blank." }, 400);
+      return json({ ok: false, intent, error: "Shipping days cannot be blank." }, 400);
     }
     const days = normalizeShippingDays(rawDays);
     if (days == null) {
       return json(
-        { ok: false, error: "Shipping days must be a whole number of 1 or more." },
+        { ok: false, intent, error: "Shipping days must be a whole number of 1 or more." },
         400,
       );
     }
-    const setting = await getStoreSetting(session.shop);
+
+    const [setting, vendors] = await Promise.all([
+      getStoreSetting(session.shop),
+      loadScopedStoreVendors(session.shop),
+    ]);
+    const target = vendors.find((v) => v.id === vendorId);
+    if (!target) {
+      return json({ ok: false, intent, error: "Vendor not found." }, 404);
+    }
+
     const nextShipping = {
       ...(setting.vendorConfig?.shippingDaysByVendor || {}),
       [vendorId]: days,
@@ -387,13 +417,67 @@ export const action = async ({ request }) => {
         shippingDaysByVendor: nextShipping,
       }),
     });
+
+    let importSummary = "";
+    if (target.ownerShop) {
+      const nextFeedUrl = String(form.get("feedUrl") ?? "").trim();
+      const replaceCsvText = String(form.get("csvText") ?? "");
+      const replaceFileName = String(form.get("fileName") ?? "").trim() || null;
+
+      if (replaceCsvText.trim()) {
+        const { uploadLimitMb } = await getStoreEntitlements(session.shop.toLowerCase());
+        if (
+          uploadLimitMb &&
+          new TextEncoder().encode(replaceCsvText).length > uploadLimitMb * 1024 * 1024
+        ) {
+          return json(
+            {
+              ok: false,
+              intent,
+              error: `This CSV is larger than ${uploadLimitMb} MB. Split it into smaller files.`,
+            },
+            400,
+          );
+        }
+        try {
+          const res = await executeVendorImport({
+            vendorId,
+            mode: "full_sync",
+            source: "upload",
+            csvText: replaceCsvText,
+            fileName: replaceFileName,
+          });
+          importSummary = ` Replaced CSV (${res.imported} stones).`;
+        } catch (error) {
+          return json({ ok: false, intent, error: importErrorMessage(error) }, 400);
+        }
+      } else if (nextFeedUrl && nextFeedUrl !== String(target.feedUrl || "").trim()) {
+        await prisma.vendor.update({
+          where: { id: vendorId },
+          data: { feedUrl: nextFeedUrl },
+        });
+        try {
+          const res = await executeVendorImport({
+            vendorId,
+            mode: "full_sync",
+            source: "url",
+          });
+          importSummary = ` Synced new URL (${res.imported} stones).`;
+        } catch (error) {
+          return json({ ok: false, intent, error: importErrorMessage(error) }, 400);
+        }
+      }
+    }
+
     clearCategoryFacetsCache();
     return json({
       ok: true,
       intent,
       vendorId,
       shippingDays: days,
-      message: `Shipping lead time saved (${days} days).`,
+      message: importSummary
+        ? `Settings saved (${days} days).${importSummary}`
+        : `Shipping lead time saved (${days} days).`,
     });
   }
 
@@ -854,18 +938,27 @@ export default function StoneCenterPage() {
     String(DEFAULT_SHIPPING_DAYS),
   );
   const [shippingModalError, setShippingModalError] = useState("");
+  const [editFeedUrl, setEditFeedUrl] = useState("");
+  const [replaceCsvText, setReplaceCsvText] = useState("");
+  const [replaceFileName, setReplaceFileName] = useState("");
+  const replaceFileInputRef = useRef(null);
 
   const openShippingModal = (vendor) => {
     setEditingShippingVendor(vendor);
     setShippingModalValue(
       String(vendor.shippingDays ?? DEFAULT_SHIPPING_DAYS),
     );
+    setEditFeedUrl(String(vendor.feedUrl || ""));
+    setReplaceCsvText("");
+    setReplaceFileName("");
     setShippingModalError("");
     setShippingModalOpen(true);
   };
 
   const closeShippingModal = () => {
     setShippingModalOpen(false);
+    setReplaceCsvText("");
+    setReplaceFileName("");
     setShippingModalError("");
   };
 
@@ -897,9 +990,15 @@ export default function StoneCenterPage() {
       markupModalRef.current?.hideOverlay?.();
     } else if (fetcher.data.intent === "save_filters" && fetcher.data.ok) {
       filterModalRef.current?.hideOverlay?.();
-    } else if (fetcher.data.intent === "save_vendor_shipping" && fetcher.data.ok) {
+    } else if (
+      (fetcher.data.intent === "save_vendor_shipping" ||
+        fetcher.data.intent === "update_vendor_settings") &&
+      fetcher.data.ok
+    ) {
       setShippingModalOpen(false);
       setEditingShippingVendor(null);
+      setReplaceCsvText("");
+      setReplaceFileName("");
       setShippingModalError("");
     } else if (fetcher.data.intent === "import_csv" && fetcher.data.ok) {
       addFeedModalRef.current?.hideOverlay?.();
@@ -1982,13 +2081,31 @@ export default function StoneCenterPage() {
         </s-modal>
 
         {shippingModalOpen && (() => {
+          const isPrivateFeed = Boolean(editingShippingVendor?.isPrivate);
+          const isUrlFeed = isPrivateFeed && Boolean(editingShippingVendor?.hasFeedUrl);
           const savedShippingStr = String(
             editingShippingVendor?.shippingDays ?? DEFAULT_SHIPPING_DAYS,
           );
+          const savedFeedUrl = String(editingShippingVendor?.feedUrl || "").trim();
           const trimmedShipping = String(shippingModalValue ?? "").trim();
-          const isShippingDirty = trimmedShipping !== savedShippingStr;
+          const trimmedUrl = String(editFeedUrl ?? "").trim();
+          const shippingDirty = trimmedShipping !== savedShippingStr;
+          const urlDirty = isUrlFeed && trimmedUrl !== "" && trimmedUrl !== savedFeedUrl;
+          const csvDirty = isPrivateFeed && !isUrlFeed && Boolean(replaceCsvText.trim());
+          const isModalDirty = shippingDirty || urlDirty || csvDirty;
+          const handleReplaceCsvFile = (e) => {
+            const file = e.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              setReplaceCsvText(String(reader.result || ""));
+              setReplaceFileName(file.name);
+              setShippingModalError("");
+            };
+            reader.readAsText(file);
+          };
           const handleSaveShipping = () => {
-            if (!editingShippingVendor || !isShippingDirty || isBusy) return;
+            if (!editingShippingVendor || !isModalDirty || isBusy) return;
             if (!trimmedShipping) {
               setShippingModalError("Shipping days cannot be blank");
               return;
@@ -1998,15 +2115,26 @@ export default function StoneCenterPage() {
               setShippingModalError("Enter a whole number of 1 or more");
               return;
             }
+            if (isUrlFeed && !trimmedUrl) {
+              setShippingModalError("CSV feed URL cannot be blank");
+              return;
+            }
             setShippingModalError("");
-            fetcher.submit(
-              {
-                intent: "save_vendor_shipping",
-                vendorId: editingShippingVendor.id,
-                shippingDays: String(parsed),
-              },
-              { method: "post" },
-            );
+            const payload = {
+              intent: "update_vendor_settings",
+              vendorId: editingShippingVendor.id,
+              shippingDays: String(parsed),
+            };
+            if (urlDirty) {
+              payload.feedUrl = trimmedUrl;
+            } else if (csvDirty) {
+              payload.csvText = replaceCsvText;
+              payload.fileName = replaceFileName;
+            }
+            fetcher.submit(payload, {
+              method: "post",
+              ...(csvDirty ? { encType: "multipart/form-data" } : {}),
+            });
           };
           return (
             <div
@@ -2041,7 +2169,7 @@ export default function StoneCenterPage() {
                   position: "relative",
                   zIndex: 1,
                   width: "100%",
-                  maxWidth: "360px",
+                  maxWidth: isPrivateFeed ? "400px" : "360px",
                   background: "#ffffff",
                   borderRadius: "12px",
                   border: "1px solid #e3e3e3",
@@ -2080,7 +2208,7 @@ export default function StoneCenterPage() {
                         whiteSpace: "nowrap",
                       }}
                     >
-                      Shipping Lead Time
+                      {isPrivateFeed ? "Feed Settings" : "Shipping Lead Time"}
                     </h2>
                     {editingShippingVendor?.name && (
                       <span
@@ -2267,6 +2395,156 @@ export default function StoneCenterPage() {
                       );
                     })}
                   </div>
+
+                  {isPrivateFeed && (
+                    <div
+                      style={{
+                        marginTop: "14px",
+                        paddingTop: "14px",
+                        borderTop: "1px solid #ebebeb",
+                      }}
+                    >
+                      {isUrlFeed ? (
+                        <>
+                          <label
+                            htmlFor="wsc-edit-feed-url"
+                            style={{
+                              display: "block",
+                              fontSize: "13px",
+                              fontWeight: 500,
+                              color: "#303030",
+                              marginBottom: "6px",
+                            }}
+                          >
+                            CSV feed URL
+                          </label>
+                          <input
+                            id="wsc-edit-feed-url"
+                            type="url"
+                            value={editFeedUrl}
+                            placeholder="https://example.com/diamonds.csv"
+                            onChange={(e) => {
+                              setEditFeedUrl(e.target.value);
+                              if (shippingModalError) setShippingModalError("");
+                            }}
+                            style={{
+                              width: "100%",
+                              height: "34px",
+                              padding: "0 10px",
+                              borderRadius: "8px",
+                              border: "1px solid #c9cccf",
+                              background: "#ffffff",
+                              color: "#303030",
+                              fontSize: "12.5px",
+                              outline: "none",
+                              boxSizing: "border-box",
+                            }}
+                          />
+                          <p
+                            style={{
+                              margin: "6px 0 0",
+                              fontSize: "12px",
+                              lineHeight: "16px",
+                              color: "#616161",
+                            }}
+                          >
+                            Updating the URL replaces stones on save.
+                          </p>
+                        </>
+                      ) : (
+                        <div>
+                          <div
+                            style={{
+                              fontSize: "13px",
+                              fontWeight: 500,
+                              color: "#303030",
+                              marginBottom: "6px",
+                            }}
+                          >
+                            Replace CSV file
+                          </div>
+                          <input
+                            ref={replaceFileInputRef}
+                            type="file"
+                            accept=".csv,.tsv,.txt"
+                            onChange={handleReplaceCsvFile}
+                            style={{ display: "none" }}
+                          />
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "10px",
+                              padding: "8px 10px",
+                              borderRadius: "8px",
+                              border: "1px dashed #c9cccf",
+                              background: "#fafafa",
+                            }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontSize: "12px",
+                                  fontWeight: 500,
+                                  color: replaceFileName ? "#111827" : "#4b5563",
+                                  whiteSpace: "nowrap",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                }}
+                              >
+                                {replaceFileName ||
+                                  editingShippingVendor?.lastFileName ||
+                                  "Uploaded CSV"}
+                              </div>
+                              <div style={{ fontSize: "11px", color: "#616161" }}>
+                                {replaceFileName
+                                  ? "Ready to replace on save"
+                                  : "Replaces current snapshot in-place"}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => replaceFileInputRef.current?.click()}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "5px",
+                                height: "28px",
+                                padding: "0 10px",
+                                borderRadius: "6px",
+                                border: "1px solid #d4d4d4",
+                                background: "#ffffff",
+                                color: "#303030",
+                                fontSize: "12px",
+                                fontWeight: 500,
+                                cursor: "pointer",
+                                whiteSpace: "nowrap",
+                                flexShrink: 0,
+                              }}
+                            >
+                              <svg
+                                width="13"
+                                height="13"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.9"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="17 8 12 3 7 8" />
+                                <line x1="12" y1="3" x2="12" y2="15" />
+                              </svg>
+                              Re-upload CSV
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div
@@ -2305,14 +2583,14 @@ export default function StoneCenterPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={!isShippingDirty || isBusy}
+                    disabled={!isModalDirty || isBusy}
                     onClick={handleSaveShipping}
                     onMouseEnter={(e) => {
-                      if (!isShippingDirty || isBusy) return;
+                      if (!isModalDirty || isBusy) return;
                       e.currentTarget.style.background = "#1a1a1a";
                     }}
                     onMouseLeave={(e) => {
-                      if (!isShippingDirty || isBusy) return;
+                      if (!isModalDirty || isBusy) return;
                       e.currentTarget.style.background = "#303030";
                     }}
                     style={{
@@ -2321,16 +2599,16 @@ export default function StoneCenterPage() {
                       borderRadius: "8px",
                       border: "1px solid transparent",
                       background:
-                        !isShippingDirty || isBusy ? "#e5e5e5" : "#303030",
+                        !isModalDirty || isBusy ? "#e5e5e5" : "#303030",
                       color:
-                        !isShippingDirty || isBusy ? "#8c9196" : "#ffffff",
+                        !isModalDirty || isBusy ? "#8c9196" : "#ffffff",
                       fontSize: "12px",
                       fontWeight: 500,
                       cursor:
-                        !isShippingDirty || isBusy ? "not-allowed" : "pointer",
+                        !isModalDirty || isBusy ? "not-allowed" : "pointer",
                     }}
                   >
-                    Save
+                    {isBusy ? (urlDirty || csvDirty ? "Syncing…" : "Saving…") : "Save"}
                   </button>
                 </div>
               </div>
@@ -2393,44 +2671,55 @@ export default function StoneCenterPage() {
             <s-table>
               <s-table-header-row>
                 <s-table-header listSlot="primary">Vendor</s-table-header>
-                <s-table-header>Actions</s-table-header>
                 <s-table-header>Stones</s-table-header>
-                <s-table-header>Shipping</s-table-header>
+                <s-table-header>Actions</s-table-header>
+                <s-table-header>Edit</s-table-header>
                 <s-table-header>Storefront</s-table-header>
               </s-table-header-row>
               <s-table-body>
-                {filteredVendors.map((v) => {
-                  const savedShipping = Number(v.shippingDays ?? DEFAULT_SHIPPING_DAYS);
-                  return (
+                {filteredVendors.map((v) => (
                   <s-table-row key={v.id}>
                     <s-table-cell>
                       <s-stack direction="inline" gap="small-100" alignItems="center">
                         <s-text fontWeight="semibold">{v.name}</s-text>
-                        {v.sample && <s-badge tone="info">Sample</s-badge>}
+                        {v.sample &&
+                          String(v.name || "").trim().toLowerCase() !== "sample" && (
+                            <s-badge tone="info">Sample</s-badge>
+                          )}
                         {v.isPrivate && <s-badge tone="success">Private CSV</s-badge>}
                       </s-stack>
                     </s-table-cell>
                     <s-table-cell>
-                      <s-stack direction="inline" gap="small-100">
-                        {v.isPrivate && v.hasFeedUrl && (
+                      <s-button
+                        size="slim"
+                        variant="tertiary"
+                        onClick={() => setViewingDiamondsVendor(v)}
+                      >
+                        <span
+                          style={{
+                            textDecoration: "underline",
+                            textUnderlineOffset: "2px",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {Number(v.diamondCount || 0).toLocaleString()}
+                        </span>
+                      </s-button>
+                    </s-table-cell>
+                    <s-table-cell>
+                      <s-stack direction="inline" gap="small-100" alignItems="center">
+                        {isVendorMarkupEligible(v) && (
                           <s-button
                             size="slim"
-                            variant="secondary"
-                            disabled={isBusy}
-                            aria-label="Sync feed"
-                            title="Sync feed"
-                            onClick={() =>
-                              fetcher.submit(
-                                { intent: "sync_vendor", vendorId: v.id },
-                                { method: "post" },
-                              )
+                            variant={
+                              pricingScope === `vendor:${v.id}` ? "primary" : "tertiary"
                             }
+                            onClick={() => openMarkupModal(`vendor:${v.id}`)}
                           >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <polyline points="23 4 23 10 17 10" />
-                              <polyline points="1 20 1 14 7 14" />
-                              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                            </svg>
+                            {pricingDraft.byVendor?.[v.id]?.marginPercent != null &&
+                            pricingDraft.byVendor?.[v.id]?.marginPercent !== ""
+                              ? `Markup (+${pricingDraft.byVendor[v.id].marginPercent}%)`
+                              : "Markup"}
                           </s-button>
                         )}
                         {v.isPrivate && (
@@ -2454,56 +2743,57 @@ export default function StoneCenterPage() {
                             </svg>
                           </s-button>
                         )}
-                        {isVendorMarkupEligible(v) && (
-                          <s-button
-                            size="slim"
-                            variant={
-                              pricingScope === `vendor:${v.id}` ? "primary" : "secondary"
-                            }
-                            onClick={() => openMarkupModal(`vendor:${v.id}`)}
-                          >
-                            {pricingDraft.byVendor?.[v.id]?.marginPercent != null &&
-                            pricingDraft.byVendor?.[v.id]?.marginPercent !== ""
-                              ? `Markup (+${pricingDraft.byVendor[v.id].marginPercent}%)`
-                              : "Markup"}
-                          </s-button>
-                        )}
                       </s-stack>
                     </s-table-cell>
                     <s-table-cell>
-                      <s-button
-                        size="slim"
-                        variant="tertiary"
-                        onClick={() => setViewingDiamondsVendor(v)}
-                      >
-                        <span
-                          style={{
-                            textDecoration: "underline",
-                            textUnderlineOffset: "2px",
-                            fontVariantNumeric: "tabular-nums",
-                          }}
+                      <s-stack direction="inline" gap="small-100" alignItems="center">
+                        {v.isPrivate && v.hasFeedUrl && (
+                          <s-button
+                            size="slim"
+                            variant="tertiary"
+                            disabled={isBusy}
+                            aria-label="Sync feed"
+                            title="Sync feed"
+                            onClick={() =>
+                              fetcher.submit(
+                                { intent: "sync_vendor", vendorId: v.id },
+                                { method: "post" },
+                              )
+                            }
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <polyline points="23 4 23 10 17 10" />
+                              <polyline points="1 20 1 14 7 14" />
+                              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                            </svg>
+                          </s-button>
+                        )}
+                        <s-button
+                          size="slim"
+                          variant="tertiary"
+                          disabled={isBusy}
+                          aria-label={
+                            v.isPrivate
+                              ? v.hasFeedUrl
+                                ? "Edit shipping lead time or change CSV URL"
+                                : "Edit shipping lead time or re-upload CSV"
+                              : "Edit shipping lead time"
+                          }
+                          title={
+                            v.isPrivate
+                              ? v.hasFeedUrl
+                                ? "Edit shipping lead time or change CSV URL"
+                                : "Edit shipping lead time or re-upload CSV"
+                              : "Edit shipping lead time"
+                          }
+                          onClick={() => openShippingModal(v)}
                         >
-                          {Number(v.diamondCount || 0).toLocaleString()}
-                        </span>
-                      </s-button>
-                    </s-table-cell>
-                    <s-table-cell>
-                      <s-button
-                        size="slim"
-                        variant="tertiary"
-                        disabled={isBusy}
-                        onClick={() => openShippingModal(v)}
-                      >
-                        <s-stack direction="inline" gap="small-100" alignItems="center">
-                          <s-text fontSize="small">
-                            {savedShipping} {savedShipping === 1 ? "day" : "days"}
-                          </s-text>
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                           </svg>
-                        </s-stack>
-                      </s-button>
+                        </s-button>
+                      </s-stack>
                     </s-table-cell>
                     <s-table-cell>
                       <s-switch
@@ -2524,8 +2814,7 @@ export default function StoneCenterPage() {
                       />
                     </s-table-cell>
                   </s-table-row>
-                  );
-                })}
+                ))}
               </s-table-body>
             </s-table>
           </s-stack>

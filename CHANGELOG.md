@@ -1,5 +1,14 @@
 # Diamond Builder Changelog
 
+## 2026-12-30 — Stone Center Feed Settings Modal (Lead Time + CSV URL / Re-upload)
+- **Vendor Settings Column & Modal (`app/routes/app.stone-center.jsx`)**:
+  - Simplified the Vendors table to **Vendor | Stones | Actions | Edit | Storefront** using borderless `variant="tertiary"` inline controls (Built for Shopify table convention): removed duplicate `Sample [Sample]` badge, dropped `Lead Time` column, placed `Markup` / `Delete` in **Actions**, pencil edit (+ `Sync` on URL feeds) in **Edit**, and the `Storefront` toggle last.
+  - Removed the **Copy to all** button from `MarkupSettingsModal.jsx` (keeping **Reset**).
+  - Upgraded `wsc-shipping-modal` into a compact **Feed Settings** modal (`400px` for private CSV feeds, `360px` for non-CSV feeds) supporting **shipping lead time** (`5d`/`10d`/`15d`/`20d` presets) alongside:
+    - **URL-based private CSV feeds**: editable **CSV Feed URL** input that saves and immediately re-syncs via `full_sync`.
+    - **File-upload private CSV feeds**: displays the latest imported filename (batched `DiamondImport` query in loader) + **Re-upload CSV** button with upload icon to replace stones in-place via `full_sync`.
+  - Added the `update_vendor_settings` action (keeping `save_vendor_shipping` compatible), enforcing `uploadLimitMb` and calling `clearCategoryFacetsCache()` on save.
+
 ## 2026-12-29 — Production Build Fix
 - Removed repeated copies of four email functions that stopped the app from building, so every deploy since 27 Dec failed (`app/email.server.js`).
 
