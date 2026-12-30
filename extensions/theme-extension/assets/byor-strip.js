@@ -2026,7 +2026,19 @@
     return tryPost(1);
   }
 
-  function addLooseDiamondToCart(diamond) {
+  function addLooseDiamondToCart(diamond, opts) {
+    var options = opts || {};
+    function finishRedirect(result) {
+      if (options.delayRedirect) {
+        window.setTimeout(function () {
+          window.location.href = "/cart";
+        }, 400);
+      } else {
+        window.location.href = "/cart";
+      }
+      return result;
+    }
+
     return isDiamondInCart(diamond)
       .then(function (alreadyInCart) {
         if (alreadyInCart) {
@@ -2034,8 +2046,7 @@
           if (savedDia && String(savedDia.id) === String(diamond.id)) {
             writeJson(DIAMOND_KEY, null);
           }
-          window.location.href = "/cart";
-          return null;
+          return finishRedirect({ ok: true, alreadyInCart: true });
         }
         return prepareDiamondForCart(diamond, null, "").then(function (prep) {
           var stone = prep.diamond || diamond;
@@ -2067,17 +2078,20 @@
               ) {
                 writeJson(DIAMOND_KEY, null);
               }
-              window.location.href = "/cart";
+              return finishRedirect({ ok: true, alreadyInCart: false });
             });
         });
       })
       .catch(function (err) {
         console.error("[byor-strip] Loose diamond cart error:", err);
-        window.alert(
+        var message =
           err && err.message
             ? err.message
-            : "Could not add diamond to cart. Please try again.",
-        );
+            : "Could not add diamond to cart. Please try again.";
+        if (!options.silentError) {
+          window.alert(message);
+        }
+        return { ok: false, error: message };
       });
   }
 

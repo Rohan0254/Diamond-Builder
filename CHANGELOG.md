@@ -1,5 +1,8 @@
 # Diamond Builder Changelog
 
+## 2026-12-29 — Production Build Fix
+- Removed repeated copies of four email functions that stopped the app from building, so every deploy since 27 Dec failed (`app/email.server.js`).
+
 ## 2026-12-29 — Delivery Time Management (Stone Center)
 
 - **Delivery Helpers & Config (`app/lib/store-config.js`, `app/lib/store-config.test.js`)**:

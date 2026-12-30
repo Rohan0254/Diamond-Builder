@@ -350,11 +350,92 @@ async function findRetailPage({
 /**
  * Bounded, indexed diamond & gemstone query shared by `/api/diamonds`, `/api/sidekick`, and `/embed/diamonds`.
  */
+const SEARCH_TITLE_FILLER_WORDS = new Set([
+  "diamond",
+  "diamonds",
+  "gemstone",
+  "gemstones",
+  "natural",
+  "lab",
+  "grown",
+  "colored",
+  "carat",
+  "carats",
+  "ct",
+  "certified",
+]);
+
+function buildSingleSearchTokenClause(token) {
+  const or = [
+    { reportNo: { contains: token, mode: "insensitive" } },
+    { stockId: { contains: token, mode: "insensitive" } },
+    { shape: { contains: token, mode: "insensitive" } },
+    { color: { contains: token, mode: "insensitive" } },
+    { intensity: { contains: token, mode: "insensitive" } },
+    { gemType: { contains: token, mode: "insensitive" } },
+    { certificate: { contains: token, mode: "insensitive" } },
+    { clarity: { contains: token, mode: "insensitive" } },
+    { cut: { contains: token, mode: "insensitive" } },
+    { stoneKey: { contains: token, mode: "insensitive" } },
+  ];
+
+  const caratMatch = /^(\d+(?:\.\d+)?)(?:\s*(?:ct|cts|carat|carats))?$/i.exec(token);
+  if (caratMatch) {
+    const rawNum = caratMatch[1];
+    const num = Number(rawNum);
+    if (Number.isFinite(num) && num > 0) {
+      const decimals = rawNum.includes(".") ? rawNum.split(".")[1].length : 0;
+      const step = decimals > 0 ? Math.pow(10, -decimals) : 1;
+      or.push({ carats: { gte: num - 0.0001, lt: num + step - 0.0001 } });
+    }
+  }
+
+  return { OR: or };
+}
+
+/**
+ * Builds a Prisma `where` clause (also compatible with `toRawMatch`) for searching
+ * diamonds by Certificate Number (`reportNo`), SKU (`stockId`), or generated title terms.
+ */
+export function buildDiamondSearchClause(rawSearch) {
+  const query = String(rawSearch || "").trim();
+  if (!query) return null;
+
+  const fullMatchOr = [
+    { reportNo: { contains: query, mode: "insensitive" } },
+    { stockId: { contains: query, mode: "insensitive" } },
+  ];
+
+  const rawTokens = query.split(/\s+/).filter(Boolean).slice(0, 6);
+  const meaningfulTokens = rawTokens.filter(
+    (t) => !SEARCH_TITLE_FILLER_WORDS.has(t.toLowerCase()),
+  );
+  const tokens = meaningfulTokens.length ? meaningfulTokens : rawTokens;
+
+  if (tokens.length === 1) {
+    const single = buildSingleSearchTokenClause(tokens[0]);
+    return {
+      OR: [
+        ...fullMatchOr,
+        ...single.OR.slice(2),
+      ],
+    };
+  }
+
+  return {
+    OR: [
+      ...fullMatchOr,
+      { AND: tokens.map(buildSingleSearchTokenClause) },
+    ],
+  };
+}
+
 export async function queryDiamonds({
   shop = "",
   storeSetting = null,
   pageType = "natural",
   category = "",
+  search = "",
   shape = "",
   cut = "",
   polish = "",
@@ -451,6 +532,11 @@ export async function queryDiamonds({
     status: 1,
     ...(limitFilter ? { AND: [limitFilter] } : {}),
   };
+
+  const searchClause = buildDiamondSearchClause(search);
+  if (searchClause) {
+    where.AND = [...(where.AND || []), searchClause];
+  }
 
   const av = filterCfg.allowedValues || {};
   const shapeFilter = buildMultiOrExactFilter(

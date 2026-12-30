@@ -52,6 +52,7 @@
   var defaultState = {
     pageType: cfg.pageType,
     viewMode: "grid",
+    search: "",
     shape: "",
     cut: "",
     polish: "",
@@ -429,7 +430,7 @@
     }
   }
 
-  function showToast(msg) {
+  function showToast(msg, tone) {
     var wrap = document.querySelector(".wsc-toast-wrap");
     if (!wrap) {
       wrap = document.createElement("div");
@@ -437,11 +438,9 @@
       document.body.appendChild(wrap);
     }
     var item = document.createElement("div");
-    item.className = "wsc-toast";
-    item.innerHTML =
-      '<span class="wsc-toast-dot" aria-hidden="true">&#8203;</span><span>' +
-      esc(msg) +
-      "</span>";
+    item.className = "wsc-toast" + (tone === "error" ? " wsc-toast--error" : "");
+    if (tone === "error") item.setAttribute("role", "alert");
+    item.innerHTML = '<span class="wsc-toast-dot" aria-hidden="true">&#8203;</span><span>' + esc(msg) + "</span>";
     wrap.appendChild(item);
     window.requestAnimationFrame(function () {
       item.classList.add("is-visible");
@@ -451,7 +450,93 @@
       window.setTimeout(function () {
         if (item.parentNode) item.remove();
       }, 250);
-    }, 2400);
+    }, tone === "error" ? 3600 : 2400);
+  }
+
+  function runDirectAddToCart(btn, stone, opts) {
+    if (!btn || !stone || !window.WscByor || typeof window.WscByor.addLooseDiamond !== "function") {
+      return;
+    }
+    if (btn.getAttribute("data-wsc-cart-busy") === "1") return;
+
+    var options = opts || {};
+    var origHtml = btn.innerHTML;
+    var labelEl = btn.querySelector("span:not(.wsc-btn-pill-text)");
+    var origLabel = labelEl ? labelEl.textContent : "";
+    var statusEl = options.statusEl || null;
+
+    btn.disabled = true;
+    btn.setAttribute("data-wsc-cart-busy", "1");
+    btn.setAttribute("aria-busy", "true");
+    btn.classList.remove("is-cart-success", "is-cart-error");
+    btn.classList.add("is-cart-loading");
+    if (options.loadingLabel) {
+      if (labelEl) labelEl.textContent = options.loadingLabel;
+      else btn.textContent = options.loadingLabel;
+    }
+    if (statusEl) {
+      statusEl.innerHTML = "";
+    }
+
+    function restoreButton(delayMs) {
+      window.setTimeout(function () {
+        btn.classList.remove("is-cart-loading", "is-cart-success", "is-cart-error");
+        btn.removeAttribute("data-wsc-cart-busy");
+        btn.removeAttribute("aria-busy");
+        btn.disabled = false;
+        if (options.loadingLabel) {
+          btn.innerHTML = origHtml;
+          var restoredLabel = btn.querySelector("span:not(.wsc-btn-pill-text)");
+          if (restoredLabel && origLabel) restoredLabel.textContent = origLabel;
+        }
+      }, delayMs);
+    }
+
+    Promise.resolve()
+      .then(function () {
+        return window.WscByor.addLooseDiamond(stone, {
+          silentError: true,
+          delayRedirect: true,
+        });
+      })
+      .then(function (res) {
+        btn.classList.remove("is-cart-loading");
+        btn.removeAttribute("aria-busy");
+        if (res && res.ok === false) {
+          var errMsg = res.error || "Could not add diamond to cart. Please try again.";
+          btn.classList.add("is-cart-error");
+          if (options.errorLabel) {
+            if (labelEl) labelEl.textContent = options.errorLabel;
+            else btn.textContent = options.errorLabel;
+          }
+          if (statusEl) {
+            statusEl.innerHTML = '<div class="wsc-cart-inline-err" role="alert">' + esc(errMsg) + "</div>";
+          }
+          showToast(errMsg, "error");
+          restoreButton(2200);
+          return;
+        }
+        var alreadyInCart = Boolean(res && res.alreadyInCart);
+        btn.classList.add("is-cart-success");
+        if (options.successLabel) {
+          var okText = alreadyInCart ? "In Cart" : options.successLabel;
+          if (labelEl) labelEl.textContent = okText;
+          else btn.textContent = okText;
+        }
+        showToast(alreadyInCart ? "Already in cart — opening cart…" : "Added to cart", "success");
+        restoreButton(1800);
+      })
+      .catch(function (err) {
+        var errMsg = (err && err.message) || "Could not add diamond to cart. Please try again.";
+        btn.classList.remove("is-cart-loading");
+        btn.removeAttribute("aria-busy");
+        btn.classList.add("is-cart-error");
+        if (statusEl) {
+          statusEl.innerHTML = '<div class="wsc-cart-inline-err" role="alert">' + esc(errMsg) + "</div>";
+        }
+        showToast(errMsg, "error");
+        restoreButton(2200);
+      });
   }
 
   function detailUrlFor(id, fromType) {
@@ -2517,25 +2602,14 @@
         if (stone) openDiamondQuickView(stone);
       });
     });
-    container
-      .querySelectorAll("[data-wsc-cart-direct]")
-      .forEach(function (btn) {
-        btn.addEventListener("click", function (e) {
-          e.stopPropagation();
-          var id = btn.getAttribute("data-wsc-cart-direct");
-          var stone = id ? itemMap[id] : null;
-          if (
-            stone &&
-            window.WscByor &&
-            typeof window.WscByor.addLooseDiamond === "function"
-          ) {
-            btn.disabled = true;
-            window.WscByor.addLooseDiamond(stone).finally(function () {
-              btn.disabled = false;
-            });
-          }
-        });
+    container.querySelectorAll("[data-wsc-cart-direct]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute("data-wsc-cart-direct");
+        var stone = id ? itemMap[id] : null;
+        if (stone) runDirectAddToCart(btn, stone);
       });
+    });
     container.querySelectorAll("[data-wsc-choose]").forEach(function (btn) {
       btn.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -3553,15 +3627,12 @@
     var cartDirectBtn = document.getElementById("wsc-pdp-cart-direct-btn");
     if (cartDirectBtn) {
       cartDirectBtn.addEventListener("click", function () {
-        if (
-          window.WscByor &&
-          typeof window.WscByor.addLooseDiamond === "function"
-        ) {
-          cartDirectBtn.disabled = true;
-          window.WscByor.addLooseDiamond(diamond).finally(function () {
-            cartDirectBtn.disabled = false;
-          });
-        }
+        runDirectAddToCart(cartDirectBtn, diamond, {
+          loadingLabel: "Adding…",
+          successLabel: "Added!",
+          errorLabel: "Retry",
+          statusEl: document.getElementById("wsc-detail-cart-status"),
+        });
       });
     }
     var bottomCtaEl = host.querySelector(".wsc-pdp-bottom-cta");
@@ -3589,12 +3660,11 @@
     var looseBtn = document.getElementById("wsc-add-loose-btn");
     if (looseBtn && window.WscByor && window.WscByor.addLooseDiamond) {
       looseBtn.addEventListener("click", function () {
-        looseBtn.disabled = true;
-        looseBtn.textContent = "Adding Diamond to Cart…";
-        window.WscByor.addLooseDiamond(diamond).finally(function () {
-          looseBtn.disabled = false;
-          looseBtn.textContent =
-            "Add Loose Diamond · " + formatMoney(diamond.price);
+        runDirectAddToCart(looseBtn, diamond, {
+          loadingLabel: "Adding Diamond to Cart…",
+          successLabel: "Added to Cart!",
+          errorLabel: "Try Again",
+          statusEl: document.getElementById("wsc-detail-cart-status"),
         });
       });
     }
@@ -4052,12 +4122,20 @@
       controlsHtml +
       "</div>";
 
-    var bodyHtml = !hasResults
-      ? '<div class="wsc-empty"><h3>No diamonds match your current filters</h3><p>Try widening your price, carat, or color criteria.</p>' +
-        '<div class="wsc-empty-links"><button type="button" class="wsc-btn-primary-sm" data-wsc-empty-reset="1">Reset All Filters</button></div></div>'
-      : state.viewMode === "list"
-        ? renderListTable(diamonds)
-        : renderGridCards(diamonds);
+    var bodyHtml =
+      !hasResults
+        ? '<div class="wsc-empty"><h3>' +
+          (state.search
+            ? 'No diamonds match "' + esc(state.search) + '"'
+            : "No diamonds match your current filters") +
+          "</h3><p>" +
+          (state.search
+            ? "Check the certificate number, SKU, or title keywords and try again."
+            : "Try widening your price, carat, or color criteria.") +
+          '</p><div class="wsc-empty-links"><button type="button" class="wsc-btn-primary-sm" data-wsc-empty-reset="1">Reset All Filters</button></div></div>'
+        : state.viewMode === "list"
+          ? renderListTable(diamonds)
+          : renderGridCards(diamonds);
 
     var hasMore = hasResults && diamonds.length < total;
     var loadMoreHtml = hasResults
@@ -4143,16 +4221,7 @@
       btn.addEventListener("click", function (e) {
         e.stopPropagation();
         var stone = byId.get(String(btn.getAttribute("data-wsc-cart-direct")));
-        if (
-          stone &&
-          window.WscByor &&
-          typeof window.WscByor.addLooseDiamond === "function"
-        ) {
-          btn.disabled = true;
-          window.WscByor.addLooseDiamond(stone).finally(function () {
-            btn.disabled = false;
-          });
-        }
+        if (stone) runDirectAddToCart(btn, stone);
       });
     });
 
@@ -4322,6 +4391,7 @@
     params.set("sort", state.sort);
     if (needsFacets) params.set("includeFacets", "1");
     [
+      "search",
       "shape",
       "cut",
       "polish",
@@ -4542,13 +4612,77 @@
       esc(uiState.layout) +
       '">' +
       '<aside id="wsc-filters-panel" class="wsc-filters-col"></aside>' +
-      '<section id="wsc-view-panel" class="wsc-results-col"></section>' +
-      "</div>";
+      '<div class="wsc-results-col">' +
+      '<div class="wsc-search-bar">' +
+      '<div class="wsc-search-box">' +
+      '<svg class="wsc-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
+      '<input type="search" id="wsc-search-input" class="wsc-search-input" value="' +
+      esc(state.search || "") +
+      '" placeholder="Search by Certificate #, SKU, or Diamond Title…" aria-label="Search diamonds by certificate number, SKU, or title" autocomplete="off">' +
+      '<button type="button" id="wsc-search-clear" class="wsc-search-clear"' +
+      (state.search ? "" : " hidden") +
+      ' aria-label="Clear search">&times;</button>' +
+      "</div></div>" +
+      '<section id="wsc-view-panel"></section>' +
+      "</div></div>";
 
     var filtersEl = document.getElementById("wsc-filters-panel");
+    var searchInput = document.getElementById("wsc-search-input");
+    var searchClear = document.getElementById("wsc-search-clear");
+    var searchDebounceTimer = null;
+
+    function syncSearchUi(val) {
+      if (searchInput && searchInput.value !== val) searchInput.value = val;
+      if (searchClear) searchClear.hidden = !val;
+    }
+
+    function commitSearch(rawVal) {
+      if (searchDebounceTimer) {
+        window.clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+      }
+      var nextVal = String(rawVal || "").trim();
+      if (searchClear) searchClear.hidden = !nextVal;
+      if (nextVal === String(state.search || "")) return;
+      state.search = nextVal;
+      state.page = 1;
+      saveCachedListState(state);
+      fetchDiamonds();
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener("input", function () {
+        var val = searchInput.value;
+        if (searchClear) searchClear.hidden = !val;
+        if (searchDebounceTimer) window.clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = window.setTimeout(function () {
+          commitSearch(val);
+        }, 300);
+      });
+      searchInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitSearch(searchInput.value);
+        } else if (e.key === "Escape" && searchInput.value) {
+          e.preventDefault();
+          searchInput.value = "";
+          commitSearch("");
+        }
+      });
+    }
+    if (searchClear) {
+      searchClear.addEventListener("click", function () {
+        if (searchInput) {
+          searchInput.value = "";
+          searchInput.focus();
+        }
+        commitSearch("");
+      });
+    }
 
     function updateAndReload(patch, opts) {
       Object.assign(state, patch);
+      if ("search" in patch) syncSearchUi(state.search || "");
       saveCachedListState(state);
       Filters.renderFilterBar(
         filtersEl,

@@ -98,6 +98,7 @@ export async function loader({ request }) {
       storeSetting,
       pageType,
       category: (params.get("category") || "").trim(),
+      search: (params.get("search") || params.get("q") || "").trim(),
       shape: (params.get("shape") || "").trim(),
       cut: (params.get("cut") || "").trim(),
       polish: (params.get("polish") || "").trim(),
