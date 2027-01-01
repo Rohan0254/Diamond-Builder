@@ -106,6 +106,8 @@ main:has(> .wsc-strip--sticky) {
 .wsc-strip-svg { width: 17px; height: 17px; flex-shrink: 0; }
 .wsc-strip-chev { width: 14px; height: 14px; color: #d1d5db; flex-shrink: 0; }
 .wsc-step-main { display: flex; align-items: center; gap: 11px; min-width: 0; text-decoration: none; color: inherit; flex: 1; }
+.wsc-strip a[aria-current="step"],
+.wsc-strip a[aria-disabled="true"] { cursor: default; }
 .wsc-step-text { min-width: 0; flex: 1; }
 .wsc-step-title {
   font-size: 12.5px;

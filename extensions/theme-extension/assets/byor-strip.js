@@ -778,6 +778,24 @@
     var settingFirst = st.startWith === "setting";
     var dPos = settingFirst ? 2 : 1;
     var sPos = settingFirst ? 1 : 2;
+    var curPath = normalizePathname(window.location.pathname);
+    var dIsCurrent = Boolean(
+      !st.onReview &&
+        !d &&
+        dHref &&
+        dHref !== "#" &&
+        normalizePathname(dHref) === curPath,
+    );
+    var sIsCurrent = Boolean(
+      !st.onReview &&
+        !s &&
+        sHref &&
+        sHref !== "#" &&
+        normalizePathname(sHref) === curPath,
+    );
+    var stepCurrentAttrs = function (isCurrent) {
+      return isCurrent ? ' onclick="return false;" aria-current="step"' : "";
+    };
     var inOrder = function (dHtml, sHtml) {
       return settingFirst ? sHtml + dHtml : dHtml + sHtml;
     };
@@ -788,11 +806,11 @@
         '<div class="wsc-pill-track">' +
         inOrder(
           '<a href="' +
-            esc(dHref) +
+            esc(dIsCurrent ? "#" : dHref) +
             '" class="wsc-pill-item ' +
             (st.activeStep === dPos ? "is-active" : d ? "is-done" : "") +
             '"' +
-            (d ? ' data-wsc-change="diamond"' : "") +
+            (d ? ' data-wsc-change="diamond"' : stepCurrentAttrs(dIsCurrent)) +
             ">" +
             '<span class="wsc-pill-num">' +
             (d ? STRIP_ICONS.check : dPos) +
@@ -803,11 +821,11 @@
               : dPos + ". Diamond") +
             "</span></a>",
           '<a href="' +
-            esc(sHref) +
+            esc(sIsCurrent ? "#" : sHref) +
             '" class="wsc-pill-item ' +
             (st.activeStep === sPos ? "is-active" : s ? "is-done" : "") +
             '"' +
-            (s ? ' data-wsc-change="setting"' : "") +
+            (s ? ' data-wsc-change="setting"' : stepCurrentAttrs(sIsCurrent)) +
             ">" +
             '<span class="wsc-pill-num">' +
             (s ? STRIP_ICONS.check : sPos) +
@@ -880,10 +898,12 @@
             (d ? "is-filled" : st.activeStep === dPos ? "is-active" : "") +
             '">' +
             '<a href="' +
-            esc(dHref) +
+            esc(dIsCurrent ? "#" : dHref) +
             '" class="wsc-step-main" title="' +
             esc(d ? d.title : "Choose a diamond") +
-            '">' +
+            '"' +
+            stepCurrentAttrs(dIsCurrent) +
+            ">" +
             (d && d.image
               ? '<img class="wsc-step-thumb" src="' + esc(d.image) + '" alt="">'
               : '<span class="wsc-slot-icon">' +
@@ -910,10 +930,12 @@
             (s ? "is-filled" : st.activeStep === sPos ? "is-active" : "") +
             '">' +
             '<a href="' +
-            esc(sHref) +
+            esc(sIsCurrent ? "#" : sHref) +
             '" class="wsc-step-main" title="' +
             esc(s ? s.title : "Choose a ring setting") +
-            '">' +
+            '"' +
+            stepCurrentAttrs(sIsCurrent) +
+            ">" +
             (s && s.image
               ? '<img class="wsc-step-thumb" src="' + esc(s.image) + '" alt="">'
               : '<span class="wsc-slot-icon">' + STRIP_ICONS.ring + "</span>") +
@@ -963,10 +985,12 @@
             (st.activeStep === dPos ? "is-active" : d ? "is-done" : "") +
             '">' +
             '<div class="wsc-ed-head"><a href="' +
-            esc(dHref) +
+            esc(dIsCurrent ? "#" : dHref) +
             '" class="wsc-ed-title" title="' +
             esc(dSub) +
-            '"><span>0' +
+            '"' +
+            stepCurrentAttrs(dIsCurrent) +
+            "><span>0" +
             dPos +
             " /</span> Diamond</a>" +
             (d
@@ -982,10 +1006,12 @@
             (st.activeStep === sPos ? "is-active" : s ? "is-done" : "") +
             '">' +
             '<div class="wsc-ed-head"><a href="' +
-            esc(sHref) +
+            esc(sIsCurrent ? "#" : sHref) +
             '" class="wsc-ed-title" title="' +
             esc(sSub) +
-            '"><span>0' +
+            '"' +
+            stepCurrentAttrs(sIsCurrent) +
+            "><span>0" +
             sPos +
             " /</span> Setting</a>" +
             (s
@@ -1017,18 +1043,32 @@
     }
 
     if (style === "5") {
-      var dStep = { key: "diamond", label: "Diamond", item: d, href: dHref };
-      var sStep = { key: "setting", label: "Setting", item: s, href: sHref };
+      var dStep = {
+        key: "diamond",
+        label: "Diamond",
+        item: d,
+        href: dHref,
+        isCurrent: dIsCurrent,
+      };
+      var sStep = {
+        key: "setting",
+        label: "Setting",
+        item: s,
+        href: sHref,
+        isCurrent: sIsCurrent,
+      };
       var first = st.startWith === "setting" ? sStep : dStep;
       var second = st.startWith === "setting" ? dStep : sStep;
       var stepTag = function (idx, itemObj, isCur) {
         return (
           '<a href="' +
-          esc(itemObj.href) +
+          esc(itemObj.isCurrent ? "#" : itemObj.href) +
           '" class="wsc-flow-step ' +
           (isCur || itemObj.item ? "is-on" : "") +
           '"' +
-          (itemObj.item ? ' data-wsc-change="' + itemObj.key + '"' : "") +
+          (itemObj.item
+            ? ' data-wsc-change="' + itemObj.key + '"'
+            : stepCurrentAttrs(itemObj.isCurrent)) +
           ' title="' +
           esc(itemObj.item ? itemObj.item.title : itemObj.label) +
           '">' +
@@ -1091,21 +1131,17 @@
 
     // Default Style 1: Architectural 3-Column
     var step1IsSetting = st.startWith === "setting";
-    var step1Done = step1IsSetting ? Boolean(s) : Boolean(d);
-    var step2Unlocked = step1Done;
 
     var dCellHtml =
       '<div class="wsc-arch-cell ' +
       (st.activeStep === (step1IsSetting ? 2 : 1) ? "is-active" : "") +
       '">' +
       '<a href="' +
-      esc(!step1IsSetting || step2Unlocked ? dHref : "#") +
+      esc(dIsCurrent ? "#" : dHref) +
       '" class="wsc-step-main" title="' +
-      esc(!step1IsSetting || step2Unlocked ? dSub : "Select a setting first") +
+      esc(dSub) +
       '"' +
-      (!step1IsSetting || step2Unlocked
-        ? ""
-        : ' onclick="return false;" aria-disabled="true"') +
+      stepCurrentAttrs(dIsCurrent) +
       ">" +
       '<span class="wsc-arch-icon ' +
       (d
@@ -1134,13 +1170,11 @@
       (st.activeStep === (step1IsSetting ? 1 : 2) ? "is-active" : "") +
       '">' +
       '<a href="' +
-      esc(step1IsSetting || step2Unlocked ? sHref : "#") +
+      esc(sIsCurrent ? "#" : sHref) +
       '" class="wsc-step-main" title="' +
-      esc(step1IsSetting || step2Unlocked ? sSub : "Select a diamond first") +
+      esc(sSub) +
       '"' +
-      (step1IsSetting || step2Unlocked
-        ? ""
-        : ' onclick="return false;" aria-disabled="true"') +
+      stepCurrentAttrs(sIsCurrent) +
       ">" +
       '<span class="wsc-arch-icon ' +
       (s
