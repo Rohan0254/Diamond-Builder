@@ -176,8 +176,14 @@ export const loader = async ({ request }) => {
     }
   }
 
+  const stripFeedUrl = (v) => {
+    if (!v) return null;
+    const { feedUrl: _hiddenFeedUrl, ...rest } = v;
+    return { ...rest, hasFeedUrl: Boolean(_hiddenFeedUrl) };
+  };
+
   return {
-    vendors,
+    vendors: vendors.map(stripFeedUrl),
     totalCount,
     page,
     pageSize: PAGE_SIZE,
@@ -194,9 +200,9 @@ export const loader = async ({ request }) => {
       clearOnImport: s.clearOnImport,
     })),
     modalMode: url.searchParams.get("modal") || "",
-    viewVendor,
-    editVendor,
-    importVendor,
+    viewVendor: stripFeedUrl(viewVendor),
+    editVendor: stripFeedUrl(editVendor),
+    importVendor: stripFeedUrl(importVendor),
     latestImportByVendor,
     viewVendorImports,
   };
@@ -288,7 +294,7 @@ export const action = async ({ request }) => {
       vendorCode,
       stoneKey: resolvedConfig.stoneKey,
       category,
-      feedUrl,
+      ...(intent === "create" || feedUrl ? { feedUrl } : {}),
       feedType,
       columnMap,
       ...(supportsVendorOwnerShop ? { ownerShop } : {}),
@@ -733,7 +739,7 @@ export default function AdminVendorsPage() {
                             <button
                               type="submit"
                               className="sa-button sa-button--small"
-                              disabled={!vendor.feedUrl || isRunning || isBusy}
+                              disabled={!vendor.hasFeedUrl || isRunning || isBusy}
                               title="Sync from Feed URL"
                             >
                               <AdminIcon name="refresh" size={14} />
@@ -888,8 +894,12 @@ export default function AdminVendorsPage() {
                     <input
                       className="sa-input"
                       name="feedUrl"
-                      placeholder="https://supplier.example.com/feed.csv"
-                      defaultValue={editVendor?.feedUrl || ""}
+                      placeholder={
+                        editVendor?.hasFeedUrl
+                          ? "Configured (hidden) — leave blank to keep"
+                          : "https://supplier.example.com/feed.csv"
+                      }
+                      defaultValue=""
                     />
                   </label>
                   <label className="sa-field">
@@ -1005,8 +1015,8 @@ export default function AdminVendorsPage() {
                     onChange={(e) => setImportSource(e.target.value)}
                   >
                     <option value="upload">Upload / Paste CSV</option>
-                    <option value="url" disabled={!importVendor.feedUrl}>
-                      Fetch Vendor Feed URL {importVendor.feedUrl ? "" : "(None set)"}
+                    <option value="url" disabled={!importVendor.hasFeedUrl}>
+                      Fetch Vendor Feed URL {importVendor.hasFeedUrl ? "" : "(None set)"}
                     </option>
                   </select>
                 </label>
@@ -1206,7 +1216,7 @@ export default function AdminVendorsPage() {
                 </div>
                 <div className="sa-vendor-details__url">
                   <dt>Feed URL</dt>
-                  <dd>{viewVendor.feedUrl || "—"}</dd>
+                  <dd>{viewVendor.hasFeedUrl ? "Configured (hidden for security)" : "—"}</dd>
                 </div>
                 <div>
                   <dt>Saved Column Map</dt>

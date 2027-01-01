@@ -78,6 +78,40 @@ test("groupVendorsByProvider aggregates counts and provider status cleanly", () 
   assert.equal(groups[1].enabledCount, 0);
 });
 
+test("defaultOff vendors stay OFF by default until explicitly enabled in enabledVendorIds", () => {
+  const vendors = [
+    { id: "s1", name: "Sample", vendorCode: "SAM-N", stoneKey: "natural", diamondCount: 1000, enabled: true, sample: true, defaultOff: false, ownerShop: null },
+    { id: "n1", name: "Nivoda", vendorCode: "NVD-N", stoneKey: "natural", diamondCount: 0, enabled: true, sample: false, defaultOff: true, ownerShop: null },
+    { id: "n2", name: "Nivoda", vendorCode: "NVD-LGN", stoneKey: "lab", diamondCount: 0, enabled: true, sample: false, defaultOff: true, ownerShop: null },
+  ];
+
+  // Brand-new store with null vendorConfig: Sample ON, Nivoda OFF
+  const freshActive = resolveScopedVendorsForShop(vendors, null, "new-store.myshopify.com");
+  assert.deepEqual(freshActive.map((v) => v.id), ["s1"]);
+
+  // Existing store in default mode="all" without Nivoda IDs: Sample ON, Nivoda OFF
+  const existingActive = resolveScopedVendorsForShop(
+    vendors,
+    normalizeVendorConfig({ mode: "all", enabledVendorIds: [], disabledVendorIds: [] }),
+    "existing-store.myshopify.com",
+  );
+  assert.deepEqual(existingActive.map((v) => v.id), ["s1"]);
+
+  // Once merchant or Super Admin explicitly enables one Nivoda feed
+  const withNivoda = resolveScopedVendorsForShop(
+    vendors,
+    normalizeVendorConfig({ mode: "all", enabledVendorIds: ["s1", "n1"], disabledVendorIds: ["n2"] }),
+    "existing-store.myshopify.com",
+  );
+  assert.deepEqual(withNivoda.map((v) => v.id), ["s1", "n1"]);
+
+  // Super Admin provider accordion shows 0/2 enabled by default for Nivoda
+  const groups = groupVendorsByProvider(vendors, null, DEFAULT_STONE_TYPES, "new-store.myshopify.com");
+  const nivodaGroup = groups.find((g) => g.name === "Nivoda");
+  assert.equal(nivodaGroup.enabledCount, 0);
+  assert.equal(nivodaGroup.vendors.length, 2);
+});
+
 test("normalizeFilterConfig and getVisibleStoreFilterChips hide filters and compute +N more", () => {
   const cfg = normalizeFilterConfig(
     { hiddenFilters: ["fluorescence", "table", "unknownKey"], defaultSort: "carat_desc", maxDeliveryDays: 5 },

@@ -261,7 +261,7 @@ export function resolveScopedVendorsForShop(allVendors = [], vendorConfig = null
       return false;
     }
     const vid = String(v.id);
-    if (cfg.mode === "selected") {
+    if (cfg.mode === "selected" || v.defaultOff === true) {
       return enabledSet.has(vid);
     }
     return !disabledSet.has(vid);
@@ -310,7 +310,9 @@ export function groupVendorsByProvider(
     const stoneKey = v.stoneKey || resolveStoneKeyFromVendor(v, stoneTypes);
     const stoneCfg = resolveStoneType(stoneKey, stoneTypes);
     const isEnabled =
-      cfg.mode === "selected" ? enabledSet.has(String(v.id)) : !disabledSet.has(String(v.id));
+      cfg.mode === "selected" || v.defaultOff === true
+        ? enabledSet.has(String(v.id))
+        : !disabledSet.has(String(v.id));
 
     if (!map.has(providerKey)) {
       const palette = PROVIDER_PALETTE[paletteIdx % PROVIDER_PALETTE.length];

@@ -104,6 +104,7 @@ export const loader = async ({ request }) => {
         category: true,
         diamondCount: true,
         enabled: true,
+        defaultOff: true,
         sample: true,
         ...(supportsVendorOwnerShop ? { ownerShop: true } : {}),
       },
@@ -198,13 +199,24 @@ export const action = async ({ request }) => {
       const enabledSet = new Set(enabledIds);
       const disabledIds = allIds.filter((id) => !enabledSet.has(id));
       const mode = disabledIds.length === 0 ? "all" : "selected";
+      const existingSetting = await prisma.storeSetting.findUnique({
+        where: { shop },
+        select: { vendorConfig: true },
+      });
+      const existingShipping =
+        existingSetting?.vendorConfig &&
+        typeof existingSetting.vendorConfig === "object" &&
+        !Array.isArray(existingSetting.vendorConfig)
+          ? existingSetting.vendorConfig.shippingDaysByVendor || {}
+          : {};
 
       await updateShopStoreSettingsFromAdmin({
         shop,
         vendorConfig: {
           mode,
-          enabledVendorIds: mode === "all" ? [] : enabledIds,
+          enabledVendorIds: enabledIds,
           disabledVendorIds: disabledIds,
+          shippingDaysByVendor: existingShipping,
         },
       });
       clearCategoryFacetsCache();

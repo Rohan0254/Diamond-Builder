@@ -1,5 +1,24 @@
 # Diamond Builder Changelog
 
+## 2027-01-01 — Nivoda Vendors (Default Off), Feed URL Privacy, Twice-Daily Auto-Sync & BYOR Strip Navigation
+- **Default-Off Global Vendors (`prisma/schema.prisma`, `app/lib/store-config.js`, `app/lib/store-config.test.js`, `app/data/diamonds.js`, `app/routes/app.stone-center.jsx`, `app/routes/admin.stores.jsx`)**:
+  - Added `defaultOff Boolean @default(false)` to `model Vendor` so global supplier feeds (such as the 4 Nivoda feeds: `NVD-N`, `NVD-LGN`, `NVD-CD`, `NVD-GEM`) appear for every existing store and new install while remaining **OFF** on storefronts by default until explicitly enabled.
+  - Updated `resolveScopedVendorsForShop()` and `groupVendorsByProvider()` to require explicit inclusion in `enabledVendorIds` when `v.defaultOff === true`.
+  - Fixed Super Admin `saveVendors` in `admin.stores.jsx` to always persist `enabledVendorIds` (preventing `defaultOff` vendors from flipping back OFF when all boxes are checked) and preserve `shippingDaysByVendor`.
+  - Upserted all 4 global Nivoda `Vendor` records directly into MongoDB without committing any feed URLs to the repository.
+- **Feed URL Privacy (`app/routes/app.stone-center.jsx`, `app/routes/admin.feeds.vendors.jsx`)**:
+  - Masked raw `feedUrl` for global vendors in Stone Center (`feedUrl: ""`, `hasFeedUrl: false` when `!v.ownerShop`).
+  - Stripped raw `feedUrl` from all Super Admin vendor loader responses (`vendors`, `viewVendor`, `editVendor`, `importVendor`), showing `"Configured (hidden for security)"` on view and preserving the stored MongoDB URL when the edit field is left blank.
+- **Twice-Daily Automated Vendor Sync (`app/vendor-sync.server.js`, `app/routes/api.cron.sync-vendors.js`, `scripts/sync-global-vendors.mjs`, `app/vendor-sync.test.js`)**:
+  - Added sequential global supplier sync (`mode: "full_sync"`, default 12-hour interval) reading `Vendor.feedUrl` strictly server-side from MongoDB with URL redaction in logs/responses.
+  - Prevents duplicates via existing `(vendorId, stockId)` in-place upserts and skips vendors with active non-stale `RUNNING` imports (2-hour stale lock expiry) or recent syncs.
+  - Exposed protected `GET`/`POST /api/cron/sync-vendors` (`CRON_SECRET` via `crypto.timingSafeEqual`) and CLI runner `scripts/sync-global-vendors.mjs` for VPS crontab scheduling (`0 0,12 * * *`).
+- **BYOR Strip Step Navigation (`extensions/theme-extension/assets/byor-strip.js`, `extensions/theme-extension/assets/dr-builder.css`)**:
+  - Unlocked Step 2 in Style 1 so **Choose a Diamond** and **Choose a Setting** are both always clickable in either order (matching Styles 2–5), keeping Step 3 disabled until both are selected.
+  - Prevented reloading when clicking the current step across all 5 strip styles (`aria-current="step"`, `href="#"`, `onclick="return false;"`) and added `cursor: default` for `aria-current="step"` and `aria-disabled="true"` links.
+- **CSV Upload UI Cleanup (`app/routes/app.stone-center.jsx`)**:
+  - Restricted **Add CSV Feed** and **Feed Settings → Re-upload CSV** file inputs to `accept=".csv"` (`"Accepts .csv files"`) and replaced the full-width dropzone with a compact inline `Upload CSV` button with upload icon.
+
 ## 2026-12-31 — Unlimited Chunked CSV Upload & SaveBar Warning Fix
 - **Chunked CSV Upload (`app/lib/csv-chunker.js`, `app/lib/csv-chunker.test.js`, `app/routes/app.stone-center.jsx`)**:
   - Removed the 5 MB CSV upload limit (`UPLOAD_LIMIT_MB = null` in `app/lib/plans.js` and bypassed stale DB `uploadLimitMb` checks in Stone Center).

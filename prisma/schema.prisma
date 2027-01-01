@@ -270,6 +270,7 @@ model Vendor {
   feedType           String
   columnMap          Json?
   enabled            Boolean   @default(true)
+  defaultOff         Boolean   @default(false)
   lastImportAt       DateTime?
   currentImportJobId String?
   sample             Boolean   @default(false)

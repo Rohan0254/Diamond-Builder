@@ -496,6 +496,7 @@ export async function queryDiamonds({
       category: true,
       stoneKey: true,
       enabled: true,
+      defaultOff: true,
       sample: true,
       ...(supportsVendorOwnerShop ? { ownerShop: true } : {}),
     },
@@ -762,6 +763,7 @@ async function getStoreVendorsById(vendorIds, storeSetting) {
       category: true,
       stoneKey: true,
       enabled: true,
+      defaultOff: true,
       ...(supportsOwnerShop ? { ownerShop: true } : {}),
     },
   });
