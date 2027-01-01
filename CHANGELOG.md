@@ -1,5 +1,21 @@
 # Diamond Builder Changelog
 
+## 2026-12-31 — Unlimited Chunked CSV Upload & SaveBar Warning Fix
+- **Chunked CSV Upload (`app/lib/csv-chunker.js`, `app/lib/csv-chunker.test.js`, `app/routes/app.stone-center.jsx`)**:
+  - Removed the 5 MB CSV upload limit (`UPLOAD_LIMIT_MB = null` in `app/lib/plans.js` and bypassed stale DB `uploadLimitMb` checks in Stone Center).
+  - Added `splitCsvIntoChunks()` (RFC 4180 quote-safe row splitting, header row prepended to every `~1.5 MB` chunk) with unit tests.
+  - Added `import_csv_start`, `import_csv_chunk`, and `import_csv_finish` intents in Stone Center so 100,000-row CSVs upload sequentially without triggering `413 (Content Too Large)` through Dev Tunnels or proxies, showing live chunk/row progress (and chunk-specific error reporting) in both **Add CSV Feed** and **Feed Settings → Re-upload CSV**.
+  - Reduced each import request to `250 KB` to keep database work bounded per Dev Tunnel request. A stable upload token makes start/job retries reuse the same vendor and import job, failed uploads can be retried from the same page, and a new feed is enabled on the storefront only after all chunks finish.
+  - Routed every chunk through React Router's fetcher action protocol so embedded-app action responses are read as route data instead of the HTML document shell.
+  - Auth failures return JSON to the uploader. A fingerprinted upload token lets the merchant reselect the same file after refreshing the page and safely retry the same import without creating a duplicate feed/job.
+  - Upload tokens are now bound to the CSV and feed settings in memory as well as session storage. If an old token belongs to a different feed, the uploader creates a fresh session and retries the start request.
+  - Increased `BATCH_SIZE` in `app/vendor-import.server.js` from `250` → `1000` (4× fewer MongoDB round trips per import).
+  - Bounded **Preview CSV** payloads to the first `250 KB` chunk on large files, displayed the real total file row count, and rendered a compact scrollable preview table (`sampleNormalized`: thumbnail, SKU, shape/carat, color, clarity, cut, cert, price) plus missing-column warnings inside **Add CSV Feed**.
+  - Replaced the raw browser file input in **Add CSV Feed** and custom HTML button in **Feed Settings → Re-upload CSV** with native Built for Shopify Polaris `<s-button variant="secondary" size="slim">` file-picker controls (`Choose File` / `Change File` / `Clear` / `Re-upload CSV`).
+  - Updated the upload progress banner to show only a clean percentage indicator (`Uploading… X%`) with a progress bar (no row counts).
+- **App Bridge Warning Fix (`app/routes/app.stone-center.jsx`)**:
+  - Removed the boolean `discardConfirmation` prop on `<SaveBar id="wsc-stone-center-save-bar">` that triggered `"Unexpected value for attribute 'discardconfirmation' on <ui-save-bar>"`.
+
 ## 2026-12-30 — Stone Center Feed Settings Modal (Lead Time + CSV URL / Re-upload)
 - **Vendor Settings Column & Modal (`app/routes/app.stone-center.jsx`)**:
   - Simplified the Vendors table to **Vendor | Stones | Actions | Edit | Storefront** using borderless `variant="tertiary"` inline controls (Built for Shopify table convention): removed duplicate `Sample [Sample]` badge, dropped `Lead Time` column, placed `Markup` / `Delete` in **Actions**, pencil edit (+ `Sync` on URL feeds) in **Edit**, and the `Storefront` toggle last.

@@ -7,7 +7,6 @@
 
 import { TICKET_STATUSES, normalizeTicketStatus } from "../support";
 import {
-  FILTER_ALL,
   buildDateRange,
   describeDateRange,
   normalizeSearch,

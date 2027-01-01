@@ -9,7 +9,7 @@ import {
 } from "./lib/stone-types.js";
 import { getStoneTypes } from "./stone-types.server.js";
 
-const BATCH_SIZE = 250;
+const BATCH_SIZE = 1000;
 const MAX_WARNINGS = 50;
 
 function detectCsvDelimiter(firstLine) {
@@ -344,6 +344,7 @@ export async function executeVendorImport({
   columnMapOverride = null,
   saveColumnMap = false,
   existingImportJobId = null,
+  skipFinalize = false,
 }) {
   const vendor = await prisma.vendor.findUnique({ where: { id: vendorId } });
   if (!vendor) throw new Error(`Vendor ${vendorId} not found`);
@@ -491,6 +492,23 @@ export async function executeVendorImport({
         });
         archivedCount += res.count || 0;
       }
+    }
+
+    if (skipFinalize) {
+      const importedTotal = insertedCount + updatedCount;
+      return {
+        ok: true,
+        jobId: job.id,
+        vendorId,
+        stoneKey,
+        totalRows: analysis.totalRows,
+        imported: importedTotal,
+        insertedCount,
+        updatedCount,
+        skippedCount,
+        archivedCount: 0,
+        warnings: warnings.slice(0, MAX_WARNINGS),
+      };
     }
 
     const activeDiamondCount = await prisma.diamond.count({

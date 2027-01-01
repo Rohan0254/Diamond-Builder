@@ -142,6 +142,7 @@ export const action = async ({ request }) => {
   };
 };
 
+/* eslint-disable react/prop-types */
 function StatusTabs({ filters, counts, active }) {
   const tabs = [
     { key: "all", label: "All", count: counts.all },

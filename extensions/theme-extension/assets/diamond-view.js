@@ -2228,7 +2228,6 @@
         }
       });
     }
-    var curCaratLabel = curCaratNum > 0 ? curCaratNum + " ct" : "—";
     var curColor = String(diamond.color || diamond.colore || "").trim();
     var curColorUp = curColor.toUpperCase();
     var isColorInScale = colorScale.indexOf(curColorUp) !== -1;
@@ -2699,7 +2698,6 @@
         ? host.querySelector("#wsc-pdp-similar-slot")
         : null;
     if (!simSlot) return;
-    var backInfo = resolveBackUrl();
     var shapeLabel = diamond.shape ? String(diamond.shape) : "";
 
     function renderSimilar(items) {
@@ -2804,6 +2802,7 @@
       });
   }
 
+  // eslint-disable-next-line no-unused-vars
   function buildDossierHighlightsHtml(diamond, certLabel) {
     var cutTxt = diamond.cut ? String(diamond.cut) : "Certified";
     var tableTxt =
@@ -2996,7 +2995,9 @@
         if (typeof active3DCleanup === "function") {
           try {
             active3DCleanup();
-          } catch (_) {}
+          } catch (_) {
+            // ignore 3D cleanup errors
+          }
           active3DCleanup = null;
         }
         var curMode =
@@ -3119,39 +3120,6 @@
     return date;
   }
 
-  function getDeliveryLabel(diamond) {
-    if (
-      window.WscByor &&
-      typeof window.WscByor.getDetailDeliveryLabel === "function"
-    ) {
-      return window.WscByor.getDetailDeliveryLabel(diamond);
-    }
-    var raw =
-      diamond &&
-      (diamond.deliveryDays != null
-        ? diamond.deliveryDays
-        : diamond.maxDeliveryDays);
-    var n = Number(raw);
-    var safe = Number.isFinite(n) && n >= 1 ? Math.round(n) : 10;
-    var est = addBusinessDaysLocal(new Date(), safe).toLocaleDateString(
-      "en-US",
-      {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      },
-    );
-    return (
-      "Ships in " +
-      safe +
-      " business " +
-      (safe === 1 ? "day" : "days") +
-      " (est. " +
-      est +
-      ")"
-    );
-  }
-
   var ICON_SHIP_TRUCK =
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">' +
     '<rect x="1" y="3" width="15" height="13" rx="1"></rect>' +
@@ -3180,7 +3148,6 @@
     var activeTab = uiState.pdpTab || "hd";
     var isWish = getWishlistSet().has(String(diamond.id));
     var isComp = showCompare && isInCompare(diamond.id);
-    var monthly = Math.max(1, Math.round(Number(diamond.price || 0) / 12));
     var certLabel = diamond.certificate || "Lab";
 
     var dossierSpecs = [

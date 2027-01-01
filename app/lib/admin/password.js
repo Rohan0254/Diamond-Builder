@@ -94,6 +94,7 @@ export async function verifyPassword(password, stored) {
   }
   if (N > 2 ** 20 || r > 32 || p > 16) return false; // refuse absurd parameters
 
+  /* global Buffer */
   const salt = Buffer.from(parts[4], "base64");
   const expected = Buffer.from(parts[5], "base64");
   if (salt.length === 0 || expected.length === 0) return false;

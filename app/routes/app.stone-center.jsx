@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFetcher, useLoaderData } from "react-router";
+import { useFetcher, useLoaderData, useRevalidator } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
 import { InfoIconButton } from "../components/InfoIconButton.jsx";
 import MarkupSettingsModal from "../components/MarkupSettingsModal.jsx";
@@ -11,6 +11,7 @@ import {
   getCategoryFacetsCached,
 } from "../data/diamonds.js";
 import { getActivePlanKey, getStoreEntitlements } from "../data/own-diamond-limits.js";
+import { splitCsvIntoChunks } from "../lib/csv-chunker.js";
 import { enforceMarkupPlanLimits } from "../lib/markup-tiers.js";
 import { getMarkupLimitsForPlan, getPlan } from "../lib/plans.js";
 import {
@@ -200,7 +201,6 @@ export const loader = async ({ request }) => {
     ownDiamondPlan: {
       percent: entitlements.ownInventoryPercent ?? 100,
       max: entitlements.ownInventoryMax ?? null,
-      uploadLimitMb: entitlements.uploadLimitMb ?? null,
     },
     planKey,
     planName: planRecord?.name || "Free",
@@ -219,7 +219,26 @@ function importErrorMessage(error) {
 }
 
 export const action = async ({ request }) => {
-  const { admin, session } = await authenticate.admin(request);
+  let admin;
+  let session;
+  try {
+    ({ admin, session } = await authenticate.admin(request));
+  } catch (error) {
+    if (request.method === "POST" && error instanceof Response) {
+      const status = error.status >= 400 ? error.status : 401;
+      return json(
+        {
+          ok: false,
+          error:
+            status >= 500
+              ? "Shopify could not validate this request. Refresh Stone Center and try again."
+              : "Shopify session expired. Reopen Stone Center and retry the upload.",
+        },
+        { status },
+      );
+    }
+    throw error;
+  }
   const form = await request.formData();
   const intent = String(form.get("intent") || "");
   const domain = session.shop.toLowerCase();
@@ -425,20 +444,6 @@ export const action = async ({ request }) => {
       const replaceFileName = String(form.get("fileName") ?? "").trim() || null;
 
       if (replaceCsvText.trim()) {
-        const { uploadLimitMb } = await getStoreEntitlements(session.shop.toLowerCase());
-        if (
-          uploadLimitMb &&
-          new TextEncoder().encode(replaceCsvText).length > uploadLimitMb * 1024 * 1024
-        ) {
-          return json(
-            {
-              ok: false,
-              intent,
-              error: `This CSV is larger than ${uploadLimitMb} MB. Split it into smaller files.`,
-            },
-            400,
-          );
-        }
         try {
           const res = await executeVendorImport({
             vendorId,
@@ -478,6 +483,254 @@ export const action = async ({ request }) => {
       message: importSummary
         ? `Settings saved (${days} days).${importSummary}`
         : `Shipping lead time saved (${days} days).`,
+    });
+  }
+
+  if (intent === "import_csv_start") {
+    const existingVendorId = String(form.get("vendorId") || "").trim();
+    const name = String(form.get("name") || "").trim() || "My Store Inventory";
+    const stoneKeyInput = String(form.get("stoneKey") || "natural").trim();
+    const fileName = String(form.get("fileName") || "").trim() || null;
+    const uploadToken = String(form.get("uploadToken") || "").trim();
+    if (!OBJECT_ID.test(uploadToken)) {
+      return json(
+        { ok: false, intent, error: "Invalid upload session. Refresh and try again." },
+        400,
+      );
+    }
+    const rawShippingDays = String(form.get("shippingDays") ?? DEFAULT_SHIPPING_DAYS).trim();
+    const days = normalizeShippingDays(rawShippingDays);
+    if (days == null) {
+      return json(
+        { ok: false, intent, error: "Shipping days must be a whole number of 1 or more." },
+        400,
+      );
+    }
+
+    const domain = session.shop.toLowerCase();
+    const stoneTypes = await getStoneTypes({ includeInactive: true });
+    const stoneConfig = resolveStoneType(stoneKeyInput, stoneTypes);
+    let vendorId = existingVendorId;
+    let stoneKey = stoneConfig.stoneKey;
+
+    if (existingVendorId) {
+      if (!OBJECT_ID.test(existingVendorId)) {
+        return json({ ok: false, intent, error: "Invalid vendor ID." }, 400);
+      }
+      const vendors = await loadScopedStoreVendors(session.shop);
+      const target = vendors.find((v) => v.id === existingVendorId && v.ownerShop);
+      if (!target) {
+        return json({ ok: false, intent, error: "Private vendor not found." }, 404);
+      }
+      stoneKey = target.stoneKey || stoneKey;
+    } else {
+      // A stable vendor code makes a retried start request safe if the tunnel
+      // drops its response after MongoDB has already created the vendor.
+      const vendorCode = `CSV-${uploadToken.toUpperCase()}`;
+      const supportsOwnerShop = hasVendorField("ownerShop");
+      const vendorSelect = supportsOwnerShop ? { id: true, ownerShop: true } : { id: true };
+      let created = await prisma.vendor.findUnique({
+        where: { vendorCode },
+        select: vendorSelect,
+      });
+      if (created) {
+        const isOwnedByShop = supportsOwnerShop
+          ? created.ownerShop === domain
+          : (await loadScopedStoreVendors(session.shop)).some(
+              (vendor) => vendor.id === created.id && vendor.ownerShop,
+            );
+        if (!isOwnedByShop) {
+          return json(
+            { ok: false, intent, error: "Upload session belongs to another store." },
+            403,
+          );
+        }
+        vendorId = created.id;
+      } else {
+        try {
+          created = await prisma.vendor.create({
+            data: {
+              name,
+              vendorCode,
+              stoneKey: stoneConfig.stoneKey,
+              category: stoneConfig.displayName,
+              feedUrl: "",
+              feedType: "Private CSV",
+              enabled: true,
+              sample: false,
+              ...(supportsOwnerShop ? { ownerShop: domain } : {}),
+            },
+            select: vendorSelect,
+          });
+        } catch (error) {
+          // Concurrent retry may win the unique vendorCode insert.
+          created = await prisma.vendor.findUnique({
+            where: { vendorCode },
+            select: vendorSelect,
+          });
+          if (!created) throw error;
+        }
+        if (!supportsOwnerShop) {
+          await writeVendorOwnerShop(created.id, domain);
+        }
+        vendorId = created.id;
+      }
+    }
+
+    let job = await prisma.diamondImport.findUnique({
+      where: { id: uploadToken },
+      select: { id: true, vendorId: true },
+    });
+    if (job && job.vendorId !== vendorId) {
+      return json(
+        { ok: false, intent, error: "Upload session does not match this feed." },
+        409,
+      );
+    }
+    if (job) {
+      job = await prisma.diamondImport.update({
+        where: { id: uploadToken },
+        data: {
+          status: "RUNNING",
+          mode: "merge_update",
+          stoneKey,
+          source: "upload",
+          fileName,
+          error: null,
+          completedAt: null,
+        },
+        select: { id: true },
+      });
+    } else {
+      job = await prisma.diamondImport.create({
+        data: {
+          id: uploadToken,
+          vendorId,
+          status: "RUNNING",
+          mode: "merge_update",
+          stoneKey,
+          source: "upload",
+          fileName,
+        },
+        select: { id: true },
+      });
+    }
+
+    return json({ ok: true, intent, vendorId, jobId: job.id, stoneKey });
+  }
+
+  if (intent === "import_csv_chunk") {
+    const vendorId = String(form.get("vendorId") || "").trim();
+    const jobId = String(form.get("jobId") || "").trim();
+    const csvChunk = String(form.get("csvText") || "");
+    const fileName = String(form.get("fileName") || "").trim() || null;
+    if (!OBJECT_ID.test(vendorId) || !OBJECT_ID.test(jobId)) {
+      return json({ ok: false, intent, error: "Invalid chunk upload target." }, 400);
+    }
+    if (!csvChunk.trim()) {
+      return json({ ok: false, intent, error: "Empty CSV chunk." }, 400);
+    }
+    const vendors = await loadScopedStoreVendors(session.shop);
+    const target = vendors.find((v) => v.id === vendorId && v.ownerShop);
+    if (!target) {
+      return json({ ok: false, intent, error: "Private vendor not found." }, 404);
+    }
+    try {
+      const res = await executeVendorImport({
+        vendorId,
+        mode: "merge_update",
+        source: "upload",
+        csvText: csvChunk,
+        fileName,
+        existingImportJobId: jobId,
+        skipFinalize: true,
+      });
+      return json({
+        ok: true,
+        intent,
+        imported: res.imported || 0,
+        insertedCount: res.insertedCount || 0,
+        updatedCount: res.updatedCount || 0,
+        skippedCount: res.skippedCount || 0,
+      });
+    } catch (error) {
+      return json({ ok: false, intent, error: importErrorMessage(error) }, 400);
+    }
+  }
+
+  if (intent === "import_csv_finish") {
+    const vendorId = String(form.get("vendorId") || "").trim();
+    const jobId = String(form.get("jobId") || "").trim();
+    const rawShippingDays = String(form.get("shippingDays") ?? DEFAULT_SHIPPING_DAYS).trim();
+    const days = normalizeShippingDays(rawShippingDays);
+    if (!OBJECT_ID.test(vendorId) || !OBJECT_ID.test(jobId)) {
+      return json({ ok: false, intent, error: "Invalid import job." }, 400);
+    }
+    if (days == null) {
+      return json(
+        { ok: false, intent, error: "Shipping days must be a whole number of 1 or more." },
+        400,
+      );
+    }
+    const vendors = await loadScopedStoreVendors(session.shop);
+    const target = vendors.find((v) => v.id === vendorId && v.ownerShop);
+    if (!target) {
+      return json({ ok: false, intent, error: "Private vendor not found." }, 404);
+    }
+    const job = await prisma.diamondImport.findUnique({
+      where: { id: jobId },
+      select: { vendorId: true },
+    });
+    if (!job || job.vendorId !== vendorId) {
+      return json({ ok: false, intent, error: "Import job not found for this feed." }, 404);
+    }
+    const totalActive = await prisma.diamond.count({
+      where: { vendorId, status: 1 },
+    });
+    const now = new Date();
+    await Promise.all([
+      prisma.vendor.update({
+        where: { id: vendorId },
+        data: { diamondCount: totalActive, lastImportAt: now },
+      }),
+      prisma.diamondImport.update({
+        where: { id: jobId },
+        data: { status: "COMPLETED", imported: totalActive, completedAt: now },
+      }),
+    ]);
+    const [setting, scopedVendors] = await Promise.all([
+      getStoreSetting(session.shop),
+      loadScopedStoreVendors(session.shop),
+    ]);
+    const currentActive = resolveScopedVendorsForShop(
+      scopedVendors,
+      setting.vendorConfig,
+      session.shop,
+    );
+    const nextSet = new Set(currentActive.map((vendor) => vendor.id));
+    nextSet.add(vendorId);
+    await updateMerchantStoneCenterConfig({
+      admin,
+      shop: session.shop,
+      vendorConfig: normalizeVendorConfig({
+        mode: "custom",
+        enabledVendorIds: [...nextSet],
+        disabledVendorIds: scopedVendors
+          .map((vendor) => vendor.id)
+          .filter((id) => !nextSet.has(id)),
+        shippingDaysByVendor: {
+          ...(setting.vendorConfig?.shippingDaysByVendor || {}),
+          [vendorId]: days,
+        },
+      }),
+    });
+    clearCategoryFacetsCache();
+    return json({
+      ok: true,
+      intent,
+      vendorId,
+      totalActive,
+      message: `Imported ${totalActive.toLocaleString()} stones into ${target.name}.`,
     });
   }
 
@@ -525,14 +778,6 @@ export const action = async ({ request }) => {
     if (!csvText.trim()) {
       return json(
         { ok: false, error: "Upload a CSV file or provide a valid CSV URL first." },
-        400,
-      );
-    }
-
-    const { uploadLimitMb } = await getStoreEntitlements(domain);
-    if (uploadLimitMb && new TextEncoder().encode(csvText).length > uploadLimitMb * 1024 * 1024) {
-      return json(
-        { ok: false, error: `This CSV is larger than ${uploadLimitMb} MB. Split it into smaller files.` },
         400,
       );
     }
@@ -843,8 +1088,14 @@ export default function StoneCenterPage() {
     showDeliveryDate,
   } = useLoaderData();
   const fetcher = useFetcher();
+  const uploadFetcher = useFetcher();
+  const revalidator = useRevalidator();
   const diamondsFetcher = useFetcher();
   const [viewingDiamondsVendor, setViewingDiamondsVendor] = useState(null);
+  const [chunkProgress, setChunkProgress] = useState(null);
+  const csvFileInputRef = useRef(null);
+  const uploadTokenRef = useRef(null);
+  const pendingUploadActionRef = useRef(null);
   const shopify = useAppBridge();
 
   const [activeCategory, setActiveCategory] = useState(stoneTypes[0]?.stoneKey);
@@ -932,6 +1183,7 @@ export default function StoneCenterPage() {
   const [csvText, setCsvText] = useState("");
   const [fileName, setFileName] = useState("");
   const [previewData, setPreviewData] = useState(null);
+  const [previewTotalFileRows, setPreviewTotalFileRows] = useState(null);
   const [shippingModalOpen, setShippingModalOpen] = useState(false);
   const [editingShippingVendor, setEditingShippingVendor] = useState(null);
   const [shippingModalValue, setShippingModalValue] = useState(
@@ -1017,6 +1269,20 @@ export default function StoneCenterPage() {
     }
   }, [fetcher.data, shopify]);
 
+  useEffect(() => {
+    const pending = pendingUploadActionRef.current;
+    if (!pending || uploadFetcher.state !== "idle") return;
+    if (uploadFetcher.data === pending.previousData) return;
+
+    pendingUploadActionRef.current = null;
+    clearTimeout(pending.timeoutId);
+    if (uploadFetcher.data && typeof uploadFetcher.data === "object") {
+      pending.resolve(uploadFetcher.data);
+    } else {
+      pending.reject(new Error("The upload action returned no JSON data. Retry the same CSV."));
+    }
+  }, [uploadFetcher.data, uploadFetcher.state]);
+
   const latestRef = useRef({ fetcher, pricingDraft });
   latestRef.current = { fetcher, pricingDraft };
 
@@ -1101,20 +1367,235 @@ export default function StoneCenterPage() {
   const pricingDirty =
     JSON.stringify(normalizedDraftPricing) !== JSON.stringify(savedNormalizedPricing);
 
-  const isBusy = fetcher.state !== "idle";
+  const isBusy = fetcher.state !== "idle" || Boolean(chunkProgress);
+
+  const runChunkedCsvUpload = async ({
+    vendorId = "",
+    name = "",
+    stoneKey = "natural",
+    shippingDays = String(DEFAULT_SHIPPING_DAYS),
+    csvText: rawText,
+    fileName: rawFileName = "",
+  }) => {
+    // Keep individual DB-backed requests short enough for the dev tunnel and
+    // retain one token across retries so a lost response cannot create a
+    // second vendor or import job.
+    const split = splitCsvIntoChunks(rawText, 250_000);
+    if (!split.chunks.length) {
+      shopify?.toast?.show?.("CSV has no data rows to import.", { isError: true });
+      return false;
+    }
+    const fingerprintPayload = JSON.stringify({
+      vendorId,
+      name,
+      stoneKey,
+      fileName: rawFileName,
+      length: rawText.length,
+      first: rawText.slice(0, 2048),
+      last: rawText.slice(-2048),
+    });
+    let uploadFingerprint = `${vendorId}:${rawFileName}:${rawText.length}`;
+    try {
+      const fingerprint = await window.crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(fingerprintPayload),
+      );
+      uploadFingerprint = Array.from(new Uint8Array(fingerprint), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+    } catch {
+      // A file name, byte length and vendor still distinguish a pending retry.
+    }
+    let uploadSession =
+      uploadTokenRef.current?.fingerprint === uploadFingerprint
+        ? uploadTokenRef.current
+        : null;
+    if (!uploadSession) {
+      try {
+        const savedUpload = JSON.parse(
+          window.sessionStorage.getItem("stone-center-pending-csv-upload") || "null",
+        );
+        if (savedUpload?.fingerprint === uploadFingerprint && OBJECT_ID.test(savedUpload.token)) {
+          uploadSession = savedUpload;
+        }
+      } catch {
+        // Continue with an in-memory token when session storage is unavailable.
+      }
+    }
+    if (!uploadSession) {
+      uploadSession = {
+        fingerprint: uploadFingerprint,
+        token: Array.from(
+          window.crypto.getRandomValues(new Uint8Array(12)),
+          (byte) => byte.toString(16).padStart(2, "0"),
+        ).join(""),
+      };
+    }
+    uploadTokenRef.current = uploadSession;
+    const saveUploadSession = (session) => {
+      uploadTokenRef.current = session;
+      try {
+        window.sessionStorage.setItem(
+          "stone-center-pending-csv-upload",
+          JSON.stringify(session),
+        );
+      } catch {
+        // Upload remains retryable while this page stays open.
+      }
+    };
+    saveUploadSession(uploadSession);
+
+    const postIntent = async (payload, attempt = 1) => {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(payload)) {
+        if (v != null) fd.append(k, String(v));
+      }
+      if (pendingUploadActionRef.current) {
+        throw new Error("Another CSV upload request is still running.");
+      }
+      let data;
+      try {
+        data = await new Promise((resolve, reject) => {
+          const pending = {
+            previousData: uploadFetcher.data,
+            resolve,
+            reject,
+            timeoutId: null,
+          };
+          pending.timeoutId = window.setTimeout(() => {
+            if (pendingUploadActionRef.current === pending) {
+              pendingUploadActionRef.current = null;
+            }
+            reject(new Error("The upload request timed out. Retry the same CSV."));
+          }, 90_000);
+          pendingUploadActionRef.current = pending;
+          try {
+            // React Router's fetcher handles embedded-app action requests and
+            // their response protocol; a raw fetch can receive the app HTML shell.
+            const submission = uploadFetcher.submit(fd, {
+              method: "post",
+              encType: "multipart/form-data",
+            });
+            submission?.catch?.((error) => {
+              if (pendingUploadActionRef.current !== pending) return;
+              pendingUploadActionRef.current = null;
+              clearTimeout(pending.timeoutId);
+              reject(error);
+            });
+          } catch (error) {
+            clearTimeout(pending.timeoutId);
+            pendingUploadActionRef.current = null;
+            reject(error);
+          }
+        });
+      } catch (error) {
+        if (attempt < 4) {
+          await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
+          return postIntent(payload, attempt + 1);
+        }
+        throw error;
+      }
+      if (!data?.ok) {
+        throw new Error(data?.error || "The upload action failed without an error message.");
+      }
+      return data;
+    };
+
+    try {
+      setChunkProgress({
+        current: 0,
+        total: split.chunks.length,
+        rowsDone: 0,
+        totalRows: split.totalRows,
+      });
+
+      const startPayload = {
+        intent: "import_csv_start",
+        ...(vendorId ? { vendorId } : {}),
+        name,
+        stoneKey,
+        shippingDays,
+        fileName: rawFileName,
+      };
+      let uploadToken = uploadSession.token;
+      let started;
+      try {
+        started = await postIntent({ ...startPayload, uploadToken });
+      } catch (error) {
+        if (!String(error?.message || "").includes("Upload session does not match this feed.")) {
+          throw error;
+        }
+        uploadSession = {
+          fingerprint: uploadFingerprint,
+          token: Array.from(
+            window.crypto.getRandomValues(new Uint8Array(12)),
+            (byte) => byte.toString(16).padStart(2, "0"),
+          ).join(""),
+        };
+        uploadToken = uploadSession.token;
+        saveUploadSession(uploadSession);
+        started = await postIntent({ ...startPayload, uploadToken });
+      }
+
+      let rowsDone = 0;
+      for (let i = 0; i < split.chunks.length; i += 1) {
+        const chunk = split.chunks[i];
+        try {
+          await postIntent({
+            intent: "import_csv_chunk",
+            vendorId: started.vendorId,
+            jobId: started.jobId,
+            csvText: chunk.csvText,
+            fileName: rawFileName,
+          });
+        } catch (chunkErr) {
+          throw new Error(
+            `Upload stopped at chunk ${i + 1} of ${split.chunks.length}, after ${rowsDone.toLocaleString()} rows: ${chunkErr?.message || "Upload error"}`,
+          );
+        }
+        rowsDone += chunk.rowCount;
+        setChunkProgress({
+          current: i + 1,
+          total: split.chunks.length,
+          rowsDone,
+          totalRows: split.totalRows,
+        });
+      }
+
+      const finished = await postIntent({
+        intent: "import_csv_finish",
+        vendorId: started.vendorId,
+        jobId: started.jobId,
+        shippingDays,
+      });
+      setChunkProgress(null);
+      uploadTokenRef.current = null;
+      try {
+        const savedUpload = JSON.parse(
+          window.sessionStorage.getItem("stone-center-pending-csv-upload") || "null",
+        );
+        if (savedUpload?.token === uploadToken) {
+          window.sessionStorage.removeItem("stone-center-pending-csv-upload");
+        }
+      } catch {
+        // Session storage is optional; the upload has already completed.
+      }
+      revalidator.revalidate();
+      shopify?.toast?.show?.(finished.message || "CSV import complete.");
+      return true;
+    } catch (err) {
+      setChunkProgress(null);
+      shopify?.toast?.show?.(err?.message || "Chunked CSV upload failed.", {
+        isError: true,
+      });
+      return false;
+    }
+  };
 
   const handleCsvFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const { uploadLimitMb } = ownDiamondPlan;
-    if (uploadLimitMb && file.size > uploadLimitMb * 1024 * 1024) {
-      e.target.value = "";
-      shopify?.toast?.show?.(
-        `This CSV is larger than ${uploadLimitMb} MB. Split it into smaller files.`,
-        { isError: true },
-      );
-      return;
-    }
+    uploadTokenRef.current = null;
     setFileName(file.name);
     setPreviewData(null);
     const reader = new FileReader();
@@ -1323,7 +1804,7 @@ export default function StoneCenterPage() {
 
   return (
     <s-page heading="Stone Center">
-      <SaveBar id="wsc-stone-center-save-bar" open={pricingDirty} discardConfirmation>
+      <SaveBar id="wsc-stone-center-save-bar" open={pricingDirty}>
         <button
           variant="primary"
           disabled={isBusy}
@@ -1462,33 +1943,83 @@ export default function StoneCenterPage() {
 
             <s-stack direction="block" gap="small-100">
               <s-text fontWeight="semibold" fontSize="small">
-                Or Upload CSV File{ownDiamondPlan.uploadLimitMb ? `, up to ${ownDiamondPlan.uploadLimitMb} MB` : ""} {fileName ? `(${fileName})` : ""}
+                Or Upload CSV File
               </s-text>
-              <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFile} />
+              <input
+                ref={csvFileInputRef}
+                type="file"
+                accept=".csv"
+                onChange={handleCsvFile}
+                style={{ display: "none" }}
+              />
+              <s-stack direction="inline" gap="small" alignItems="center" wrap>
+                <s-button
+                  size="slim"
+                  variant="secondary"
+                  disabled={isBusy}
+                  onClick={() => csvFileInputRef.current?.click()}
+                >
+                  <s-stack direction="inline" gap="small-100" alignItems="center">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span>{fileName ? "Change CSV" : "Upload CSV"}</span>
+                  </s-stack>
+                </s-button>
+                <s-text color="subdued" fontSize="small">
+                  {fileName || "Accepts .csv files"}
+                </s-text>
+                {fileName && (
+                  <s-button
+                    size="slim"
+                    variant="tertiary"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setFileName("");
+                      setCsvText("");
+                      setPreviewData(null);
+                      setPreviewTotalFileRows(null);
+                      if (csvFileInputRef.current) csvFileInputRef.current.value = "";
+                    }}
+                  >
+                    Clear
+                  </s-button>
+                )}
+              </s-stack>
             </s-stack>
 
             <s-stack direction="inline" gap="small" alignItems="center">
               <s-button
                 variant="secondary"
                 disabled={isBusy}
-                onClick={() =>
+                onClick={() => {
+                  const isSampled = csvText.length > 250_000;
+                  const splitPreview = isSampled
+                    ? splitCsvIntoChunks(csvText, 250_000)
+                    : null;
+                  setPreviewTotalFileRows(splitPreview ? splitPreview.totalRows : null);
+                  const previewChunk = splitPreview
+                    ? splitPreview.chunks[0]?.csvText || csvText
+                    : csvText;
                   fetcher.submit(
                     {
                       intent: "preview_csv",
                       stoneKey: feedStoneKey,
                       feedUrl,
-                      csvText,
+                      csvText: previewChunk,
                     },
                     { method: "post", encType: "multipart/form-data" },
-                  )
-                }
+                  );
+                }}
               >
                 Preview CSV
               </s-button>
               <s-button
                 variant="primary"
                 disabled={isBusy}
-                onClick={() => {
+                onClick={async () => {
                   const trimmedDays = String(feedShippingDays ?? "").trim();
                   if (!trimmedDays) {
                     setFeedShippingError("Shipping days cannot be blank");
@@ -1501,6 +2032,26 @@ export default function StoneCenterPage() {
                   setFeedShippingError("");
                   // Show the tab the new feed will appear in.
                   setActiveCategory(feedStoneKey);
+                  if (csvText.trim()) {
+                    const ok = await runChunkedCsvUpload({
+                      name: feedName,
+                      stoneKey: feedStoneKey,
+                      shippingDays: trimmedDays,
+                      csvText,
+                      fileName,
+                    });
+                    if (ok) {
+                      addFeedModalRef.current?.hideOverlay?.();
+                      setFeedName("");
+                      setFeedUrl("");
+                      setFeedShippingDays(String(DEFAULT_SHIPPING_DAYS));
+                      setFeedShippingError("");
+                      setCsvText("");
+                      setFileName("");
+                      setPreviewData(null);
+                    }
+                    return;
+                  }
                   fetcher.submit(
                     {
                       intent: "import_csv",
@@ -1515,18 +2066,217 @@ export default function StoneCenterPage() {
                   );
                 }}
               >
-                Import & Enable
+                {chunkProgress
+                  ? `Uploading ${Math.round((chunkProgress.rowsDone / Math.max(1, chunkProgress.totalRows)) * 100)}%…`
+                  : "Import & Enable"}
               </s-button>
               <s-link href={`?downloadSample=${encodeURIComponent(feedStoneKey)}`} target="_blank">
                 Download Sample CSV
               </s-link>
             </s-stack>
 
+            {chunkProgress && (() => {
+              const pct = Math.min(
+                100,
+                Math.round(
+                  (chunkProgress.rowsDone / Math.max(1, chunkProgress.totalRows)) * 100,
+                ),
+              );
+              return (
+                <s-banner tone="info">
+                  <s-stack direction="block" gap="small-100">
+                    <s-stack direction="inline" justifyContent="space-between" alignItems="center">
+                      <s-text fontWeight="semibold" fontSize="small">Uploading…</s-text>
+                      <s-text fontWeight="semibold" fontSize="small">{pct}%</s-text>
+                    </s-stack>
+                    <div
+                      style={{
+                        width: "100%",
+                        height: "6px",
+                        borderRadius: "999px",
+                        background: "#dbeafe",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${pct}%`,
+                          height: "100%",
+                          borderRadius: "999px",
+                          background: "#1d4ed8",
+                          transition: "width 0.2s ease",
+                        }}
+                      />
+                    </div>
+                  </s-stack>
+                </s-banner>
+              );
+            })()}
+
             {previewData && (
-              <s-banner tone={previewData.validRows > 0 ? "info" : "warning"}>
-                Found {previewData.totalRows} rows ({previewData.validRows} valid,{" "}
-                {previewData.skippedRows} skipped) for {previewData.stoneDisplayName}.
-              </s-banner>
+              <s-stack direction="block" gap="small">
+                <s-banner tone={previewData.validRows > 0 ? "info" : "warning"}>
+                  {previewTotalFileRows && previewTotalFileRows > previewData.totalRows
+                    ? `Previewing first ${previewData.totalRows.toLocaleString()} of ${previewTotalFileRows.toLocaleString()} rows (${previewData.validRows.toLocaleString()} valid, ${previewData.skippedRows.toLocaleString()} skipped) for ${previewData.stoneDisplayName}.`
+                    : `Found ${previewData.totalRows.toLocaleString()} rows (${previewData.validRows.toLocaleString()} valid, ${previewData.skippedRows.toLocaleString()} skipped) for ${previewData.stoneDisplayName}.`}
+                </s-banner>
+
+                {Array.isArray(previewData.missingRequiredHeaders) &&
+                  previewData.missingRequiredHeaders.length > 0 && (
+                    <s-banner tone="critical">
+                      Missing required columns:{" "}
+                      {previewData.missingRequiredHeaders.join(", ")}
+                    </s-banner>
+                  )}
+
+                {Array.isArray(previewData.sampleNormalized) &&
+                  previewData.sampleNormalized.length > 0 && (
+                    <div
+                      style={{
+                        border: "1px solid #e5e7eb",
+                        borderRadius: "8px",
+                        overflow: "auto",
+                        maxHeight: "260px",
+                        background: "#ffffff",
+                      }}
+                    >
+                      <table
+                        style={{
+                          width: "100%",
+                          borderCollapse: "collapse",
+                          fontSize: "12px",
+                          color: "#303030",
+                        }}
+                      >
+                        <thead>
+                          <tr
+                            style={{
+                              background: "#f9fafb",
+                              borderBottom: "1px solid #e5e7eb",
+                              color: "#616161",
+                              fontSize: "11px",
+                              textAlign: "left",
+                              position: "sticky",
+                              top: 0,
+                              zIndex: 1,
+                            }}
+                          >
+                            <th style={{ padding: "8px 10px", fontWeight: 600 }}>Diamond</th>
+                            <th style={{ padding: "8px 10px", fontWeight: 600 }}>Configuration</th>
+                            <th style={{ padding: "8px 8px", fontWeight: 600 }}>Certificate</th>
+                            <th style={{ padding: "8px 10px", fontWeight: 600, textAlign: "right" }}>
+                              Price
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {previewData.sampleNormalized.map((row, idx) => {
+                            const cert =
+                              [row.certificate, row.reportNo].filter(Boolean).join(" ") || "—";
+                            const specs = [
+                              row.carats != null ? `${row.carats} ct` : null,
+                              row.gemType || null,
+                              row.intensity || null,
+                              row.color ? `Color ${row.color}` : null,
+                              row.clarity || null,
+                              row.cut ? `Cut ${row.cut}` : null,
+                              row.polish ? `Pol ${row.polish}` : null,
+                              row.symmetry ? `Sym ${row.symmetry}` : null,
+                              row.fluorescence ? `Flo ${row.fluorescence}` : null,
+                            ].filter(Boolean);
+                            const priceNum = Number(row.price);
+                            const priceText = Number.isFinite(priceNum)
+                              ? `$${priceNum.toLocaleString("en-US", {
+                                  maximumFractionDigits: priceNum % 1 === 0 ? 0 : 2,
+                                })}`
+                              : "—";
+                            return (
+                              <tr
+                                key={`${row.stockId || idx}-${idx}`}
+                                style={{ borderBottom: "1px solid #f1f2f3" }}
+                              >
+                                <td style={{ padding: "7px 10px" }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: "160px" }}>
+                                    {row.image ? (
+                                      <img
+                                        src={row.image}
+                                        alt=""
+                                        loading="lazy"
+                                        style={{
+                                          width: "32px",
+                                          height: "32px",
+                                          borderRadius: "6px",
+                                          objectFit: "cover",
+                                          border: "1px solid #e5e7eb",
+                                          background: "#f9fafb",
+                                          flexShrink: 0,
+                                        }}
+                                      />
+                                    ) : (
+                                      <span
+                                        aria-hidden="true"
+                                        style={{
+                                          width: "32px",
+                                          height: "32px",
+                                          borderRadius: "6px",
+                                          border: "1px solid #e5e7eb",
+                                          background: "#f3f4f6",
+                                          flexShrink: 0,
+                                        }}
+                                      />
+                                    )}
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontWeight: 600, color: "#111827", whiteSpace: "nowrap" }}>
+                                        {row.carats != null ? `${row.carats}ct ` : ""}
+                                        {row.shape || row.gemType || "Stone"}
+                                      </div>
+                                      <div style={{ fontSize: "11px", color: "#6b7280", whiteSpace: "nowrap" }}>
+                                        {row.stockId ? `SKU: ${row.stockId}` : "—"}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td style={{ padding: "7px 10px" }}>
+                                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", maxWidth: "320px" }}>
+                                    {specs.map((spec, sIdx) => (
+                                      <span
+                                        key={`${row.stockId || idx}-s-${sIdx}`}
+                                        style={{
+                                          padding: "2px 6px",
+                                          borderRadius: "6px",
+                                          background: "#f3f4f6",
+                                          color: "#374151",
+                                          fontSize: "11px",
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        {spec}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </td>
+                                <td style={{ padding: "7px 8px", whiteSpace: "nowrap", color: "#4b5563" }}>
+                                  {cert}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "7px 10px",
+                                    whiteSpace: "nowrap",
+                                    textAlign: "right",
+                                    fontWeight: 600,
+                                    fontVariantNumeric: "tabular-nums",
+                                  }}
+                                >
+                                  {priceText}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+              </s-stack>
             )}
           </s-stack>
         </s-modal>
@@ -2096,6 +2846,7 @@ export default function StoneCenterPage() {
           const handleReplaceCsvFile = (e) => {
             const file = e.target?.files?.[0];
             if (!file) return;
+            uploadTokenRef.current = null;
             const reader = new FileReader();
             reader.onload = () => {
               setReplaceCsvText(String(reader.result || ""));
@@ -2104,7 +2855,7 @@ export default function StoneCenterPage() {
             };
             reader.readAsText(file);
           };
-          const handleSaveShipping = () => {
+          const handleSaveShipping = async () => {
             if (!editingShippingVendor || !isModalDirty || isBusy) return;
             if (!trimmedShipping) {
               setShippingModalError("Shipping days cannot be blank");
@@ -2120,6 +2871,22 @@ export default function StoneCenterPage() {
               return;
             }
             setShippingModalError("");
+            if (csvDirty) {
+              const ok = await runChunkedCsvUpload({
+                vendorId: editingShippingVendor.id,
+                stoneKey: editingShippingVendor.stoneKey,
+                shippingDays: String(parsed),
+                csvText: replaceCsvText,
+                fileName: replaceFileName,
+              });
+              if (ok) {
+                setShippingModalOpen(false);
+                setEditingShippingVendor(null);
+                setReplaceCsvText("");
+                setReplaceFileName("");
+              }
+              return;
+            }
             const payload = {
               intent: "update_vendor_settings",
               vendorId: editingShippingVendor.id,
@@ -2466,7 +3233,7 @@ export default function StoneCenterPage() {
                           <input
                             ref={replaceFileInputRef}
                             type="file"
-                            accept=".csv,.tsv,.txt"
+                            accept=".csv"
                             onChange={handleReplaceCsvFile}
                             style={{ display: "none" }}
                           />
@@ -2503,43 +3270,31 @@ export default function StoneCenterPage() {
                                   : "Replaces current snapshot in-place"}
                               </div>
                             </div>
-                            <button
-                              type="button"
+                            <s-button
+                              size="slim"
+                              variant="secondary"
+                              disabled={isBusy}
                               onClick={() => replaceFileInputRef.current?.click()}
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "5px",
-                                height: "28px",
-                                padding: "0 10px",
-                                borderRadius: "6px",
-                                border: "1px solid #d4d4d4",
-                                background: "#ffffff",
-                                color: "#303030",
-                                fontSize: "12px",
-                                fontWeight: 500,
-                                cursor: "pointer",
-                                whiteSpace: "nowrap",
-                                flexShrink: 0,
-                              }}
                             >
-                              <svg
-                                width="13"
-                                height="13"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.9"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                              >
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                <polyline points="17 8 12 3 7 8" />
-                                <line x1="12" y1="3" x2="12" y2="15" />
-                              </svg>
-                              Re-upload CSV
-                            </button>
+                              <s-stack direction="inline" gap="small-100" alignItems="center">
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.9"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                  <polyline points="17 8 12 3 7 8" />
+                                  <line x1="12" y1="3" x2="12" y2="15" />
+                                </svg>
+                                <span>Re-upload CSV</span>
+                              </s-stack>
+                            </s-button>
                           </div>
                         </div>
                       )}
@@ -2797,6 +3552,7 @@ export default function StoneCenterPage() {
                     </s-table-cell>
                     <s-table-cell>
                       <s-switch
+                        accessibilityLabel={`Toggle ${v.name} on storefront`}
                         checked={v.storeActive}
                         disabled={isBusy}
                         onChange={(e) =>

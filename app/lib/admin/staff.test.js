@@ -5,7 +5,6 @@ import {
   normalizeStaffName,
   validateStaffPassword,
   validateNewStaff,
-  validateStaffUpdate,
   evaluateStaffChange,
 } from "./staff.js";
 
@@ -59,7 +58,6 @@ describe("staff: mutation rules", () => {
     // self cannot deactivate
     assert.equal(evaluateStaffChange({ actorId: actor.id, target, change: { active: false }, activeSuperAdmins: 1 }).ok, false);
     // another account cannot remove the last one
-    const other = { id: "2", role: "SUPER_ADMIN", active: true };
     assert.equal(evaluateStaffChange({ actorId: "2", target, change: { active: false }, activeSuperAdmins: 1 }).ok, false);
   });
 });

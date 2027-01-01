@@ -4,7 +4,7 @@ export const BILLING_INTERVAL = "EVERY_30_DAYS";
 /** Default free trial on paid plans; 0 means no trial. The live value is on each `Plan` row. */
 export const TRIAL_DAYS = 0;
 export const PLAN_KEYS = ["free", "basic", "advance"];
-const UPLOAD_LIMIT_MB = 5;
+const UPLOAD_LIMIT_MB = null;
 
 /** e.g. "10%", "up to 1,000" or "100%"; what a plan shows of a store's own diamonds. */
 function ownDiamondsShown({ ownInventoryPercent = 100, ownInventoryMax = null }) {
@@ -73,7 +73,9 @@ export const PLANS = [
     description:plan.price === 0 ? "Explore with sample diamonds" : "Build your jewelry shopping experience",
     popular:plan.key === "advance",
     features:["Ring Builder", "Appearance Manager",
-      "Own diamonds (" + UPLOAD_LIMIT_MB + "MB upload): " + ownDiamondsShown(entitlements) + " shown"],
+      UPLOAD_LIMIT_MB
+        ? "Own diamonds (" + UPLOAD_LIMIT_MB + "MB upload): " + ownDiamondsShown(entitlements) + " shown"
+        : "Own diamonds: " + ownDiamondsShown(entitlements) + " shown"],
     entitlements,
   };
 });
@@ -82,7 +84,7 @@ export const COMPARISON_ROWS = [
   {key:"builders",label:"Ring Builder"},
   {key:"appearanceManager",label:"Appearance Manager"},
   {key:"ownInventoryPercent",label:"Own diamonds shown",value:ownDiamondsShown},
-  {key:"uploadLimitMb",label:"CSV upload size",value:(e) => (e.uploadLimitMb ? e.uploadLimitMb + " MB" : "")},
+  {key:"uploadLimitMb",label:"CSV upload size",value:(e) => (e.uploadLimitMb ? e.uploadLimitMb + " MB" : "Unlimited")},
 ];
 export const TRIAL_ROW_LABEL = "Trial duration";
 

@@ -268,7 +268,7 @@ export default function App() {
 
   return (
     <AppProvider embedded apiKey={apiKey}>
-      <style>{SHELL_CSS}</style>
+      <style dangerouslySetInnerHTML={{ __html: SHELL_CSS }} />
       <s-app-nav>
         <s-link href="/app">Dashboard</s-link>
         <s-link href="/app/stone-center">Stone Center</s-link>

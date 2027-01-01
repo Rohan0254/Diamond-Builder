@@ -41,11 +41,11 @@ test("Free stays free in both cycle views", () => {
 test("own diamond limits match the requested tiers", () => {
   assert.deepEqual(PLANS.map(p=>p.entitlements.ownInventoryPercent),[10,100,100]);
   assert.deepEqual(PLANS.map(p=>p.entitlements.ownInventoryMax),[null,1000,null]);
-  assert.ok(PLANS.every(p=>p.entitlements.uploadLimitMb===5));
+  assert.ok(PLANS.every(p=>p.entitlements.uploadLimitMb===null));
   assert.deepEqual(PLANS.map(p=>p.features.at(-1)),[
-    "Own diamonds (5MB upload): 10% shown",
-    "Own diamonds (5MB upload): up to 1,000 shown",
-    "Own diamonds (5MB upload): 100% shown",
+    "Own diamonds: 10% shown",
+    "Own diamonds: up to 1,000 shown",
+    "Own diamonds: 100% shown",
   ]);
   const ownRow = COMPARISON_ROWS.find(r=>r.label==="Own diamonds shown");
   assert.deepEqual(PLANS.map(p=>ownRow.value(p.entitlements)),["10%","up to 1,000","100%"]);
