@@ -142,6 +142,212 @@ async function fetchWithRetry(url) {
   }
 }
 
+/**
+ * Streams a remote CSV/TSV response row-by-row with RFC-4180 quote handling
+ * so multi-hundred-MB supplier feeds never exhaust Node heap memory.
+ */
+async function streamCsvRowsFromUrl(url, onHeader, onRow) {
+  const response = await fetchWithRetry(url);
+  if (!response.body || typeof response.body.getReader !== "function") {
+    const text = await response.text();
+    const headers = parseCsvHeaders(text);
+    await onHeader(headers);
+    const rows = parseCsv(text);
+    for (let i = 0; i < rows.length; i++) {
+      await onRow(rows[i], i + 2);
+    }
+    return rows.length;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let headers = null;
+  let delimiter = ",";
+  let row = [];
+  let cell = "";
+  let inQuotes = false;
+  let pendingCR = false;
+  let isFirstChar = true;
+  let dataRowCount = 0;
+
+  async function finalizeRow() {
+    row.push(cell);
+    cell = "";
+    const hasContent = row.some((v) => v.trim() !== "");
+    const completed = row;
+    row = [];
+    if (!hasContent) return;
+
+    if (!headers) {
+      headers = completed.map((h) => h.replace(/^\uFEFF/, "").trim());
+      await onHeader(headers.filter(Boolean));
+      return;
+    }
+    dataRowCount++;
+    const obj = {};
+    for (let j = 0; j < headers.length; j++) {
+      const key = headers[j];
+      if (!key) continue;
+      obj[key] = (completed[j] ?? "").trim();
+    }
+    await onRow(obj, dataRowCount + 1);
+  }
+
+  let sampleForDelim = "";
+  let delimDetected = false;
+  let quoteSkipNext = false;
+
+  let reading = true;
+  while (reading) {
+    const { value, done } = await reader.read();
+    const chunk = done ? "" : decoder.decode(value, { stream: true });
+    const text = chunk + (done ? decoder.decode() : "");
+
+    if (!delimDetected && text) {
+      sampleForDelim += text;
+      const nl = sampleForDelim.search(/\r?\n|\r/);
+      if (nl !== -1 || done) {
+        const firstLine = nl === -1 ? sampleForDelim : sampleForDelim.slice(0, nl);
+        delimiter = detectCsvDelimiter(firstLine);
+        delimDetected = true;
+        sampleForDelim = "";
+      }
+    }
+
+    for (let i = 0; i < text.length; i++) {
+      let c = text[i];
+      if (isFirstChar) {
+        isFirstChar = false;
+        if (c === "\uFEFF") continue;
+      }
+      if (pendingCR) {
+        pendingCR = false;
+        if (c === "\n") continue;
+      }
+      if (quoteSkipNext) {
+        quoteSkipNext = false;
+        if (c === '"') {
+          cell += '"';
+          continue;
+        }
+        inQuotes = false;
+      }
+      if (inQuotes) {
+        if (c === '"') {
+          if (i + 1 < text.length) {
+            if (text[i + 1] === '"') {
+              cell += '"';
+              i++;
+            } else {
+              inQuotes = false;
+            }
+          } else {
+            quoteSkipNext = true;
+          }
+        } else {
+          cell += c;
+        }
+      } else if (c === '"') {
+        inQuotes = true;
+      } else if (c === delimiter) {
+        row.push(cell);
+        cell = "";
+      } else if (c === "\r") {
+        pendingCR = true;
+        await finalizeRow();
+      } else if (c === "\n") {
+        await finalizeRow();
+      } else {
+        cell += c;
+      }
+    }
+
+    if (done) {
+      if (quoteSkipNext) {
+        inQuotes = false;
+        quoteSkipNext = false;
+      }
+      if (cell.length > 0 || row.length > 0) {
+        await finalizeRow();
+      }
+      reading = false;
+    }
+  }
+
+  return dataRowCount;
+}
+
+async function flushNormalizedBatch({
+  vendorId,
+  batch,
+  mode,
+  jobId,
+  warnings,
+  stats,
+  syncedStockIds,
+}) {
+  if (!batch.length) return;
+  const batchStockIds = batch.map((e) => e.partialData.stockId);
+  const existingRows = await prisma.diamond.findMany({
+    where: { vendorId, stockId: { in: batchStockIds } },
+    select: { id: true, stockId: true },
+  });
+  const existingMap = new Map(existingRows.map((r) => [r.stockId, r.id]));
+
+  const rawUpdates = [];
+  const creates = [];
+
+  for (const entry of batch) {
+    const sid = entry.partialData.stockId;
+    syncedStockIds.add(sid);
+    const existingId = existingMap.get(sid);
+
+    if (existingId) {
+      const updateData =
+        mode === "merge_update"
+          ? { ...entry.partialData, status: 1.0 }
+          : { ...(entry.fullData || entry.partialData), status: 1.0 };
+      delete updateData.vendorId;
+      delete updateData.id;
+      rawUpdates.push({
+        q: { _id: { $oid: existingId } },
+        u: { $set: updateData, $currentDate: { updatedAt: true } },
+      });
+      stats.updatedCount++;
+    } else if (entry.okForInsert && entry.fullData) {
+      creates.push(entry.fullData);
+    } else {
+      stats.skippedCount++;
+      if (warnings.length < MAX_WARNINGS && entry.insertError) {
+        warnings.push(`${entry.insertError} (new row skipped in merge mode)`);
+      }
+    }
+  }
+
+  if (rawUpdates.length > 0) {
+    await prisma.$runCommandRaw({
+      update: "Diamond",
+      updates: rawUpdates,
+      ordered: false,
+    });
+  }
+  if (creates.length > 0) {
+    await prisma.diamond.createMany({ data: creates });
+    stats.insertedCount += creates.length;
+  }
+
+  const processed = stats.insertedCount + stats.updatedCount;
+  await prisma.diamondImport.update({
+    where: { id: jobId },
+    data: {
+      imported: processed,
+      insertedCount: stats.insertedCount,
+      updatedCount: stats.updatedCount,
+      skippedCount: stats.skippedCount,
+    },
+  });
+}
+
 function mergeColumnMaps(vendorMap, overrideMap) {
   const merged = {};
   if (vendorMap && typeof vendorMap === "object" && !Array.isArray(vendorMap)) {
@@ -388,91 +594,162 @@ export async function executeVendorImport({
   });
 
   try {
-    let rawCsv = csvText;
-    if (rawCsv == null) {
-      if (!vendor.feedUrl) throw new Error("Vendor feed URL is empty.");
-      const response = await fetchWithRetry(vendor.feedUrl);
-      rawCsv = await response.text();
-    }
-
-    const analysis = analyzeAndNormalizeCsv({
-      csvText: rawCsv,
-      vendor: { ...vendor, columnMap: effectiveColumnMap },
-      stoneConfig,
-      stoneTypes,
-      mode,
-    });
-
-    if (analysis.totalRows > 0 && analysis.entries.length === 0) {
-      throw new Error(
-        analysis.warnings[0] || "No valid diamond rows matched the required fields in this CSV.",
-      );
-    }
-
-    const warnings = [...analysis.warnings];
-    let insertedCount = 0;
-    let updatedCount = 0;
-    let skippedCount = analysis.skippedCount;
+    let warnings = [];
+    const stats = { insertedCount: 0, updatedCount: 0, skippedCount: 0 };
     let archivedCount = 0;
+    let totalRows = 0;
+    let mappedHeaders = {};
+    let unmappedHeaders = [];
     const syncedStockIds = new Set();
 
-    for (let i = 0; i < analysis.entries.length; i += BATCH_SIZE) {
-      const batch = analysis.entries.slice(i, i + BATCH_SIZE);
-      const batchStockIds = batch.map((e) => e.partialData.stockId);
-      const existingRows = await prisma.diamond.findMany({
-        where: { vendorId, stockId: { in: batchStockIds } },
-        select: { id: true, stockId: true },
-      });
-      const existingMap = new Map(existingRows.map((r) => [r.stockId, r.id]));
+    if (csvText == null) {
+      if (!vendor.feedUrl) throw new Error("Vendor feed URL is empty.");
+      let mapping = null;
+      let suppliedFields = new Set();
+      let pendingBatch = new Map();
 
-      const rawUpdates = [];
-      const creates = [];
-
-      for (const entry of batch) {
-        const sid = entry.partialData.stockId;
-        syncedStockIds.add(sid);
-        const existingId = existingMap.get(sid);
-
-        if (existingId) {
-          const updateData =
-            mode === "merge_update"
-              ? { ...entry.partialData, status: 1.0 }
-              : { ...(entry.fullData || entry.partialData), status: 1.0 };
-          delete updateData.vendorId;
-          delete updateData.id;
-          rawUpdates.push({
-            q: { _id: { $oid: existingId } },
-            u: { $set: updateData, $currentDate: { updatedAt: true } },
-          });
-          updatedCount++;
-        } else if (entry.okForInsert && entry.fullData) {
-          creates.push(entry.fullData);
-        } else {
-          skippedCount++;
-          if (warnings.length < MAX_WARNINGS && entry.insertError) {
-            warnings.push(`${entry.insertError} (new row skipped in merge mode)`);
+      totalRows = await streamCsvRowsFromUrl(
+        vendor.feedUrl,
+        async (headers) => {
+          mapping = detectCsvColumnMapping(headers, stoneConfig, effectiveColumnMap);
+          mappedHeaders = mapping.mappedHeaders;
+          unmappedHeaders = mapping.unmappedHeaders;
+          suppliedFields = new Set(Object.values(mapping.headerToCanonical));
+          if (
+            suppliedFields.has("length") ||
+            suppliedFields.has("width") ||
+            suppliedFields.has("height") ||
+            suppliedFields.has("measurement")
+          ) {
+            suppliedFields.add("length");
+            suppliedFields.add("width");
+            suppliedFields.add("height");
+            suppliedFields.add("measurement");
+            suppliedFields.add("lwRatio");
           }
-        }
-      }
+          if (suppliedFields.has("color")) {
+            suppliedFields.add("intensity");
+            suppliedFields.add("colorShade");
+          }
+          if (suppliedFields.has("price") || suppliedFields.has("pricePerCarat")) {
+            suppliedFields.add("price");
+            suppliedFields.add("pricePerCarat");
+          }
+        },
+        async (rawRow, rowNumber) => {
+          const result = normalizeStoneRowWithConfig(rawRow, {
+            stoneConfig,
+            stoneTypes,
+            headerToCanonical: mapping.headerToCanonical,
+            vendorId: vendor.id,
+            sample: Boolean(vendor.sample),
+          });
 
-      if (rawUpdates.length > 0) {
-        await prisma.$runCommandRaw({
-          update: "Diamond",
-          updates: rawUpdates,
-          ordered: false,
+          if (mode === "merge_update" && result.data.stockId) {
+            const partialData = { stockId: result.data.stockId, stoneKey: result.data.stoneKey };
+            for (const field of suppliedFields) {
+              if (field !== "stockId" && field in result.data) {
+                partialData[field] = result.data[field];
+              }
+            }
+            if (Array.isArray(stoneConfig.clearOnImport)) {
+              for (const f of stoneConfig.clearOnImport) partialData[f] = null;
+            }
+            pendingBatch.set(result.data.stockId, {
+              fullData: result.ok ? result.data : null,
+              partialData,
+              okForInsert: result.ok,
+              insertError: result.ok ? null : result.reason,
+            });
+          } else if (!result.ok) {
+            stats.skippedCount++;
+            if (warnings.length < MAX_WARNINGS) {
+              warnings.push(`Row ${rowNumber}: ${result.reason}`);
+            }
+            return;
+          } else {
+            if (result.warnings.length > 0 && warnings.length < MAX_WARNINGS) {
+              warnings.push(`Row ${rowNumber} (${result.data.stockId}): ${result.warnings.join("; ")}`);
+            }
+            pendingBatch.set(result.data.stockId, {
+              fullData: result.data,
+              partialData: result.data,
+              okForInsert: true,
+              insertError: null,
+            });
+          }
+
+          if (pendingBatch.size >= BATCH_SIZE) {
+            const batch = Array.from(pendingBatch.values());
+            pendingBatch = new Map();
+            await flushNormalizedBatch({
+              vendorId,
+              batch,
+              mode,
+              jobId: job.id,
+              warnings,
+              stats,
+              syncedStockIds,
+            });
+          }
+        },
+      );
+
+      if (pendingBatch.size > 0) {
+        const batch = Array.from(pendingBatch.values());
+        pendingBatch = new Map();
+        await flushNormalizedBatch({
+          vendorId,
+          batch,
+          mode,
+          jobId: job.id,
+          warnings,
+          stats,
+          syncedStockIds,
         });
       }
-      if (creates.length > 0) {
-        await prisma.diamond.createMany({ data: creates });
-        insertedCount += creates.length;
+
+      if (totalRows > 0 && stats.insertedCount + stats.updatedCount === 0) {
+        throw new Error(
+          warnings[0] || "No valid diamond rows matched the required fields in this CSV.",
+        );
+      }
+    } else {
+      const analysis = analyzeAndNormalizeCsv({
+        csvText,
+        vendor: { ...vendor, columnMap: effectiveColumnMap },
+        stoneConfig,
+        stoneTypes,
+        mode,
+      });
+
+      if (analysis.totalRows > 0 && analysis.entries.length === 0) {
+        throw new Error(
+          analysis.warnings[0] || "No valid diamond rows matched the required fields in this CSV.",
+        );
       }
 
-      const processed = insertedCount + updatedCount;
-      await prisma.diamondImport.update({
-        where: { id: job.id },
-        data: { imported: processed, insertedCount, updatedCount, skippedCount },
-      });
+      totalRows = analysis.totalRows;
+      mappedHeaders = analysis.mappedHeaders;
+      unmappedHeaders = analysis.unmappedHeaders;
+      warnings = [...analysis.warnings];
+      stats.skippedCount = analysis.skippedCount;
+
+      for (let i = 0; i < analysis.entries.length; i += BATCH_SIZE) {
+        const batch = analysis.entries.slice(i, i + BATCH_SIZE);
+        await flushNormalizedBatch({
+          vendorId,
+          batch,
+          mode,
+          jobId: job.id,
+          warnings,
+          stats,
+          syncedStockIds,
+        });
+      }
     }
+
+    const { insertedCount, updatedCount, skippedCount } = stats;
 
     // In full_sync mode, softly archive active stones omitted from the new snapshot (preserve _ids)
     if (mode === "full_sync" && syncedStockIds.size > 0) {
@@ -501,7 +778,7 @@ export async function executeVendorImport({
         jobId: job.id,
         vendorId,
         stoneKey,
-        totalRows: analysis.totalRows,
+        totalRows,
         imported: importedTotal,
         insertedCount,
         updatedCount,
@@ -531,13 +808,13 @@ export async function executeVendorImport({
         where: { id: job.id },
         data: {
           status: "SUCCESS",
-          totalRows: analysis.totalRows,
+          totalRows,
           imported: importedTotal,
           insertedCount,
           updatedCount,
           skippedCount,
           archivedCount,
-          columnMapUsed: analysis.mappedHeaders,
+          columnMapUsed: mappedHeaders,
           warnings: warnings.slice(0, MAX_WARNINGS),
           completedAt: now,
         },
@@ -551,15 +828,15 @@ export async function executeVendorImport({
       jobId: job.id,
       stoneKey,
       mode,
-      totalRows: analysis.totalRows,
+      totalRows,
       imported: importedTotal,
       insertedCount,
       updatedCount,
       skippedCount,
       archivedCount,
       diamondCount: activeDiamondCount,
-      mappedHeaders: analysis.mappedHeaders,
-      unmappedHeaders: analysis.unmappedHeaders,
+      mappedHeaders,
+      unmappedHeaders,
       warnings: warnings.slice(0, MAX_WARNINGS),
     };
   } catch (error) {
